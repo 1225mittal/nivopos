@@ -20,6 +20,7 @@ import {
   Upload,
   Image as ImageIcon,
   Trash2,
+  Landmark,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Invoice, InvoiceItem, StoreProfile } from '../types';
@@ -207,7 +208,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
       (selectedInvoice.discount_amount > 0 ? `Discount: -₹${selectedInvoice.discount_amount.toFixed(2)}\n` : '') +
       `GST: ₹${selectedInvoice.total_gst.toFixed(2)}\n` +
       `*GRAND TOTAL: ₹${selectedInvoice.grand_total.toLocaleString('en-IN')}*\n` +
-      `Payment Mode: ${selectedInvoice.payment_mode}\n` +
+      `Payment Mode: ${selectedInvoice.payment_mode}${selectedInvoice.bank_account_label ? ` (${selectedInvoice.bank_account_label})` : ''}\n` +
       `Status: ${selectedInvoice.status.toUpperCase()}\n\n` +
       `Thank you for shopping with ${businessName}!\n` +
       `Powered by nivopos.in`
@@ -440,8 +441,16 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
                         <p className="text-[10px] text-slate-500 font-mono">{inv.customer_phone}</p>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-slate-700 font-medium">
-                      {inv.payment_mode}
+                    <td className="px-4 py-3">
+                      <span className="text-slate-800 font-medium block">
+                        {inv.payment_mode}
+                      </span>
+                      {inv.bank_account_label && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-mono text-[#0D9488] bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200 mt-0.5">
+                          <Landmark className="w-2.5 h-2.5" />
+                          {inv.bank_account_label}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right font-mono text-slate-500">
                       ₹{Number(inv.subtotal).toFixed(2)}

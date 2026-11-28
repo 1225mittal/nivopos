@@ -261,7 +261,10 @@ export const ThermalReceipt: React.FC<ThermalReceiptProps> = ({
         </div>
         <div className="flex justify-between">
           <span>Payment Mode:</span>
-          <span className="font-bold">{paymentMode}</span>
+          <span className="font-bold">
+            {paymentMode}
+            {(invoice as any)?.bank_account_label ? ` (${(invoice as any).bank_account_label})` : ''}
+          </span>
         </div>
         <div className="flex justify-between">
           <span>Place of Supply:</span>

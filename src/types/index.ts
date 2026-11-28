@@ -23,6 +23,16 @@ export const BUSINESS_CATEGORIES: BusinessCategory[] = [
   'Other Retail & Trading',
 ];
 
+export interface StoreBankAccount {
+  id: string;
+  bank_name: string;
+  account_holder: string;
+  account_number: string;
+  ifsc_code: string;
+  branch?: string;
+  is_default?: boolean;
+}
+
 export interface StoreProfile {
   id: string;
   full_name?: string;
@@ -40,6 +50,7 @@ export interface StoreProfile {
   gstin?: string;
   store_address?: string;
   logo_url?: string;
+  bank_accounts?: StoreBankAccount[];
   plan_name?: string;
   subscription_status?: string;
   billing_cycle?: string;
@@ -94,6 +105,7 @@ export interface Invoice {
   customer_gstin?: string;
   customer_address?: string;
   payment_mode: 'UPI QR' | 'Cash' | 'Card' | 'Udhar Khata' | string;
+  bank_account_label?: string | null;
   subtotal: number;
   total_gst: number;
   discount_amount: number;
@@ -240,6 +252,7 @@ export interface VendorPayment {
   amount: number;
   payment_date: string;
   payment_mode: 'Cash' | 'UPI' | 'Cheque' | 'Bank Transfer' | 'NEFT' | string;
+  bank_account_label?: string | null;
   reference_number?: string | null;
   notes?: string | null;
   created_at: string;

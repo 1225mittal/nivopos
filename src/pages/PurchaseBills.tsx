@@ -58,6 +58,7 @@ import {
   Product,
   Supplier,
   VendorPayment,
+  StoreBankAccount,
 } from '../types';
 
 // Configure pdfjs-dist worker using Vite's new URL
@@ -375,6 +376,12 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
   const [isSavingPayment, setIsSavingPayment] = useState(false);
   const [paymentSearchQuery, setPaymentSearchQuery] = useState('');
 
+  // Store Settlement Bank Accounts State
+  const [storeBankAccounts, setStoreBankAccounts] = useState<StoreBankAccount[]>(
+    userProfile?.bank_accounts || []
+  );
+  const [payFromAccountLabel, setPayFromAccountLabel] = useState('');
+
   // Inward Bill Edit & Delete State
   const [editingBillId, setEditingBillId] = useState<string | null>(null);
 
@@ -625,6 +632,30 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     }
   }, [currentUser?.id]);
 
+  // Fetch store settlement bank accounts from store_profiles
+  const fetchStoreBankAccounts = useCallback(async () => {
+    if (!currentUser?.id) return;
+    try {
+      const { data } = await supabase
+        .from('store_profiles')
+        .select('bank_accounts')
+        .eq('id', currentUser.id)
+        .maybeSingle();
+      if (data?.bank_accounts && Array.isArray(data.bank_accounts)) {
+        setStoreBankAccounts(data.bank_accounts);
+      }
+    } catch (e: any) {
+      console.warn('[PurchaseBills] fetchStoreBankAccounts note:', e.message);
+    }
+  }, [currentUser?.id]);
+
+  // Sync storeBankAccounts if userProfile prop updates
+  useEffect(() => {
+    if (userProfile?.bank_accounts && Array.isArray(userProfile.bank_accounts)) {
+      setStoreBankAccounts(userProfile.bank_accounts);
+    }
+  }, [userProfile]);
+
   // Edit / Delete Supplier Handlers
   const openEditSupplierModal = (s: Supplier) => {
     setEditingSupplier(s);
@@ -726,6 +757,12 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
   };
 
   // Payment Recording & Management Handlers
+  const getStoreDefaultBankLabel = (accounts: StoreBankAccount[]) => {
+    if (!accounts || accounts.length === 0) return '';
+    const def = accounts.find((a) => a.is_default) || accounts[0];
+    return `${def.bank_name} - ••••${def.account_number.slice(-4)}`;
+  };
+
   const openNewPaymentModal = () => {
     const firstSupp = suppliersList[0];
     setPaySupplierId(firstSupp?.id || '');
@@ -733,6 +770,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     setPayAmount('');
     setPayDate(new Date().toISOString().slice(0, 10));
     setPayMode('Cash');
+    setPayFromAccountLabel(getStoreDefaultBankLabel(storeBankAccounts));
     setPayRef('');
     setPayNotes('');
     setPaymentModalOpen(true);
@@ -752,6 +790,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     setPayAmount(remaining > 0 ? remaining.toFixed(2) : '');
     setPayDate(new Date().toISOString().slice(0, 10));
     setPayMode('Cash');
+    setPayFromAccountLabel(getStoreDefaultBankLabel(storeBankAccounts));
     setPayRef('');
     setPayNotes('');
     setPaymentModalOpen(true);
@@ -775,6 +814,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
     setIsSavingPayment(true);
     try {
+      const bankLabel = payMode !== 'Cash' ? (payFromAccountLabel.trim() || null) : null;
       const newPayment: VendorPayment = {
         id: crypto.randomUUID(),
         store_id: currentUser.id,
@@ -785,6 +825,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         amount: Math.round(numAmt * 100) / 100,
         payment_date: payDate || new Date().toISOString().slice(0, 10),
         payment_mode: payMode || 'Cash',
+        bank_account_label: bankLabel,
         reference_number: payRef.trim() || null,
         notes: payNotes.trim() || null,
         created_at: new Date().toISOString(),
@@ -792,7 +833,12 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
       // 1. Insert payment in Supabase vendor_payments
       try {
-        await supabase.from('vendor_payments').insert(newPayment);
+        const { error: insErr } = await supabase.from('vendor_payments').insert(newPayment);
+        if (insErr && insErr.message?.includes('bank_account_label')) {
+          const fallback = { ...newPayment };
+          delete fallback.bank_account_label;
+          await supabase.from('vendor_payments').insert(fallback);
+        }
       } catch (err: any) {
         console.warn('[PurchaseBills] vendor_payments insert note:', err.message);
       }
@@ -1085,7 +1131,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     loadExistingStoreCatalogCategories();
     fetchSuppliers();
     fetchPayments();
-  }, [fetchSavedBills, loadExistingStoreCatalogCategories, fetchSuppliers, fetchPayments]);
+    fetchStoreBankAccounts();
+  }, [fetchSavedBills, loadExistingStoreCatalogCategories, fetchSuppliers, fetchPayments, fetchStoreBankAccounts]);
 
   // Handle File Selection (multiple PDFs or images)
   const handleFiles = (filesList: FileList | null) => {
@@ -4827,17 +4874,25 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                           )}
                         </td>
                         <td className="py-2.5 px-3">
-                          <span
-                            className={`px-2 py-0.5 rounded-md font-semibold text-[11px] ${
-                              p.payment_mode === 'Cash'
-                                ? 'bg-amber-50 border border-amber-200 text-amber-800'
-                                : p.payment_mode === 'UPI'
-                                ? 'bg-teal-50 border border-teal-200 text-[#0D9488]'
-                                : 'bg-slate-100 border border-slate-200 text-slate-700'
-                            }`}
-                          >
-                            {p.payment_mode}
-                          </span>
+                          <div className="flex flex-col gap-1 items-start">
+                            <span
+                              className={`px-2 py-0.5 rounded-md font-semibold text-[11px] ${
+                                p.payment_mode === 'Cash'
+                                  ? 'bg-amber-50 border border-amber-200 text-amber-800'
+                                  : p.payment_mode === 'UPI'
+                                  ? 'bg-teal-50 border border-teal-200 text-[#0D9488]'
+                                  : 'bg-slate-100 border border-slate-200 text-slate-700'
+                              }`}
+                            >
+                              {p.payment_mode}
+                            </span>
+                            {p.bank_account_label && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-mono text-slate-600 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200">
+                                <Landmark className="w-2.5 h-2.5 text-[#4338CA]" />
+                                {p.bank_account_label}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-2.5 px-3 font-mono text-slate-600">
                           {p.reference_number || '—'}
@@ -6148,6 +6203,29 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                   />
                 </div>
               </div>
+
+              {/* Paid From Store Settlement Account (when non-Cash) */}
+              {payMode !== 'Cash' && storeBankAccounts.length > 0 && (
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Paid From Bank Account *
+                  </label>
+                  <select
+                    value={payFromAccountLabel}
+                    onChange={(e) => setPayFromAccountLabel(e.target.value)}
+                    className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA] text-slate-900 bg-white"
+                  >
+                    {storeBankAccounts.map((acc) => {
+                      const label = `${acc.bank_name} - ••••${acc.account_number.slice(-4)}`;
+                      return (
+                        <option key={acc.id} value={label}>
+                          {label} {acc.is_default ? '(Default)' : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              )}
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">

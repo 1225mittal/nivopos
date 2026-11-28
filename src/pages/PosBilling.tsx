@@ -27,10 +27,11 @@ import {
   Building2,
   MapPin,
   PauseCircle,
+  Landmark,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { supabase } from '../lib/supabase';
-import { Product, StoreProfile, Invoice, InvoiceItem } from '../types';
+import { Product, StoreProfile, Invoice, InvoiceItem, StoreBankAccount } from '../types';
 import { ThermalReceipt } from '../components/ThermalReceipt';
 
 export interface HeldBill {
@@ -45,6 +46,7 @@ export interface HeldBill {
   discountInput: number | '';
   taxMode: 'inclusive' | 'exclusive';
   paymentMode: 'UPI QR' | 'Cash' | 'Card' | 'Udhar Khata';
+  bankAccountLabel?: string;
   itemCount: number;
   totalQty: number;
   totalAmount: number;
@@ -128,6 +130,51 @@ export const PosBilling: React.FC<PosBillingProps> = ({
   const [showGstFields, setShowGstFields] = useState(false);
   const [isSearchingGstin, setIsSearchingGstin] = useState(false);
   const [paymentMode, setPaymentMode] = useState<'UPI QR' | 'Cash' | 'Card' | 'Udhar Khata'>('UPI QR');
+
+  // Store Bank Accounts State for Deposit Selection
+  const [bankAccounts, setBankAccounts] = useState<StoreBankAccount[]>(
+    userProfile?.bank_accounts || []
+  );
+  const [selectedBankAccountLabel, setSelectedBankAccountLabel] = useState<string>(() => {
+    const accounts = userProfile?.bank_accounts || [];
+    const def = accounts.find((a) => a.is_default) || accounts[0];
+    return def ? `${def.bank_name} - ••••${def.account_number.slice(-4)}` : '';
+  });
+
+  useEffect(() => {
+    if (userProfile?.bank_accounts && Array.isArray(userProfile.bank_accounts)) {
+      setBankAccounts(userProfile.bank_accounts);
+      if (!selectedBankAccountLabel && userProfile.bank_accounts.length > 0) {
+        const def = userProfile.bank_accounts.find((a) => a.is_default) || userProfile.bank_accounts[0];
+        setSelectedBankAccountLabel(`${def.bank_name} - ••••${def.account_number.slice(-4)}`);
+      }
+    }
+  }, [userProfile]);
+
+  // Also fetch store_profiles bank_accounts on mount to ensure fresh state
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    const fetchFreshAccounts = async () => {
+      try {
+        const { data } = await supabase
+          .from('store_profiles')
+          .select('bank_accounts')
+          .eq('id', currentUser.id)
+          .maybeSingle();
+        if (data?.bank_accounts && Array.isArray(data.bank_accounts) && data.bank_accounts.length > 0) {
+          setBankAccounts(data.bank_accounts);
+          setSelectedBankAccountLabel((prev) => {
+            if (prev) return prev;
+            const def = data.bank_accounts.find((a: any) => a.is_default) || data.bank_accounts[0];
+            return def ? `${def.bank_name} - ••••${def.account_number.slice(-4)}` : '';
+          });
+        }
+      } catch (e) {
+        console.warn('[PosBilling] fetchFreshAccounts error:', e);
+      }
+    };
+    fetchFreshAccounts();
+  }, [currentUser?.id]);
 
   // Held / Parked Bills State (persisted to localStorage)
   const [heldBills, setHeldBills] = useState<HeldBill[]>(() => {
@@ -459,6 +506,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
       discountInput: discountInput,
       taxMode: taxMode,
       paymentMode: paymentMode,
+      bankAccountLabel: selectedBankAccountLabel,
       itemCount: cart.length,
       totalQty: cart.reduce((a, b) => a + b.qty, 0),
       totalAmount: grandTotal,
@@ -508,6 +556,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
         discountInput: discountInput,
         taxMode: taxMode,
         paymentMode: paymentMode,
+        bankAccountLabel: selectedBankAccountLabel,
         itemCount: cart.length,
         totalQty: cart.reduce((a, b) => a + b.qty, 0),
         totalAmount: grandTotal,
@@ -522,6 +571,9 @@ export const PosBilling: React.FC<PosBillingProps> = ({
     setDiscountInput(target.discountInput);
     setTaxMode(target.taxMode);
     setPaymentMode(target.paymentMode || 'Cash');
+    if (target.bankAccountLabel) {
+      setSelectedBankAccountLabel(target.bankAccountLabel);
+    }
     setCustomerName(target.customerName || '');
     setCustomerPhone(target.customerPhone || '');
     setCustomerGstin(target.customerGstin || '');
@@ -554,6 +606,10 @@ export const PosBilling: React.FC<PosBillingProps> = ({
     try {
       const invoiceNumber = `INV-${Date.now().toString().slice(-6)}`;
       const now = new Date().toISOString();
+      const bankLabel =
+        (paymentMode === 'UPI QR' || paymentMode === 'Card') && selectedBankAccountLabel
+          ? selectedBankAccountLabel
+          : null;
 
       // 1. Insert into public.invoices
       const invoicePayload: any = {
@@ -564,6 +620,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
         customer_gstin: customerGstin.trim() || null,
         customer_address: customerAddress.trim() || null,
         payment_mode: paymentMode,
+        bank_account_label: bankLabel,
         subtotal: taxMode === 'inclusive' ? rawSubtotal : taxableSubtotal,
         total_gst: totalGst,
         discount_amount: discount,
@@ -578,9 +635,15 @@ export const PosBilling: React.FC<PosBillingProps> = ({
         .select('*')
         .single();
 
-      if (invoiceErr && (invoiceErr.message?.includes('customer_gstin') || invoiceErr.message?.includes('customer_address'))) {
+      if (
+        invoiceErr &&
+        (invoiceErr.message?.includes('customer_gstin') ||
+          invoiceErr.message?.includes('customer_address') ||
+          invoiceErr.message?.includes('bank_account_label'))
+      ) {
         delete invoicePayload.customer_gstin;
         delete invoicePayload.customer_address;
+        delete invoicePayload.bank_account_label;
         const retryRes = await supabase
           .from('invoices')
           .insert(invoicePayload)
@@ -736,7 +799,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
       (currentInv.discount_amount > 0 ? `Discount: -₹${currentInv.discount_amount.toFixed(2)}\n` : '') +
       `GST (CGST+SGST): ₹${currentInv.total_gst.toFixed(2)}\n` +
       `*GRAND TOTAL: ₹${currentInv.grand_total.toLocaleString('en-IN')}*\n` +
-      `Payment Mode: ${currentInv.payment_mode}\n\n` +
+      `Payment Mode: ${currentInv.payment_mode}${currentInv.bank_account_label ? ` (${currentInv.bank_account_label})` : ''}\n\n` +
       `Thank you for shopping with ${businessName}!\n` +
       `Powered by nivopos.in`
     );
@@ -1233,6 +1296,30 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                 })}
               </div>
             </div>
+
+            {/* Deposit Into Bank Account selector for UPI QR and Card / POS */}
+            {(paymentMode === 'UPI QR' || paymentMode === 'Card') && bankAccounts.length > 0 && (
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-1.5 text-slate-700 font-bold text-[11px] shrink-0">
+                  <Landmark className="w-3.5 h-3.5 text-[#4338CA]" />
+                  <span>Deposit Into:</span>
+                </div>
+                <select
+                  value={selectedBankAccountLabel}
+                  onChange={(e) => setSelectedBankAccountLabel(e.target.value)}
+                  className="bg-white border border-slate-200 text-slate-800 text-[11px] font-semibold rounded-lg px-2.5 py-1 focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA] max-w-[220px] truncate"
+                >
+                  {bankAccounts.map((acc) => {
+                    const label = `${acc.bank_name} - ••••${acc.account_number.slice(-4)}`;
+                    return (
+                      <option key={acc.id} value={label}>
+                        {label} {acc.is_default ? '(Default)' : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            )}
 
             {/* Dynamic UPI QR Display if mode === UPI QR */}
             {paymentMode === 'UPI QR' && (
