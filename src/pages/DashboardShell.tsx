@@ -23,7 +23,7 @@ import { SalesHistory } from './SalesHistory';
 import { StoreSettings } from './StoreSettings';
 import { PurchaseBills } from './PurchaseBills';
 
-export type PurchaseSubTab = 'new' | 'ledger' | 'vendors' | 'returns';
+export type PurchaseSubTab = 'new' | 'ledger' | 'vendors' | 'payments' | 'returns';
 
 export interface DashboardShellProps {
   currentUser: any;
@@ -62,7 +62,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   const getStoredPurchaseSubTab = (): PurchaseSubTab => {
     try {
       const stored = localStorage.getItem('nivopos_purchase_subtab');
-      if (stored && ['new', 'ledger', 'vendors', 'returns'].includes(stored)) {
+      if (stored && ['new', 'ledger', 'vendors', 'payments', 'returns'].includes(stored)) {
         return stored as PurchaseSubTab;
       }
     } catch {}
@@ -363,6 +363,20 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                     <span className="truncate">Vendors Directory</span>
                   </button>
 
+                  {/* Payments */}
+                  <button
+                    type="button"
+                    onClick={() => handlePurchaseSubTabSelect('payments')}
+                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-left ${
+                      isPurchaseActive && activePurchaseSubTab === 'payments'
+                        ? 'bg-[#4338CA] text-white shadow-xs font-bold'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    }`}
+                  >
+                    <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Payments</span>
+                  </button>
+
                   {/* Sale Return / Debit Note */}
                   <button
                     type="button"
@@ -457,6 +471,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                 if (tab === 'new' || tab === 'new-purchase') setActivePurchaseSubTab('new');
                 else if (tab === 'ledger') setActivePurchaseSubTab('ledger');
                 else if (tab === 'vendors') setActivePurchaseSubTab('vendors');
+                else if (tab === 'payments') setActivePurchaseSubTab('payments');
                 else if (tab === 'returns' || tab === 'debit-note') setActivePurchaseSubTab('returns');
               }}
             />

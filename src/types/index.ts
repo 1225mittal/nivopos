@@ -78,6 +78,10 @@ export interface Supplier {
   phone?: string | null;
   email?: string | null;
   fssai?: string | null;
+  bank_name?: string | null;
+  account_number?: string | null;
+  ifsc_code?: string | null;
+  bank_branch?: string | null;
   created_at?: string;
 }
 
@@ -179,6 +183,10 @@ export interface PurchaseBillData {
   phone?: string;
   supplier_email?: string;
   supplier_fssai?: string;
+  bank_name?: string;
+  account_number?: string;
+  ifsc_code?: string;
+  bank_branch?: string;
   bill_number: string;
   invoice_number?: string;
   bill_date: string;
@@ -187,6 +195,9 @@ export interface PurchaseBillData {
   subtotal: number;
   total_gst: number;
   tax_amount?: number;
+  cash_discount_percent?: number;
+  cash_discount_amount?: number;
+  round_off?: number;
   grand_total: number;
   total_amount?: number;
 }
@@ -194,6 +205,7 @@ export interface PurchaseBillData {
 export interface PurchaseBillRecord {
   id?: string;
   store_id: string;
+  supplier_id?: string | null;
   supplier_name: string;
   supplier_gstin?: string;
   supplier_address?: string;
@@ -204,10 +216,31 @@ export interface PurchaseBillRecord {
   bill_date: string;
   subtotal: number;
   total_gst: number;
+  cash_discount_percent?: number;
+  cash_discount_amount?: number;
+  round_off?: number;
   grand_total: number;
+  paid_amount?: number;
+  paid_date?: string | null;
+  payment_status?: 'paid' | 'partial' | 'unpaid' | string;
   total_items?: number;
   total_units?: number;
   bill_photo_urls?: string[];
   items_json?: PurchaseBillItem[];
+  created_at: string;
+}
+
+export interface VendorPayment {
+  id: string;
+  store_id: string;
+  supplier_id: string;
+  supplier_name: string;
+  purchase_bill_id?: string | null;
+  bill_number?: string | null;
+  amount: number;
+  payment_date: string;
+  payment_mode: 'Cash' | 'UPI' | 'Cheque' | 'Bank Transfer' | 'NEFT' | string;
+  reference_number?: string | null;
+  notes?: string | null;
   created_at: string;
 }

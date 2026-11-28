@@ -34,7 +34,7 @@ function StoreOwnerApp({ currentPath, setCurrentPath }: StoreOwnerAppProps) {
   const [purchaseSubTab, setPurchaseSubTab] = useState<PurchaseSubTab>(() => {
     try {
       const stored = localStorage.getItem('nivopos_purchase_subtab');
-      if (stored && ['new', 'ledger', 'vendors', 'returns'].includes(stored)) {
+      if (stored && ['new', 'ledger', 'vendors', 'payments', 'returns'].includes(stored)) {
         return stored as PurchaseSubTab;
       }
     } catch (e) {

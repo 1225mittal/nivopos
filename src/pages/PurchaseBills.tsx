@@ -42,6 +42,9 @@ import {
   ZoomIn,
   ZoomOut,
   Edit2,
+  CreditCard,
+  Landmark,
+  Banknote,
 } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
 import QRCode from 'react-qr-code';
@@ -54,6 +57,7 @@ import {
   PurchaseBillRecord,
   Product,
   Supplier,
+  VendorPayment,
 } from '../types';
 
 // Configure pdfjs-dist worker using Vite's new URL
@@ -250,8 +254,18 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
   const [supplierContact, setSupplierContact] = useState('');
   const [supplierEmail, setSupplierEmail] = useState('');
   const [supplierFssai, setSupplierFssai] = useState('');
+  const [supplierBankName, setSupplierBankName] = useState('');
+  const [supplierAccountNumber, setSupplierAccountNumber] = useState('');
+  const [supplierIfscCode, setSupplierIfscCode] = useState('');
+  const [supplierBankBranch, setSupplierBankBranch] = useState('');
   const [billNumber, setBillNumber] = useState('');
   const [billDate, setBillDate] = useState(new Date().toISOString().slice(0, 10));
+
+  // Whole-Bill Adjustments State
+  const [cashDiscountMode, setCashDiscountMode] = useState<string>('%');
+  const [cashDiscountPercent, setCashDiscountPercent] = useState<string>('');
+  const [cashDiscountAmount, setCashDiscountAmount] = useState<string>('');
+  const [roundOff, setRoundOff] = useState<string>('');
 
   // Line items state
   const [items, setItems] = useState<PurchaseBillItem[]>([]);
@@ -289,11 +303,12 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
   const [activeSeparateFileIndex, setActiveSeparateFileIndex] = useState(0);
   const [activeExtractedQueueIds, setActiveExtractedQueueIds] = useState<string[]>([]);
 
-  // Purchase Hub Sub-tabs: 'new-purchase' | 'ledger' | 'vendors' | 'debit-note'
-  type PurchaseHubTab = 'new-purchase' | 'ledger' | 'vendors' | 'debit-note';
+  // Purchase Hub Sub-tabs: 'new-purchase' | 'ledger' | 'vendors' | 'payments' | 'debit-note'
+  type PurchaseHubTab = 'new-purchase' | 'ledger' | 'vendors' | 'payments' | 'debit-note';
   const [hubTab, _setHubTab] = useState<PurchaseHubTab>(() => {
     if (activeSubTab === 'ledger') return 'ledger';
     if (activeSubTab === 'vendors') return 'vendors';
+    if (activeSubTab === 'payments') return 'payments';
     if (activeSubTab === 'returns' || activeSubTab === 'debit-note') return 'debit-note';
     return 'new-purchase';
   });
@@ -319,6 +334,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       _setHubTab('ledger');
     } else if (activeSubTab === 'vendors') {
       _setHubTab('vendors');
+    } else if (activeSubTab === 'payments') {
+      _setHubTab('payments');
     } else if (activeSubTab === 'returns' || activeSubTab === 'debit-note') {
       _setHubTab('debit-note');
     }
@@ -338,7 +355,25 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
   const [suppEmail, setSuppEmail] = useState('');
   const [suppAddress, setSuppAddress] = useState('');
   const [suppFssai, setSuppFssai] = useState('');
+  const [suppBankName, setSuppBankName] = useState('');
+  const [suppAccountNumber, setSuppAccountNumber] = useState('');
+  const [suppIfscCode, setSuppIfscCode] = useState('');
+  const [suppBankBranch, setSuppBankBranch] = useState('');
   const [isSavingSupplier, setIsSavingSupplier] = useState(false);
+
+  // Vendor Payments State
+  const [payments, setPayments] = useState<VendorPayment[]>([]);
+  const [loadingPayments, setLoadingPayments] = useState(false);
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [paySupplierId, setPaySupplierId] = useState('');
+  const [payBillId, setPayBillId] = useState('');
+  const [payAmount, setPayAmount] = useState('');
+  const [payDate, setPayDate] = useState(new Date().toISOString().slice(0, 10));
+  const [payMode, setPayMode] = useState('Cash');
+  const [payRef, setPayRef] = useState('');
+  const [payNotes, setPayNotes] = useState('');
+  const [isSavingPayment, setIsSavingPayment] = useState(false);
+  const [paymentSearchQuery, setPaymentSearchQuery] = useState('');
 
   // Inward Bill Edit & Delete State
   const [editingBillId, setEditingBillId] = useState<string | null>(null);
@@ -557,6 +592,39 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     }
   }, [currentUser?.id]);
 
+  // Fetch vendor payments from Supabase (with localStorage offline fallback)
+  const fetchPayments = useCallback(async () => {
+    if (!currentUser?.id) return;
+    try {
+      setLoadingPayments(true);
+      const { data, error } = await supabase
+        .from('vendor_payments')
+        .select('*')
+        .eq('store_id', currentUser.id)
+        .order('payment_date', { ascending: false });
+
+      if (!error && data) {
+        setPayments(data);
+        try {
+          localStorage.setItem(`nivopos_vendor_payments_${currentUser.id}`, JSON.stringify(data));
+        } catch {}
+      } else {
+        const cached = localStorage.getItem(`nivopos_vendor_payments_${currentUser.id}`);
+        if (cached) {
+          setPayments(JSON.parse(cached));
+        }
+      }
+    } catch (err: any) {
+      console.warn('[PurchaseBills] fetchPayments note:', err.message);
+      const cached = localStorage.getItem(`nivopos_vendor_payments_${currentUser.id}`);
+      if (cached) {
+        setPayments(JSON.parse(cached));
+      }
+    } finally {
+      setLoadingPayments(false);
+    }
+  }, [currentUser?.id]);
+
   // Edit / Delete Supplier Handlers
   const openEditSupplierModal = (s: Supplier) => {
     setEditingSupplier(s);
@@ -566,6 +634,10 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     setSuppEmail(s.email || '');
     setSuppAddress(s.address || '');
     setSuppFssai(s.fssai || '');
+    setSuppBankName(s.bank_name || '');
+    setSuppAccountNumber(s.account_number || '');
+    setSuppIfscCode(s.ifsc_code || '');
+    setSuppBankBranch(s.bank_branch || '');
     setSupplierModalOpen(true);
   };
 
@@ -578,7 +650,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     }
     setIsSavingSupplier(true);
     try {
-      const payload = {
+      const payload: any = {
         name: suppName.trim(),
         gstin: suppGstin.trim().toUpperCase() || null,
         phone: suppPhone.trim() || null,
@@ -586,12 +658,31 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         email: suppEmail.trim() || null,
         address: suppAddress.trim() || null,
         fssai: suppFssai.trim() || null,
+        bank_name: suppBankName.trim() || null,
+        account_number: suppAccountNumber.trim() || null,
+        ifsc_code: suppIfscCode.trim().toUpperCase() || null,
+        bank_branch: suppBankBranch.trim() || null,
       };
-      const { error } = await supabase
+      let { error } = await supabase
         .from('suppliers')
         .update(payload)
         .eq('id', editingSupplier.id)
         .eq('store_id', currentUser.id);
+
+      if (error) {
+        // Fallback if bank columns aren't in Supabase schema cache
+        const fallback = { ...payload };
+        delete fallback.bank_name;
+        delete fallback.account_number;
+        delete fallback.ifsc_code;
+        delete fallback.bank_branch;
+        const retry = await supabase
+          .from('suppliers')
+          .update(fallback)
+          .eq('id', editingSupplier.id)
+          .eq('store_id', currentUser.id);
+        error = retry.error;
+      }
 
       if (error) {
         alert(`Failed to update vendor: ${error.message}`);
@@ -634,19 +725,250 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     }
   };
 
+  // Payment Recording & Management Handlers
+  const openNewPaymentModal = () => {
+    const firstSupp = suppliersList[0];
+    setPaySupplierId(firstSupp?.id || '');
+    setPayBillId('');
+    setPayAmount('');
+    setPayDate(new Date().toISOString().slice(0, 10));
+    setPayMode('Cash');
+    setPayRef('');
+    setPayNotes('');
+    setPaymentModalOpen(true);
+  };
+
+  const openRecordPaymentModalForBill = (bill: PurchaseBillRecord) => {
+    const matchingSupp = suppliersList.find(
+      (s) =>
+        (s.id && bill.supplier_id && s.id === bill.supplier_id) ||
+        (s.name?.toLowerCase() === bill.supplier_name?.toLowerCase())
+    );
+    setPaySupplierId(matchingSupp?.id || bill.supplier_id || '');
+    setPayBillId(bill.id || '');
+    const grandTotal = Number(bill.grand_total || 0);
+    const paid = Number(bill.paid_amount || 0);
+    const remaining = Math.max(0, grandTotal - paid);
+    setPayAmount(remaining > 0 ? remaining.toFixed(2) : '');
+    setPayDate(new Date().toISOString().slice(0, 10));
+    setPayMode('Cash');
+    setPayRef('');
+    setPayNotes('');
+    setPaymentModalOpen(true);
+  };
+
+  const handleSavePayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser?.id) return;
+    const numAmt = parseFloat(payAmount);
+    if (isNaN(numAmt) || numAmt <= 0) {
+      alert('Please enter a valid payment amount greater than ₹0');
+      return;
+    }
+    const supp = suppliersList.find((s) => s.id === paySupplierId);
+    const suppName = supp?.name || 'Vendor';
+
+    const linkedBill = savedBills.find((b) => b.id === payBillId);
+    const billNum = linkedBill
+      ? linkedBill.bill_number || (linkedBill as any).invoice_number || null
+      : null;
+
+    setIsSavingPayment(true);
+    try {
+      const newPayment: VendorPayment = {
+        id: crypto.randomUUID(),
+        store_id: currentUser.id,
+        supplier_id: paySupplierId,
+        supplier_name: suppName,
+        purchase_bill_id: payBillId || null,
+        bill_number: billNum,
+        amount: Math.round(numAmt * 100) / 100,
+        payment_date: payDate || new Date().toISOString().slice(0, 10),
+        payment_mode: payMode || 'Cash',
+        reference_number: payRef.trim() || null,
+        notes: payNotes.trim() || null,
+        created_at: new Date().toISOString(),
+      };
+
+      // 1. Insert payment in Supabase vendor_payments
+      try {
+        await supabase.from('vendor_payments').insert(newPayment);
+      } catch (err: any) {
+        console.warn('[PurchaseBills] vendor_payments insert note:', err.message);
+      }
+
+      // 2. If linked to a bill, update purchase_bills in Supabase
+      if (linkedBill && linkedBill.id) {
+        const curPaid = Number(linkedBill.paid_amount || 0);
+        const newPaid = Math.round((curPaid + numAmt) * 100) / 100;
+        const gTotal = Number(linkedBill.grand_total || 0);
+        const newStatus = newPaid >= gTotal ? 'paid' : 'partial';
+
+        try {
+          await supabase
+            .from('purchase_bills')
+            .update({
+              paid_amount: newPaid,
+              paid_date: payDate,
+              payment_status: newStatus,
+            })
+            .eq('id', linkedBill.id)
+            .eq('store_id', currentUser.id);
+        } catch (bErr: any) {
+          console.warn('[PurchaseBills] update bill paid_amount note:', bErr.message);
+        }
+
+        setSavedBills((prev) =>
+          prev.map((b) =>
+            b.id === linkedBill.id
+              ? { ...b, paid_amount: newPaid, paid_date: payDate, payment_status: newStatus }
+              : b
+          )
+        );
+      }
+
+      setPayments((prev) => {
+        const updated = [newPayment, ...prev];
+        try {
+          localStorage.setItem(`nivopos_vendor_payments_${currentUser.id}`, JSON.stringify(updated));
+        } catch {}
+        return updated;
+      });
+
+      setPaymentModalOpen(false);
+      setFeedback({
+        type: 'success',
+        message: `Recorded payment of ₹${numAmt.toLocaleString('en-IN', {
+          minimumFractionDigits: 2,
+        })} to ${suppName}!`,
+      });
+      setTimeout(() => setFeedback(null), 3500);
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: `Error recording payment: ${err.message}` });
+    } finally {
+      setIsSavingPayment(false);
+    }
+  };
+
+  const handleDeletePayment = async (payment: VendorPayment) => {
+    if (!currentUser?.id) return;
+    if (
+      !window.confirm(
+        `Are you sure you want to delete payment of ₹${payment.amount} to ${payment.supplier_name}? This action will reverse the paid amount on the linked bill.`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      // 1. Delete from Supabase vendor_payments scoped strictly by store_id
+      try {
+        await supabase
+          .from('vendor_payments')
+          .delete()
+          .eq('id', payment.id)
+          .eq('store_id', currentUser.id);
+      } catch (err: any) {
+        console.warn('[PurchaseBills] vendor_payments delete note:', err.message);
+      }
+
+      // 2. If linked to purchase_bill, reverse paid_amount
+      if (payment.purchase_bill_id) {
+        const bill = savedBills.find((b) => b.id === payment.purchase_bill_id);
+        if (bill) {
+          const curPaid = Number(bill.paid_amount || 0);
+          const newPaid = Math.max(0, Math.round((curPaid - Number(payment.amount)) * 100) / 100);
+          const newStatus =
+            newPaid <= 0 ? 'unpaid' : newPaid >= Number(bill.grand_total || 0) ? 'paid' : 'partial';
+
+          try {
+            await supabase
+              .from('purchase_bills')
+              .update({
+                paid_amount: newPaid,
+                payment_status: newStatus,
+              })
+              .eq('id', bill.id)
+              .eq('store_id', currentUser.id);
+          } catch (bErr: any) {
+            console.warn('[PurchaseBills] update bill reversal note:', bErr.message);
+          }
+
+          setSavedBills((prev) =>
+            prev.map((b) =>
+              b.id === bill.id ? { ...b, paid_amount: newPaid, payment_status: newStatus } : b
+            )
+          );
+        }
+      }
+
+      // 3. Update local state & localStorage
+      setPayments((prev) => {
+        const updated = prev.filter((p) => p.id !== payment.id);
+        try {
+          localStorage.setItem(`nivopos_vendor_payments_${currentUser.id}`, JSON.stringify(updated));
+        } catch {}
+        return updated;
+      });
+
+      setFeedback({
+        type: 'success',
+        message: `Deleted payment of ₹${payment.amount}. Bill balance restored.`,
+      });
+      setTimeout(() => setFeedback(null), 3500);
+    } catch (err: any) {
+      setFeedback({ type: 'error', message: `Failed to delete payment: ${err.message}` });
+    }
+  };
+
   // Edit / Delete Purchase Bill Handlers
   const handleEditBill = async (bill: PurchaseBillRecord) => {
     if (!bill.id || !currentUser?.id) return;
     try {
       setEditingBillId(bill.id);
       setBillNumber(bill.bill_number || (bill as any).invoice_number || '');
-      setBillDate(bill.bill_date || (bill as any).invoice_date || bill.created_at?.slice(0, 10) || new Date().toISOString().slice(0, 10));
+      setBillDate(
+        bill.bill_date ||
+          (bill as any).invoice_date ||
+          bill.created_at?.slice(0, 10) ||
+          new Date().toISOString().slice(0, 10)
+      );
       setSupplierName(bill.supplier_name || (bill as any).seller_name || '');
       setSupplierGstin(bill.supplier_gstin || (bill as any).gstin || '');
       setSupplierAddress(bill.supplier_address || (bill as any).address || '');
       setSupplierContact(bill.supplier_contact || (bill as any).phone || '');
       setSupplierEmail(bill.supplier_email || '');
       setSupplierFssai(bill.supplier_fssai || '');
+
+      // Load bank details if stored on supplier
+      const supp = suppliersList.find(
+        (s) =>
+          (bill.supplier_id && s.id === bill.supplier_id) ||
+          s.name?.toLowerCase() === bill.supplier_name?.toLowerCase()
+      );
+      if (supp) {
+        setSupplierBankName(supp.bank_name || '');
+        setSupplierAccountNumber(supp.account_number || '');
+        setSupplierIfscCode(supp.ifsc_code || '');
+        setSupplierBankBranch(supp.bank_branch || '');
+      }
+
+      // Load whole-bill discount and round off
+      if (bill.cash_discount_amount && Number(bill.cash_discount_amount) > 0) {
+        setCashDiscountAmount(String(bill.cash_discount_amount));
+        setCashDiscountMode('₹');
+      } else if (bill.cash_discount_percent && Number(bill.cash_discount_percent) > 0) {
+        setCashDiscountPercent(String(bill.cash_discount_percent));
+        setCashDiscountMode('%');
+      } else {
+        setCashDiscountAmount('');
+        setCashDiscountPercent('');
+      }
+      if (bill.round_off !== undefined && bill.round_off !== null) {
+        setRoundOff(String(bill.round_off));
+      } else {
+        setRoundOff('');
+      }
 
       // Fetch items from purchase_bill_items scoped strictly by store_id
       const { data: dbItems, error: itemsErr } = await supabase
@@ -713,6 +1035,13 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     setSupplierContact('');
     setSupplierEmail('');
     setSupplierFssai('');
+    setSupplierBankName('');
+    setSupplierAccountNumber('');
+    setSupplierIfscCode('');
+    setSupplierBankBranch('');
+    setCashDiscountPercent('');
+    setCashDiscountAmount('');
+    setRoundOff('');
   };
 
   const handleDeleteBill = async (bill: PurchaseBillRecord) => {
@@ -755,7 +1084,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     fetchSavedBills();
     loadExistingStoreCatalogCategories();
     fetchSuppliers();
-  }, [fetchSavedBills, loadExistingStoreCatalogCategories, fetchSuppliers]);
+    fetchPayments();
+  }, [fetchSavedBills, loadExistingStoreCatalogCategories, fetchSuppliers, fetchPayments]);
 
   // Handle File Selection (multiple PDFs or images)
   const handleFiles = (filesList: FileList | null) => {
@@ -1056,8 +1386,28 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       setSupplierContact(phone);
       setSupplierEmail(email);
       setSupplierFssai(fssai);
+      setSupplierBankName(data.bank_name || '');
+      setSupplierAccountNumber(data.account_number || '');
+      setSupplierIfscCode(data.ifsc_code || '');
+      setSupplierBankBranch(data.bank_branch || '');
       setBillNumber(invNumber);
       setBillDate(invDate);
+
+      if (data.cash_discount_amount && Number(data.cash_discount_amount) > 0) {
+        setCashDiscountAmount(String(data.cash_discount_amount));
+        setCashDiscountMode('₹');
+      } else if (data.cash_discount_percent && Number(data.cash_discount_percent) > 0) {
+        setCashDiscountPercent(String(data.cash_discount_percent));
+        setCashDiscountMode('%');
+      } else {
+        setCashDiscountAmount('');
+        setCashDiscountPercent('');
+      }
+      if (data.round_off !== undefined && data.round_off !== null && Number(data.round_off) !== 0) {
+        setRoundOff(String(data.round_off));
+      } else {
+        setRoundOff('');
+      }
 
       setItems(
         (data.items || []).map((it: any, idx: number) => {
@@ -1430,6 +1780,21 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
   const totalTaxAmount = gstBreakdown.reduce((acc, g) => acc + g.tax, 0);
   const totalAmountWithTax = Math.round((totalAmountWithoutTax + totalTaxAmount) * 100) / 100;
+
+  // Whole-Bill Adjustments: Cash Discount & Round Off
+  const rawSubtotalAndTax = totalAmountWithTax;
+  const computedCashDiscountAmount =
+    cashDiscountMode === '%'
+      ? Math.round(((rawSubtotalAndTax * (parseFloat(cashDiscountPercent) || 0)) / 100) * 100) / 100
+      : Math.round((parseFloat(cashDiscountAmount) || 0) * 100) / 100;
+
+  const rawAfterCashDiscount = Math.max(0, rawSubtotalAndTax - computedCashDiscountAmount);
+  const roundOffAmount = parseFloat(roundOff) || 0;
+  const finalGrandTotal = Math.max(
+    0,
+    Math.round((rawAfterCashDiscount + roundOffAmount) * 100) / 100
+  );
+
   const totalUnits = items.reduce(
     (acc, i) =>
       acc +
@@ -1511,7 +1876,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         console.warn('[PurchaseBills] store_profiles upsert note:', profileErr?.message);
       }
 
-      // 1. First upsert the vendor into public.suppliers (store_id: user.id, name: sellerName, gstin, phone, address) and surface error toast if it fails
+      // 1. First upsert the vendor into public.suppliers (store_id: user.id, name: sellerName, gstin, phone, address, bank details)
       let linkedSupplierId: string | null = null;
       const cleanGstin = supplierGstin.trim();
       const cleanSuppName = supplierName.trim() || 'Wholesale Supplier';
@@ -1547,16 +1912,30 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           phone: supplierContact.trim() || existingSupp.phone || existingSupp.contact || null,
           contact: supplierContact.trim() || existingSupp.contact || existingSupp.phone || null,
           address: supplierAddress.trim() || existingSupp.address || null,
+          bank_name: supplierBankName.trim() || existingSupp.bank_name || null,
+          account_number: supplierAccountNumber.trim() || existingSupp.account_number || null,
+          ifsc_code: supplierIfscCode.trim().toUpperCase() || existingSupp.ifsc_code || null,
+          bank_branch: supplierBankBranch.trim() || existingSupp.bank_branch || null,
         };
         if (cleanGstin) updateSuppPayload.gstin = cleanGstin;
         if (supplierEmail.trim()) updateSuppPayload.email = supplierEmail.trim();
         if (supplierFssai.trim()) updateSuppPayload.fssai = supplierFssai.trim();
 
-        const { error: suppUpdErr } = await supabase
+        let { error: suppUpdErr } = await supabase
           .from('suppliers')
           .update(updateSuppPayload)
           .eq('id', existingSupp.id)
           .eq('store_id', verifiedStoreId);
+
+        if (suppUpdErr && (suppUpdErr.message?.includes('bank_name') || suppUpdErr.message?.includes('account_number') || suppUpdErr.message?.includes('ifsc_code') || suppUpdErr.message?.includes('bank_branch'))) {
+          const fallback = { ...updateSuppPayload };
+          delete fallback.bank_name;
+          delete fallback.account_number;
+          delete fallback.ifsc_code;
+          delete fallback.bank_branch;
+          const retry = await supabase.from('suppliers').update(fallback).eq('id', existingSupp.id).eq('store_id', verifiedStoreId);
+          suppUpdErr = retry.error;
+        }
 
         if (suppUpdErr) {
           setFeedback({
@@ -1576,13 +1955,28 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           phone: supplierContact.trim() || null,
           email: supplierEmail.trim() || null,
           fssai: supplierFssai.trim() || null,
+          bank_name: supplierBankName.trim() || null,
+          account_number: supplierAccountNumber.trim() || null,
+          ifsc_code: supplierIfscCode.trim().toUpperCase() || null,
+          bank_branch: supplierBankBranch.trim() || null,
         };
 
-        const { data: insertedSupp, error: suppInsErr } = await supabase
+        let { data: insertedSupp, error: suppInsErr } = await supabase
           .from('suppliers')
           .insert(newSuppPayload)
           .select('id')
           .single();
+
+        if (suppInsErr && (suppInsErr.message?.includes('bank_name') || suppInsErr.message?.includes('account_number') || suppInsErr.message?.includes('ifsc_code') || suppInsErr.message?.includes('bank_branch'))) {
+          const fallback = { ...newSuppPayload };
+          delete fallback.bank_name;
+          delete fallback.account_number;
+          delete fallback.ifsc_code;
+          delete fallback.bank_branch;
+          const retry = await supabase.from('suppliers').insert(fallback).select('id').single();
+          insertedSupp = retry.data;
+          suppInsErr = retry.error;
+        }
 
         if (suppInsErr) {
           setFeedback({
@@ -1800,9 +2194,12 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       // 4. Save purchase bill record in public.purchase_bills and rows in public.purchase_bill_items
       const invNo = billNumber.trim() || `PB-${Date.now().toString().slice(-6)}`;
       const invDate = billDate || new Date().toISOString().slice(0, 10);
-      const totalAmt = Math.round(totalAmountWithTax * 100) / 100;
       const taxAmt = Math.round(totalTaxAmount * 100) / 100;
       const subtotalAmt = Math.round(totalAmountWithoutTax * 100) / 100;
+      const cdPct = parseFloat(cashDiscountPercent) || 0;
+      const cdAmt = computedCashDiscountAmount;
+      const roAmt = parseFloat(roundOff) || 0;
+      const totalAmt = finalGrandTotal;
 
       const billPayload: any = {
         store_id: verifiedStoreId,
@@ -1822,6 +2219,11 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         tax_amount: taxAmt,
         total_gst: taxAmt,
         subtotal: subtotalAmt,
+        cash_discount_percent: cdPct,
+        cash_discount_amount: cdAmt,
+        round_off: roAmt,
+        paid_amount: 0,
+        payment_status: 'unpaid',
         file_url: primaryFileUrl,
         total_items: items.length,
         total_units: totalUnits,
@@ -1851,6 +2253,9 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           tax_amount: taxAmt,
           total_gst: taxAmt,
           subtotal: subtotalAmt,
+          cash_discount_percent: cdPct,
+          cash_discount_amount: cdAmt,
+          round_off: roAmt,
           total_items: items.length,
           total_units: totalUnits,
           items_json: items,
@@ -1878,6 +2283,11 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           delete fallbackUpdate.invoice_date;
           delete fallbackUpdate.total_amount;
           delete fallbackUpdate.tax_amount;
+          delete fallbackUpdate.cash_discount_percent;
+          delete fallbackUpdate.cash_discount_amount;
+          delete fallbackUpdate.round_off;
+          delete fallbackUpdate.paid_amount;
+          delete fallbackUpdate.payment_status;
           if (updateErr.message?.includes('supplier_id')) {
             delete fallbackUpdate.supplier_id;
             delete fallbackUpdate.supplier_gstin;
@@ -1928,6 +2338,11 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           delete fallbackPayload.invoice_date;
           delete fallbackPayload.total_amount;
           delete fallbackPayload.tax_amount;
+          delete fallbackPayload.cash_discount_percent;
+          delete fallbackPayload.cash_discount_amount;
+          delete fallbackPayload.round_off;
+          delete fallbackPayload.paid_amount;
+          delete fallbackPayload.payment_status;
           if (billErr.message?.includes('supplier_id')) {
             delete fallbackPayload.supplier_id;
             delete fallbackPayload.supplier_gstin;
@@ -2897,6 +3312,75 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                     />
                   </div>
                 </div>
+
+                {/* 9. Bank Name */}
+                <div>
+                  <label className="block text-[10px] font-semibold text-slate-600 uppercase mb-1">
+                    Bank Name
+                  </label>
+                  <div className="relative">
+                    <Landmark className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                    <input
+                      type="text"
+                      value={supplierBankName}
+                      onChange={(e) => setSupplierBankName(e.target.value)}
+                      placeholder="e.g. State Bank of India"
+                      className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+                    />
+                  </div>
+                </div>
+
+                {/* 10. Account Number */}
+                <div>
+                  <label className="block text-[10px] font-semibold text-slate-600 uppercase mb-1">
+                    Bank Account #
+                  </label>
+                  <div className="relative">
+                    <CreditCard className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                    <input
+                      type="text"
+                      value={supplierAccountNumber}
+                      onChange={(e) => setSupplierAccountNumber(e.target.value)}
+                      placeholder="e.g. 10293847561"
+                      className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 font-mono focus:outline-none focus:border-[#4338CA]"
+                    />
+                  </div>
+                </div>
+
+                {/* 11. IFSC Code */}
+                <div>
+                  <label className="block text-[10px] font-semibold text-slate-600 uppercase mb-1">
+                    IFSC Code
+                  </label>
+                  <div className="relative">
+                    <Banknote className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                    <input
+                      type="text"
+                      value={supplierIfscCode}
+                      onChange={(e) => setSupplierIfscCode(e.target.value.toUpperCase())}
+                      placeholder="e.g. SBIN0001234"
+                      maxLength={11}
+                      className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 font-mono uppercase focus:outline-none focus:border-[#4338CA]"
+                    />
+                  </div>
+                </div>
+
+                {/* 12. Branch */}
+                <div>
+                  <label className="block text-[10px] font-semibold text-slate-600 uppercase mb-1">
+                    Bank Branch
+                  </label>
+                  <div className="relative">
+                    <Building2 className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                    <input
+                      type="text"
+                      value={supplierBankBranch}
+                      onChange={(e) => setSupplierBankBranch(e.target.value)}
+                      placeholder="e.g. Main Branch"
+                      className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -3392,8 +3876,113 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                   </div>
                 </div>
 
+                {/* Whole-Bill Cash Discount & Round Off Controls Strip */}
+                <div className="p-3.5 bg-slate-50/80 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  {/* Cash Discount */}
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                      Cash Discount:
+                    </span>
+                    <div className="flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCashDiscountMode('%');
+                          if (cashDiscountAmount) {
+                            const gross = totalAmountWithTax;
+                            if (gross > 0) {
+                              setCashDiscountPercent(((Number(cashDiscountAmount) / gross) * 100).toFixed(2));
+                            }
+                          }
+                        }}
+                        className={`px-2.5 py-1 text-xs font-bold transition-colors ${
+                          cashDiscountMode === '%'
+                            ? 'bg-[#4338CA] text-white'
+                            : 'bg-slate-100 text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        %
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCashDiscountMode('₹');
+                          if (cashDiscountPercent) {
+                            const gross = totalAmountWithTax;
+                            setCashDiscountAmount(((gross * Number(cashDiscountPercent)) / 100).toFixed(2));
+                          }
+                        }}
+                        className={`px-2.5 py-1 text-xs font-bold transition-colors ${
+                          cashDiscountMode === '₹'
+                            ? 'bg-[#4338CA] text-white'
+                            : 'bg-slate-100 text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        ₹
+                      </button>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={cashDiscountMode === '%' ? cashDiscountPercent : cashDiscountAmount}
+                        onChange={(e) => {
+                          const val = sanitizeDecimalInput(e.target.value);
+                          if (cashDiscountMode === '%') {
+                            setCashDiscountPercent(val);
+                            const gross = totalAmountWithTax;
+                            const amt = val ? (gross * Number(val)) / 100 : 0;
+                            setCashDiscountAmount(amt > 0 ? amt.toFixed(2) : '');
+                          } else {
+                            setCashDiscountAmount(val);
+                            const gross = totalAmountWithTax;
+                            const pct = val && gross > 0 ? (Number(val) / gross) * 100 : 0;
+                            setCashDiscountPercent(pct > 0 ? pct.toFixed(2) : '');
+                          }
+                        }}
+                        placeholder="0.00"
+                        className="w-20 px-2 py-1 text-xs font-mono font-bold text-slate-900 focus:outline-none text-right"
+                      />
+                    </div>
+                    {computedCashDiscountAmount > 0 && (
+                      <span className="text-xs font-mono font-bold text-[#0D9488]">
+                        -₹{computedCashDiscountAmount.toFixed(2)}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Round Off */}
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                      Round Off (₹):
+                    </span>
+                    <div className="flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={roundOff}
+                        onChange={(e) => {
+                          const val = e.target.value.replace(/[^0-9.-]/g, '');
+                          setRoundOff(val);
+                        }}
+                        placeholder="0.00"
+                        className="w-20 px-2 py-1 text-xs font-mono font-bold text-slate-900 focus:outline-none text-right"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const autoRo = Math.round(rawAfterCashDiscount) - rawAfterCashDiscount;
+                          setRoundOff(autoRo.toFixed(2));
+                        }}
+                        className="px-2.5 py-1 text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border-l border-slate-200 transition-colors"
+                        title="Auto round off to nearest integer ₹"
+                      >
+                        Auto
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
                 {/* Primary Financial Totals Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center sm:text-left">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-center sm:text-left">
                   <div>
                     <span className="text-[10px] uppercase font-sans text-slate-500 block">
                       Total Units
@@ -3423,10 +4012,25 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                   <div>
                     <span className="text-[10px] uppercase font-sans text-slate-500 block">
-                      Total With Tax
+                      Adjustments
+                    </span>
+                    <span className="font-bold text-slate-700 text-xs font-mono">
+                      {computedCashDiscountAmount > 0 && <span className="text-[#0D9488] block">-₹{computedCashDiscountAmount.toFixed(2)} CD</span>}
+                      {roundOffAmount !== 0 && (
+                        <span className="text-slate-500 block">
+                          {roundOffAmount > 0 ? `+₹${roundOffAmount.toFixed(2)}` : `-₹${Math.abs(roundOffAmount).toFixed(2)}`} RO
+                        </span>
+                      )}
+                      {computedCashDiscountAmount === 0 && roundOffAmount === 0 && <span className="text-slate-400">₹0.00</span>}
+                    </span>
+                  </div>
+
+                  <div>
+                    <span className="text-[10px] uppercase font-sans text-slate-500 block">
+                      Grand Total
                     </span>
                     <span className="font-black text-[#4338CA] text-base">
-                      ₹{totalAmountWithTax.toLocaleString('en-IN')}
+                      ₹{finalGrandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
                 </div>
@@ -3568,6 +4172,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                     <th className="py-3 px-3 text-right">Taxable</th>
                     <th className="py-3 px-3 text-right">GST</th>
                     <th className="py-3 px-3 text-right">Grand Total</th>
+                    <th className="py-3 px-3 text-center">Payment Status</th>
                     <th className="py-3 px-3 text-center">Action</th>
                   </tr>
                 </thead>
@@ -3590,6 +4195,16 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                       const grandTotalVal = Number(bill.grand_total ?? (bill as any).total_amount ?? 0);
                       const gstVal = Number(bill.total_gst ?? (bill as any).tax_amount ?? 0);
                       const taxableVal = Number(bill.subtotal ?? (grandTotalVal - gstVal));
+
+                      // Calculate live payment status from vendor_payments or bill.paid_amount
+                      const billPayments = payments.filter((p) => p.purchase_bill_id === bill.id);
+                      const sumPayments = billPayments.reduce((acc, p) => acc + Number(p.amount || 0), 0);
+                      const paidAmt = Number(bill.paid_amount || 0) || sumPayments;
+                      const balanceDue = Math.max(0, grandTotalVal - paidAmt);
+                      const isPaid =
+                        (paidAmt >= grandTotalVal && grandTotalVal > 0) ||
+                        bill.payment_status === 'paid';
+                      const isPartial = !isPaid && (paidAmt > 0 || bill.payment_status === 'partial');
 
                       return (
                         <tr
@@ -3636,8 +4251,39 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                           <td className="py-3 px-3 text-right font-mono font-black text-[#0F172A] text-[13px]">
                             ₹{grandTotalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </td>
+                          {/* Payment Status Column */}
+                          <td className="py-3 px-3 text-center whitespace-nowrap">
+                            {isPaid ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-[#0D9488] border border-teal-200 font-mono">
+                                <CheckCircle2 className="w-3 h-3 text-[#0D9488]" />
+                                <span>Paid{bill.paid_date ? ` on ${bill.paid_date}` : ''}</span>
+                              </span>
+                            ) : isPartial ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 font-mono">
+                                <span>Paid ₹{paidAmt.toFixed(0)} • Bal ₹{balanceDue.toFixed(0)}</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 font-mono">
+                                <span>Unpaid (₹{grandTotalVal.toFixed(0)})</span>
+                              </span>
+                            )}
+                          </td>
                           <td className="py-3 px-3 text-center">
                             <div className="flex items-center justify-center gap-1.5">
+                              {!isPaid && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openRecordPaymentModalForBill(bill);
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#0D9488] font-bold text-xs inline-flex items-center gap-1 transition-colors border border-teal-200"
+                                  title="Record Payment for this Bill"
+                                >
+                                  <CreditCard className="w-3.5 h-3.5" />
+                                  <span>Pay</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -3774,10 +4420,10 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                 <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-600 border-b border-slate-200">
                   <tr>
                     <th className="py-2.5 px-3">Vendor / Wholesaler</th>
-                    <th className="py-2.5 px-3">GSTIN</th>
-                    <th className="py-2.5 px-3">Contact</th>
-                    <th className="py-2.5 px-3">Address</th>
-                    <th className="py-2.5 px-3 text-center">FSSAI License</th>
+                    <th className="py-2.5 px-3">GSTIN & Licensing</th>
+                    <th className="py-2.5 px-3">Bank Details</th>
+                    <th className="py-2.5 px-3">Contact & Address</th>
+                    <th className="py-2.5 px-3">Outstanding Balance</th>
                     <th className="py-2.5 px-3 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -3791,87 +4437,426 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                         (s.gstin || '').toLowerCase().includes(q) ||
                         (s.phone || s.contact || '').toLowerCase().includes(q) ||
                         (s.email || '').toLowerCase().includes(q) ||
-                        (s.address || '').toLowerCase().includes(q)
+                        (s.address || '').toLowerCase().includes(q) ||
+                        (s.bank_name || '').toLowerCase().includes(q) ||
+                        (s.account_number || '').toLowerCase().includes(q)
                       );
                     })
-                    .map((supplier) => (
-                      <tr key={supplier.id || supplier.name} className="hover:bg-slate-50/60">
-                        <td className="py-2.5 px-3">
-                          <span className="font-bold text-[#0F172A] block">
-                            {supplier.name}
-                          </span>
-                          {supplier.email && (
-                            <span className="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5">
-                              <Mail className="w-2.5 h-2.5" />
-                              {supplier.email}
+                    .map((supplier) => {
+                      const vendorBills = savedBills.filter(
+                        (b) =>
+                          (supplier.id && b.supplier_id === supplier.id) ||
+                          b.supplier_name?.toLowerCase() === supplier.name?.toLowerCase()
+                      );
+                      const totalBilled = vendorBills.reduce(
+                        (acc, b) => acc + Number(b.grand_total || 0),
+                        0
+                      );
+                      const vendorPaymentsList = payments.filter(
+                        (p) =>
+                          (supplier.id && p.supplier_id === supplier.id) ||
+                          p.supplier_name?.toLowerCase() === supplier.name?.toLowerCase()
+                      );
+                      const totalPaidFromPayments = vendorPaymentsList.reduce(
+                        (acc, p) => acc + Number(p.amount || 0),
+                        0
+                      );
+                      const totalPaidFromBills = vendorBills.reduce(
+                        (acc, b) => acc + Number(b.paid_amount || 0),
+                        0
+                      );
+                      const totalPaid = Math.max(totalPaidFromPayments, totalPaidFromBills);
+                      const outstandingDue = Math.max(
+                        0,
+                        Math.round((totalBilled - totalPaid) * 100) / 100
+                      );
+
+                      return (
+                        <tr key={supplier.id || supplier.name} className="hover:bg-slate-50/60">
+                          <td className="py-2.5 px-3">
+                            <span className="font-bold text-[#0F172A] block">
+                              {supplier.name}
                             </span>
-                          )}
+                            {supplier.email && (
+                              <span className="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5">
+                                <Mail className="w-2.5 h-2.5" />
+                                {supplier.email}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            {supplier.gstin ? (
+                              <span className="px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200 text-[#0D9488] font-mono font-semibold text-[11px] block w-fit">
+                                {supplier.gstin}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 text-[10px] block">Unregistered</span>
+                            )}
+                            {supplier.fssai && (
+                              <span className="text-[10px] font-mono text-slate-500 mt-1 block">
+                                FSSAI: {supplier.fssai}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            {supplier.bank_name || supplier.account_number || supplier.ifsc_code ? (
+                              <div className="space-y-0.5">
+                                {supplier.bank_name && (
+                                  <span className="font-semibold text-slate-800 block text-xs">
+                                    {supplier.bank_name}
+                                  </span>
+                                )}
+                                {supplier.account_number && (
+                                  <span className="font-mono text-[10px] text-slate-600 block">
+                                    A/C: {supplier.account_number}
+                                  </span>
+                                )}
+                                {supplier.ifsc_code && (
+                                  <span className="font-mono text-[10px] text-[#0D9488] font-bold block">
+                                    IFSC: {supplier.ifsc_code}
+                                  </span>
+                                )}
+                                {supplier.bank_branch && (
+                                  <span className="text-[9px] text-slate-400 block">
+                                    {supplier.bank_branch}
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-slate-400 text-[10px]">No bank saved</span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <div className="font-mono text-slate-700 text-xs">
+                              {supplier.phone || supplier.contact || '—'}
+                            </div>
+                            {supplier.address && (
+                              <div className="text-[11px] text-slate-500 max-w-xs truncate mt-0.5">
+                                {supplier.address}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            {totalBilled === 0 ? (
+                              <span className="text-slate-400 text-[11px] font-mono">No bills</span>
+                            ) : outstandingDue > 0 ? (
+                              <div>
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold font-mono bg-rose-50 border border-rose-200 text-nivo-rose">
+                                  ₹{outstandingDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })} Due
+                                </span>
+                                <span className="block text-[10px] text-slate-400 font-mono mt-0.5">
+                                  Billed: ₹{totalBilled.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                                </span>
+                              </div>
+                            ) : (
+                              <div>
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold font-mono bg-teal-50 border border-teal-200 text-[#0D9488]">
+                                  ₹0 Settled
+                                </span>
+                                <span className="block text-[10px] text-slate-400 font-mono mt-0.5">
+                                  All {vendorBills.length} bills cleared
+                                </span>
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              {outstandingDue > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPaySupplierId(supplier.id || '');
+                                    setPayBillId('');
+                                    setPayAmount(outstandingDue.toFixed(2));
+                                    setPayDate(new Date().toISOString().slice(0, 10));
+                                    setPayMode('Cash');
+                                    setPayRef('');
+                                    setPayNotes('');
+                                    setPaymentModalOpen(true);
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#0D9488] border border-teal-200 text-[11px] font-bold transition-colors"
+                                  title="Record Payment to this vendor"
+                                >
+                                  Pay
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => openEditSupplierModal(supplier)}
+                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors"
+                                title="Edit Vendor"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteSupplier(supplier)}
+                                className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-nivo-rose border border-rose-200 transition-colors"
+                                title="Delete Vendor"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setLedgerSearchQuery(supplier.name);
+                                  setHubTab('ledger');
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition-colors border border-slate-200"
+                                title="View invoices from this supplier"
+                              >
+                                Invoices
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSupplierName(supplier.name);
+                                  if (supplier.gstin) setSupplierGstin(supplier.gstin);
+                                  if (supplier.address) setSupplierAddress(supplier.address);
+                                  if (supplier.phone || supplier.contact)
+                                    setSupplierContact(supplier.phone || supplier.contact || '');
+                                  if (supplier.email) setSupplierEmail(supplier.email);
+                                  if (supplier.fssai) setSupplierFssai(supplier.fssai);
+                                  if (supplier.bank_name) setSupplierBankName(supplier.bank_name);
+                                  if (supplier.account_number) setSupplierAccountNumber(supplier.account_number);
+                                  if (supplier.ifsc_code) setSupplierIfscCode(supplier.ifsc_code);
+                                  if (supplier.bank_branch) setSupplierBankBranch(supplier.bank_branch);
+                                  setHubTab('new-purchase');
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200 text-[11px] font-bold transition-colors"
+                                title="Inward new bill from this supplier"
+                              >
+                                + Inward Bill
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* HUB TAB: VENDOR PAYMENTS */}
+      {hubTab === 'payments' && (
+        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-5 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
+                  <CreditCard className="w-4 h-4 text-[#4338CA]" />
+                  <span>Vendor Payments & Settlements</span>
+                </h3>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold bg-teal-50 text-[#0D9488] border border-teal-200">
+                  {payments.length} vouchers
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Track outgoing settlements, cash/UPI vouchers, and balance clearances to wholesale distributors
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={openNewPaymentModal}
+                className="px-3 py-1.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ Record Payment</span>
+              </button>
+              <button
+                type="button"
+                onClick={fetchPayments}
+                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors"
+                title="Refresh payments"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingPayments ? 'animate-spin' : ''}`} />
+              </button>
+            </div>
+          </div>
+
+          {/* Top KPI Cards */}
+          {(() => {
+            const totalOutstandingPayables = savedBills.reduce((acc, b) => {
+              const grandTotal = Number(b.grand_total || 0);
+              const paid = Number(b.paid_amount || 0);
+              return acc + Math.max(0, grandTotal - paid);
+            }, 0);
+            const totalSettledPayments = payments.reduce((acc, p) => acc + Number(p.amount || 0), 0);
+            const pendingBillsCount = savedBills.filter(
+              (b) => Number(b.grand_total || 0) - Number(b.paid_amount || 0) > 0.01
+            ).length;
+
+            return (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="p-4 rounded-2xl bg-[#F4F6F9] border border-slate-200 space-y-1">
+                  <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold">
+                    <span>Total Payables Outstanding</span>
+                    <Landmark className="w-4 h-4 text-rose-600" />
+                  </div>
+                  <div className="text-xl font-black font-mono text-nivo-rose">
+                    ₹{totalOutstandingPayables.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </div>
+                  <div className="text-[10px] text-slate-500">
+                    Across {pendingBillsCount} pending purchase {pendingBillsCount === 1 ? 'bill' : 'bills'}
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[#F4F6F9] border border-slate-200 space-y-1">
+                  <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold">
+                    <span>Total Settled / Paid</span>
+                    <CheckCircle2 className="w-4 h-4 text-[#0D9488]" />
+                  </div>
+                  <div className="text-xl font-black font-mono text-[#0D9488]">
+                    ₹{totalSettledPayments.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </div>
+                  <div className="text-[10px] text-slate-500">
+                    Logged across {payments.length} payment {payments.length === 1 ? 'voucher' : 'vouchers'}
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[#F4F6F9] border border-slate-200 space-y-1">
+                  <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold">
+                    <span>Registered Vendors</span>
+                    <Building2 className="w-4 h-4 text-[#4338CA]" />
+                  </div>
+                  <div className="text-xl font-black font-mono text-[#0F172A]">
+                    {suppliersList.length}
+                  </div>
+                  <div className="text-[10px] text-slate-500">
+                    Active wholesale distributors & stockists
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Search Filter Strip */}
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={paymentSearchQuery}
+                onChange={(e) => setPaymentSearchQuery(e.target.value)}
+                placeholder="Search payments by vendor name, invoice #, payment mode, or reference / UTR..."
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+              />
+            </div>
+            {paymentSearchQuery && (
+              <button
+                type="button"
+                onClick={() => setPaymentSearchQuery('')}
+                className="px-2 py-1 text-[11px] text-slate-500 hover:text-slate-900 font-semibold"
+              >
+                Clear filter
+              </button>
+            )}
+          </div>
+
+          {/* Payments Table or Empty State */}
+          {payments.length === 0 ? (
+            <div className="py-12 text-center space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-[#0D9488] mx-auto">
+                <CreditCard className="w-6 h-6" />
+              </div>
+              <div>
+                <h4 className="text-xs font-bold text-[#0F172A]">No Payments Recorded Yet</h4>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Record payments to distributors to clear bill dues and keep outstanding balances accurate.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={openNewPaymentModal}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0D9488] text-white text-xs font-bold shadow-2xs hover:bg-[#0F766E]"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ Record First Payment</span>
+              </button>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th className="py-2.5 px-3">Date</th>
+                    <th className="py-2.5 px-3">Vendor / Payee</th>
+                    <th className="py-2.5 px-3">Linked Invoice</th>
+                    <th className="py-2.5 px-3">Payment Mode</th>
+                    <th className="py-2.5 px-3">Ref / UTR #</th>
+                    <th className="py-2.5 px-3">Notes / Remarks</th>
+                    <th className="py-2.5 px-3 text-right">Amount (₹)</th>
+                    <th className="py-2.5 px-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {payments
+                    .filter((p) => {
+                      if (!paymentSearchQuery.trim()) return true;
+                      const q = paymentSearchQuery.toLowerCase();
+                      return (
+                        (p.supplier_name || '').toLowerCase().includes(q) ||
+                        (p.bill_number || '').toLowerCase().includes(q) ||
+                        (p.payment_mode || '').toLowerCase().includes(q) ||
+                        (p.reference_number || '').toLowerCase().includes(q) ||
+                        (p.notes || '').toLowerCase().includes(q)
+                      );
+                    })
+                    .map((p) => (
+                      <tr key={p.id} className="hover:bg-slate-50/60">
+                        <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
+                          {p.payment_date || p.created_at?.slice(0, 10) || '—'}
                         </td>
                         <td className="py-2.5 px-3">
-                          {supplier.gstin ? (
-                            <span className="px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200 text-[#0D9488] font-mono font-semibold text-[11px]">
-                              {supplier.gstin}
+                          <span className="font-bold text-[#0F172A] block">{p.supplier_name}</span>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          {p.bill_number ? (
+                            <span className="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[#4338CA] font-mono font-bold text-[11px]">
+                              Bill #{p.bill_number}
                             </span>
                           ) : (
-                            <span className="text-slate-400 text-[10px]">Unregistered</span>
+                            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-medium text-[10px]">
+                              On-Account / Advance
+                            </span>
                           )}
                         </td>
+                        <td className="py-2.5 px-3">
+                          <span
+                            className={`px-2 py-0.5 rounded-md font-semibold text-[11px] ${
+                              p.payment_mode === 'Cash'
+                                ? 'bg-amber-50 border border-amber-200 text-amber-800'
+                                : p.payment_mode === 'UPI'
+                                ? 'bg-teal-50 border border-teal-200 text-[#0D9488]'
+                                : 'bg-slate-100 border border-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {p.payment_mode}
+                          </span>
+                        </td>
                         <td className="py-2.5 px-3 font-mono text-slate-600">
-                          {supplier.phone || supplier.contact || '—'}
+                          {p.reference_number || '—'}
                         </td>
-                        <td className="py-2.5 px-3 text-slate-600 max-w-xs truncate">
-                          {supplier.address || '—'}
+                        <td className="py-2.5 px-3 text-slate-500 max-w-xs truncate">
+                          {p.notes || '—'}
                         </td>
-                        <td className="py-2.5 px-3 text-center font-mono text-[11px] text-slate-600">
-                          {supplier.fssai || '—'}
+                        <td className="py-2.5 px-3 text-right font-mono font-bold text-[#0D9488] text-sm">
+                          ₹{Number(p.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
                         <td className="py-2.5 px-3 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => openEditSupplierModal(supplier)}
-                              className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors"
-                              title="Edit Vendor"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteSupplier(supplier)}
-                              className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-nivo-rose border border-rose-200 transition-colors"
-                              title="Delete Vendor"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setLedgerSearchQuery(supplier.name);
-                                setHubTab('ledger');
-                              }}
-                              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition-colors border border-slate-200"
-                              title="View invoices from this supplier"
-                            >
-                              Invoices
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSupplierName(supplier.name);
-                                if (supplier.gstin) setSupplierGstin(supplier.gstin);
-                                if (supplier.address) setSupplierAddress(supplier.address);
-                                if (supplier.phone || supplier.contact)
-                                  setSupplierContact(supplier.phone || supplier.contact || '');
-                                if (supplier.email) setSupplierEmail(supplier.email);
-                                if (supplier.fssai) setSupplierFssai(supplier.fssai);
-                                setHubTab('new-purchase');
-                              }}
-                              className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200 text-[11px] font-bold transition-colors"
-                              title="Inward new bill from this supplier"
-                            >
-                              + Inward Bill
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePayment(p)}
+                            className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-nivo-rose border border-rose-200 transition-colors"
+                            title="Delete Payment (Reverses Bill Paid Amount)"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -4928,6 +5913,68 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                 />
               </div>
 
+              {/* Vendor Bank Details for direct NEFT/RTGS/UPI settlements */}
+              <div className="pt-2 border-t border-slate-100">
+                <div className="flex items-center gap-1.5 mb-2.5">
+                  <Landmark className="w-3.5 h-3.5 text-[#4338CA]" />
+                  <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wider">
+                    Bank Account & Settlement Details
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                      Bank Name
+                    </label>
+                    <input
+                      type="text"
+                      value={suppBankName}
+                      onChange={(e) => setSuppBankName(e.target.value)}
+                      placeholder="e.g. State Bank of India, HDFC"
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA] text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                      Account Number
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={suppAccountNumber}
+                      onChange={(e) => setSuppAccountNumber(e.target.value)}
+                      placeholder="e.g. 50200012345678"
+                      className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-200 focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA] text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                      IFSC Code
+                    </label>
+                    <input
+                      type="text"
+                      value={suppIfscCode}
+                      onChange={(e) => setSuppIfscCode(e.target.value.toUpperCase())}
+                      placeholder="e.g. SBIN0001234"
+                      maxLength={11}
+                      className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-200 focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA] text-slate-900 uppercase"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                      Branch Name
+                    </label>
+                    <input
+                      type="text"
+                      value={suppBankBranch}
+                      onChange={(e) => setSuppBankBranch(e.target.value)}
+                      placeholder="e.g. Main Branch, Hazratganj"
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA] text-slate-900"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
                   type="button"
@@ -4946,6 +5993,190 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                 >
                   {isSavingSupplier && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>Save Vendor</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ================= RECORD VENDOR PAYMENT MODAL ================= */}
+      {paymentModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-800/40 backdrop-blur-sm overflow-y-auto">
+          <div className="relative w-full max-w-lg bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 my-auto space-y-5">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center text-[#0D9488]">
+                  <CreditCard className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-[#0F172A]">Record Vendor Payment</h3>
+                  <p className="text-[11px] text-slate-500">Log cash, UPI, or bank transfer voucher to clear distributor dues</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPaymentModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSavePayment} className="space-y-4">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Vendor / Supplier *
+                </label>
+                <select
+                  required
+                  value={paySupplierId}
+                  onChange={(e) => {
+                    const newSuppId = e.target.value;
+                    setPaySupplierId(newSuppId);
+                    setPayBillId('');
+                  }}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA] text-slate-900 bg-white"
+                >
+                  <option value="">Select Vendor...</option>
+                  {suppliersList.map((s) => (
+                    <option key={s.id || s.name} value={s.id || ''}>
+                      {s.name} {s.gstin ? `(${s.gstin})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Linked Purchase Bill (Optional)
+                </label>
+                <select
+                  value={payBillId}
+                  onChange={(e) => {
+                    const selectedBId = e.target.value;
+                    setPayBillId(selectedBId);
+                    if (selectedBId) {
+                      const b = savedBills.find((bill) => bill.id === selectedBId);
+                      if (b) {
+                        const rem = Math.max(0, Number(b.grand_total || 0) - Number(b.paid_amount || 0));
+                        if (rem > 0) setPayAmount(rem.toFixed(2));
+                      }
+                    }
+                  }}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA] text-slate-900 bg-white"
+                >
+                  <option value="">Direct Advance / On-Account (No Specific Bill)</option>
+                  {savedBills
+                    .filter((b) => {
+                      if (!paySupplierId) return true;
+                      const supp = suppliersList.find((s) => s.id === paySupplierId);
+                      return (
+                        (b.supplier_id && b.supplier_id === paySupplierId) ||
+                        (supp && b.supplier_name?.toLowerCase() === supp.name?.toLowerCase())
+                      );
+                    })
+                    .map((b) => {
+                      const gTot = Number(b.grand_total || 0);
+                      const pd = Number(b.paid_amount || 0);
+                      const due = Math.max(0, gTot - pd);
+                      const billNum = b.bill_number || (b as any).invoice_number || b.id?.slice(0, 8);
+                      return (
+                        <option key={b.id} value={b.id}>
+                          Bill #{billNum} — Due: ₹{due.toFixed(2)} (Total: ₹{gTot.toFixed(2)})
+                        </option>
+                      );
+                    })}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Amount Paid (₹) *
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    required
+                    value={payAmount}
+                    onChange={(e) => setPayAmount(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full px-3 py-2 text-xs font-mono font-bold rounded-xl border border-slate-200 focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA] text-[#0F172A]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Payment Date *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={payDate}
+                    onChange={(e) => setPayDate(e.target.value)}
+                    className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-200 focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA] text-slate-900 bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Payment Mode *
+                  </label>
+                  <select
+                    value={payMode}
+                    onChange={(e) => setPayMode(e.target.value)}
+                    className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA] text-slate-900 bg-white"
+                  >
+                    <option value="Cash">Cash</option>
+                    <option value="UPI">UPI (GPay / PhonePe / Paytm)</option>
+                    <option value="NEFT / RTGS / IMPS">NEFT / RTGS / IMPS</option>
+                    <option value="Cheque">Bank Cheque</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                    Ref / UTR / Cheque #
+                  </label>
+                  <input
+                    type="text"
+                    value={payRef}
+                    onChange={(e) => setPayRef(e.target.value)}
+                    placeholder="e.g. UTR / UPI Ref ID / Cheque #"
+                    className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-200 focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA] text-slate-900"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                  Notes / Remarks
+                </label>
+                <input
+                  type="text"
+                  value={payNotes}
+                  onChange={(e) => setPayNotes(e.target.value)}
+                  placeholder="e.g. Paid via shop current account, settlement for Diwali stock"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA] text-slate-900"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setPaymentModalOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingPayment}
+                  className="px-5 py-2 text-xs font-bold rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white transition-colors flex items-center gap-1.5 shadow-2xs disabled:opacity-50"
+                >
+                  {isSavingPayment && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Record Payment</span>
                 </button>
               </div>
             </form>

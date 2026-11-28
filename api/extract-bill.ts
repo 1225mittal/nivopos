@@ -13,6 +13,7 @@ export interface ExtractedBillItem {
   hsn_code: string;
   quantity: number;
   qty: number;
+  free_qty?: number;
   unit: string;
   mrp: number | null;
   purchase_rate: number;
@@ -20,6 +21,7 @@ export interface ExtractedBillItem {
   price_without_tax: number;
   price_after_tax: number;
   discount: number;
+  discount_percent?: number;
   gst_rate: number;
   category: string;
   sub_category: string;
@@ -41,6 +43,10 @@ export interface ExtractedBillResponse {
   supplier_address: string;
   supplier_email: string;
   supplier_fssai: string;
+  bank_name?: string;
+  account_number?: string;
+  ifsc_code?: string;
+  bank_branch?: string;
   invoice_number: string;
   bill_number: string;
   invoice_date: string;
@@ -49,6 +55,9 @@ export interface ExtractedBillResponse {
   subtotal: number;
   tax_amount: number;
   total_gst: number;
+  cash_discount_percent?: number;
+  cash_discount_amount?: number;
+  round_off?: number;
   total_amount: number;
   grand_total: number;
 }
@@ -113,6 +122,7 @@ Permanent Indian Wholesale & FMCG Terminology Rules:
 - "UPC" = Units Per Case. If both CS (cases) and UPC (units per case) are given, determine the actual total item quantity (Cases * UPC or as billed) and ensure the unit purchase rate aligns consistently.
 - "Pcs", "Pieces", and "Qty" mean the same thing: item quantity.
 - "Rate", "Price", and "Basic Rate" mean the same thing: unit purchase rate before tax.
+- List Price vs. Net Price rule: When an invoice has both a "List Price" (or "Basic Rate") column, a "Discount %" column, and a discounted "Price" column (e.g., List Price 78.10, Discount 2.00%, Price 76.54), ALWAYS extract the List Price (78.10) as "purchase_rate" and "2.00" as "discount_percent" (and the calculated or printed ₹ line discount in "discount"). NEVER extract the already-discounted price (76.54) alongside the discount, as that causes double discounting.
 - Free / Scheme Quantity: If a bill prints quantity as "X+Y" (such as "108+12"), or has a separate "Free" / "Sch" / "Scheme Qty" column, extract "quantity" as the billed/paid quantity (e.g. 108) and "free_qty" as the free/scheme quantity (e.g. 12, defaulting to 0).
 
 Extract top-level seller details:
@@ -124,6 +134,18 @@ Extract top-level seller details:
 - "fssai": 14-digit FSSAI license if printed, else "".
 - "invoice_number": Tax invoice number, bill number, or challan number. Return "" if not printed.
 - "invoice_date": Invoice date formatted in YYYY-MM-DD. Convert from DD/MM/YYYY or DD-MM-YYYY if needed.
+- "bank_name": Seller bank name (e.g. "State Bank of India", "HDFC Bank", "ICICI Bank") if printed in footer or bank details section, else "".
+- "account_number": Seller bank account number if printed, else "".
+- "ifsc_code": 11-character bank IFSC code (e.g. "SBIN0001234") if printed, else "".
+- "bank_branch": Seller bank branch name or city if printed, else "".
+
+Extract bill-level financial adjustments & totals:
+- "subtotal": Taxable amount before GST.
+- "tax_amount": Total GST amount.
+- "cash_discount_percent": Cash discount % for the whole bill (e.g. 2, 0). Default 0.
+- "cash_discount_amount": Cash discount amount in ₹ for the whole bill (e.g. 30.93, 0). Default 0.
+- "round_off": Round off amount in ₹ (can be positive or negative, e.g. -0.20, +0.35, -0.25). Default 0.
+- "grand_total": Final invoice grand total after discounts, taxes, and round off.
 
 Extract every product line item in "items":
 - "name": Full brand and product name (e.g. "Fortune Sunlite Refined Sunflower Oil 1L Pouch", "Amul Butter 500g", "Tata Salt 1kg", "Surf Excel Easy Wash 1kg").
@@ -132,8 +154,9 @@ Extract every product line item in "items":
 - "free_qty": Numeric free or scheme quantity (e.g. 12, 0). If printed as "X+Y", this is Y. Default 0.
 - "unit": Unit of measurement (e.g. "pcs", "kg", "pack", "box", "ltr", "gm", "pouch", "bottle", "tin", "cs"). Default "pcs".
 - "mrp": Numeric Maximum Retail Price (MRP) printed on the bill in an MRP column. If NO explicit MRP column or printed MRP exists, return null.
-- "purchase_rate": Unit landing rate / purchase rate before GST (numeric).
+- "purchase_rate": Unit landing rate / pre-discount List Price before GST (numeric).
 - "discount": Discount on this line item in ₹ (flat amount or 0). If given as %, calculate the ₹ discount or extract given discount amount. Default 0.
+- "discount_percent": Line discount percentage if printed (e.g. 2.0, 5.0). Default 0.
 - "bill_line_total": The exact printed line total / net amount for this item row as printed on the invoice.
 - "gst_rate": Combined GST percentage (CGST + SGST or IGST %, e.g. 0, 5, 12, 18, 28).
 - "category": Inferred FMCG / Kirana category:
@@ -157,6 +180,10 @@ Output schema strictly as valid JSON:
   "address": "...",
   "email": "...",
   "fssai": "...",
+  "bank_name": "...",
+  "account_number": "...",
+  "ifsc_code": "...",
+  "bank_branch": "...",
   "invoice_number": "...",
   "invoice_date": "YYYY-MM-DD",
   "items": [
@@ -169,6 +196,7 @@ Output schema strictly as valid JSON:
       "mrp": null,
       "purchase_rate": 0.0,
       "discount": 0.0,
+      "discount_percent": 0.0,
       "bill_line_total": 0.0,
       "gst_rate": 0,
       "category": "...",
@@ -178,7 +206,11 @@ Output schema strictly as valid JSON:
   ],
   "subtotal": 0.0,
   "tax_amount": 0.0,
-  "total_amount": 0.0
+  "cash_discount_percent": 0.0,
+  "cash_discount_amount": 0.0,
+  "round_off": 0.0,
+  "total_amount": 0.0,
+  "grand_total": 0.0
 }`;
 
     let groqPayload: any;
@@ -271,6 +303,8 @@ Output schema strictly as valid JSON:
       const quantity = Math.max(1, Number(rawItem.quantity ?? rawItem.qty) || 1);
       const gstRate = Math.max(0, Number(rawItem.gst_rate) || 0);
       const discount = Math.max(0, Number(rawItem.discount) || 0);
+      const discountPercent = Math.max(0, Number(rawItem.discount_percent) || 0);
+      const freeQty = Math.max(0, Number(rawItem.free_qty) || 0);
 
       let purchaseRate = Number(rawItem.purchase_rate ?? rawItem.price_without_tax ?? rawItem.purchase_price) || 0;
       let priceAfterTax = Number(rawItem.price_after_tax) || 0;
@@ -346,6 +380,8 @@ Output schema strictly as valid JSON:
         price_without_tax: roundedPurchaseRate,
         price_after_tax: roundedAfterTax,
         discount,
+        discount_percent: discountPercent,
+        free_qty: freeQty,
         gst_rate: gstRate,
         category,
         sub_category: subCategory,
@@ -369,7 +405,14 @@ Output schema strictly as valid JSON:
       );
 
     const totalAmount =
-      Number(parsed.total_amount ?? parsed.grand_total) || subtotal + totalGst;
+      Number(parsed.total_amount) || subtotal + totalGst;
+
+    const cashDiscountPercent = Math.max(0, Number(parsed.cash_discount_percent) || 0);
+    const cashDiscountAmount = Math.max(0, Number(parsed.cash_discount_amount) || 0);
+    const roundOff = Number(parsed.round_off) || 0;
+    const grandTotal =
+      Number(parsed.grand_total) ||
+      Math.round((totalAmount - cashDiscountAmount + roundOff) * 100) / 100;
 
     const sellerName = String(parsed.seller_name ?? parsed.supplier_name ?? '').trim();
     const gstin = String(parsed.gstin ?? parsed.supplier_gstin ?? '').trim();
@@ -377,6 +420,10 @@ Output schema strictly as valid JSON:
     const address = String(parsed.address ?? parsed.supplier_address ?? '').trim();
     const email = String(parsed.email ?? parsed.supplier_email ?? '').trim();
     const fssai = String(parsed.fssai ?? parsed.supplier_fssai ?? '').trim();
+    const bankName = String(parsed.bank_name ?? '').trim();
+    const accountNumber = String(parsed.account_number ?? '').trim();
+    const ifscCode = String(parsed.ifsc_code ?? '').trim().toUpperCase();
+    const bankBranch = String(parsed.bank_branch ?? '').trim();
     const invoiceNumber = String(parsed.invoice_number ?? parsed.bill_number ?? '').trim();
     const invoiceDate = String(parsed.invoice_date ?? parsed.bill_date ?? '').trim();
 
@@ -391,6 +438,10 @@ Output schema strictly as valid JSON:
       supplier_address: address,
       supplier_email: email,
       supplier_fssai: fssai,
+      bank_name: bankName,
+      account_number: accountNumber,
+      ifsc_code: ifscCode,
+      bank_branch: bankBranch,
       invoice_number: invoiceNumber,
       bill_number: invoiceNumber,
       invoice_date: invoiceDate,
@@ -399,8 +450,11 @@ Output schema strictly as valid JSON:
       subtotal: Math.round(subtotal * 100) / 100,
       tax_amount: Math.round(totalGst * 100) / 100,
       total_gst: Math.round(totalGst * 100) / 100,
+      cash_discount_percent: cashDiscountPercent,
+      cash_discount_amount: cashDiscountAmount,
+      round_off: roundOff,
       total_amount: Math.round(totalAmount * 100) / 100,
-      grand_total: Math.round(totalAmount * 100) / 100,
+      grand_total: Math.round(grandTotal * 100) / 100,
     };
 
     return res.status(200).json({
