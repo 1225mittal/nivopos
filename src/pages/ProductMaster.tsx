@@ -87,6 +87,12 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
+  // Bulk selection state
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkCategory, setBulkCategory] = useState<string>(DEFAULT_CATEGORIES[0]);
+  const [bulkUpdating, setBulkUpdating] = useState<boolean>(false);
+  const [bulkDeleting, setBulkDeleting] = useState<boolean>(false);
+
   // Fetch real products for this store
   const fetchProducts = async () => {
     try {
@@ -325,6 +331,7 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
       if (error) throw error;
 
       setProducts((prev) => prev.filter((p) => p.id !== id));
+      setSelectedIds((prev) => prev.filter((selectedId) => selectedId !== id));
       setFeedback({ type: 'success', message: `Deleted "${prodName}" from catalog.` });
       setTimeout(() => setFeedback(null), 3000);
     } catch (err: any) {
@@ -353,6 +360,94 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
       return matchesSearch && matchesCat;
     });
   }, [products, searchQuery, selectedCategory]);
+
+  // Bulk Selection Helpers & Handlers
+  const visibleIds = useMemo(() => {
+    return filteredProducts.map((p) => p.id).filter(Boolean) as string[];
+  }, [filteredProducts]);
+
+  const allVisibleSelected = useMemo(() => {
+    return visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+  }, [visibleIds, selectedIds]);
+
+  const someVisibleSelected = useMemo(() => {
+    return visibleIds.some((id) => selectedIds.includes(id)) && !allVisibleSelected;
+  }, [visibleIds, selectedIds, allVisibleSelected]);
+
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  };
+
+  const toggleSelectRow = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const handleBulkUpdateCategory = async () => {
+    if (selectedIds.length === 0 || !bulkCategory) return;
+
+    setBulkUpdating(true);
+    try {
+      const { error } = await supabase
+        .from('products')
+        .update({ category: bulkCategory })
+        .eq('store_id', currentUser.id)
+        .in('id', selectedIds);
+
+      if (error) throw error;
+
+      setProducts((prev) =>
+        prev.map((p) => (selectedIds.includes(p.id) ? { ...p, category: bulkCategory } : p))
+      );
+      setFeedback({
+        type: 'success',
+        message: `Updated category to "${bulkCategory}" for ${selectedIds.length} product${selectedIds.length > 1 ? 's' : ''}.`,
+      });
+      setTimeout(() => setFeedback(null), 3500);
+    } catch (err: any) {
+      console.error('[ProductMaster] Error updating bulk categories:', err);
+      setFeedback({ type: 'error', message: err.message || 'Failed to update category for selected items.' });
+    } finally {
+      setBulkUpdating(false);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.length === 0) return;
+    const count = selectedIds.length;
+    if (!window.confirm(`Are you sure you want to delete ${count} selected product${count > 1 ? 's' : ''} from catalog? This action cannot be undone.`)) {
+      return;
+    }
+
+    setBulkDeleting(true);
+    try {
+      const { error } = await supabase
+        .from('products')
+        .delete()
+        .eq('store_id', currentUser.id)
+        .in('id', selectedIds);
+
+      if (error) throw error;
+
+      setProducts((prev) => prev.filter((p) => !selectedIds.includes(p.id)));
+      setSelectedIds([]);
+      setFeedback({
+        type: 'success',
+        message: `Successfully deleted ${count} product${count > 1 ? 's' : ''} from catalog.`,
+      });
+      setTimeout(() => setFeedback(null), 3500);
+    } catch (err: any) {
+      console.error('[ProductMaster] Error deleting selected products:', err);
+      setFeedback({ type: 'error', message: err.message || 'Failed to delete selected products.' });
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
 
   const lowStockCount = useMemo(() => {
     return products.filter((p) => p.stock_qty <= (p.low_stock_alert || 0)).length;
@@ -456,6 +551,75 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
         </div>
       </div>
 
+      {/* ================= BULK ACTIONS BAR ================= */}
+      {selectedIds.length > 0 && (
+        <div className="p-3.5 rounded-2xl bg-indigo-50/80 border border-indigo-200 flex flex-wrap items-center justify-between gap-3 shadow-sm animate-in fade-in duration-150">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#4338CA] text-white shadow-sm">
+              <span>{selectedIds.length} selected</span>
+            </span>
+            <button
+              onClick={() => setSelectedIds([])}
+              className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors flex items-center gap-1"
+            >
+              <X className="w-3.5 h-3.5 text-slate-500" />
+              <span>Clear</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* Bulk Category Update */}
+            <div className="flex items-center gap-1.5 bg-white border border-indigo-200 rounded-xl p-1 shadow-sm">
+              <span className="text-[11px] font-semibold text-slate-600 pl-2">Move Category:</span>
+              <select
+                value={bulkCategory}
+                onChange={(e) => setBulkCategory(e.target.value)}
+                className="bg-transparent text-xs text-slate-800 font-medium px-2 py-1 focus:outline-none cursor-pointer"
+              >
+                {availableCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={handleBulkUpdateCategory}
+                disabled={bulkUpdating}
+                className="px-3 py-1 rounded-lg bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold transition-colors flex items-center gap-1 shrink-0 disabled:opacity-60"
+              >
+                {bulkUpdating ? (
+                  <>
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    <span>Updating...</span>
+                  </>
+                ) : (
+                  <span>Apply</span>
+                )}
+              </button>
+            </div>
+
+            {/* Bulk Delete */}
+            <button
+              onClick={handleBulkDelete}
+              disabled={bulkDeleting}
+              className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 disabled:opacity-60"
+            >
+              {bulkDeleting ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Deleting...</span>
+                </>
+              ) : (
+                <>
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete Selected ({selectedIds.length})</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* ================= PRODUCTS CATALOG TABLE ================= */}
       <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
         {loading ? (
@@ -492,6 +656,18 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-slate-600 uppercase tracking-wider text-[10px] font-semibold border-b border-slate-200">
                 <tr>
+                  <th className="w-10 px-3 py-3 text-center">
+                    <input
+                      type="checkbox"
+                      checked={allVisibleSelected}
+                      ref={(el) => {
+                        if (el) el.indeterminate = someVisibleSelected;
+                      }}
+                      onChange={toggleSelectAll}
+                      className="w-4 h-4 rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA] cursor-pointer"
+                      title={allVisibleSelected ? 'Deselect all visible' : 'Select all visible'}
+                    />
+                  </th>
                   <th className="px-4 py-3">Product Name</th>
                   <th className="px-4 py-3">HSN Code</th>
                   <th className="px-4 py-3">Category / Subcategory</th>
@@ -505,13 +681,31 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredProducts.map((prod) => {
+                  const isSelected = selectedIds.includes(prod.id);
                   const isLowStock = prod.stock_qty <= (prod.low_stock_alert || 0);
                   const parsedMrp = Number(prod.mrp) || 0;
                   const parsedSp = Number(prod.selling_price) || 0;
                   const discountDiff = parsedMrp > parsedSp ? parsedMrp - parsedSp : 0;
 
                   return (
-                    <tr key={prod.id} className="hover:bg-slate-50/80 transition-colors">
+                    <tr
+                      key={prod.id}
+                      className={
+                        isSelected
+                          ? 'bg-indigo-50/50 hover:bg-indigo-50/70 transition-colors'
+                          : 'hover:bg-slate-50/80 transition-colors'
+                      }
+                    >
+                      {/* Selection Checkbox */}
+                      <td className="w-10 px-3 py-3 text-center">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectRow(prod.id)}
+                          className="w-4 h-4 rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA] cursor-pointer"
+                        />
+                      </td>
+
                       {/* Product Name + Barcode */}
                       <td className="px-4 py-3 font-bold text-[#0F172A]">
                         <div className="flex items-center gap-2.5">
