@@ -766,7 +766,12 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
 
                       {/* UNIT */}
                       <td className="px-4 py-3 text-center text-slate-600 font-mono text-[11px] uppercase font-bold">
-                        {prod.unit || 'PCS'}
+                        <span>{prod.unit || 'PCS'}</span>
+                        {prod.pcs_per_box && prod.pcs_per_box > 1 && (
+                          <span className="block text-[9px] text-[#4338CA] font-medium tracking-tight">
+                            ({prod.pcs_per_box} pcs/box)
+                          </span>
+                        )}
                       </td>
 
                       {/* MRP (₹) */}

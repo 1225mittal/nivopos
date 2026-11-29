@@ -76,6 +76,7 @@ export interface Product {
   gst_rate: number;
   stock_qty: number;
   low_stock_alert: number;
+  pcs_per_box?: number;
   created_at?: string;
 }
 
@@ -182,6 +183,9 @@ export interface PurchaseBillItem {
   category?: string;
   sub_category?: string;
   bill_line_total?: number | string;
+  pcs_per_box?: number | string;
+  sell_in_pcs?: boolean;
+  piece_selling_price?: number | string | null;
 }
 
 export interface PurchaseBillData {
