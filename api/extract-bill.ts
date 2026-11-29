@@ -52,6 +52,7 @@ export interface ExtractedBillResponse {
   bill_number: string;
   invoice_date: string;
   bill_date: string;
+  due_date?: string;
   items: ExtractedBillItem[];
   subtotal: number;
   tax_amount: number;
@@ -136,6 +137,7 @@ Extract top-level seller details:
 - "fssai": 14-digit FSSAI license if printed, else "".
 - "invoice_number": Tax invoice number, bill number, or challan number. Return "" if not printed.
 - "invoice_date": Invoice date formatted in YYYY-MM-DD. Convert from DD/MM/YYYY or DD-MM-YYYY if needed.
+- "due_date": Payment due date formatted in YYYY-MM-DD if explicitly printed on invoice, else "".
 - "bank_name": Seller bank name (e.g. "State Bank of India", "HDFC Bank", "ICICI Bank") if printed in footer or bank details section, else "".
 - "account_number": Seller bank account number if printed, else "".
 - "ifsc_code": 11-character bank IFSC code (e.g. "SBIN0001234") if printed, else "".
@@ -189,6 +191,7 @@ Output schema strictly as valid JSON:
   "bank_branch": "...",
   "invoice_number": "...",
   "invoice_date": "YYYY-MM-DD",
+  "due_date": "",
   "items": [
     {
       "name": "...",
@@ -451,6 +454,7 @@ Output schema strictly as valid JSON:
     const bankBranch = String(parsed.bank_branch ?? '').trim();
     const invoiceNumber = String(parsed.invoice_number ?? parsed.bill_number ?? '').trim();
     const invoiceDate = String(parsed.invoice_date ?? parsed.bill_date ?? '').trim();
+    const dueDate = String(parsed.due_date ?? '').trim();
 
     const responseData: ExtractedBillResponse = {
       seller_name: sellerName,
@@ -471,6 +475,7 @@ Output schema strictly as valid JSON:
       bill_number: invoiceNumber,
       invoice_date: invoiceDate,
       bill_date: invoiceDate,
+      due_date: dueDate,
       items: sanitizedItems,
       subtotal: Math.round(subtotal * 100) / 100,
       tax_amount: Math.round(totalGst * 100) / 100,
