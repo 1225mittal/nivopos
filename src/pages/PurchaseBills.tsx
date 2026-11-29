@@ -389,6 +389,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
   const [storeCategories, setStoreCategories] = useState<string[]>(Object.keys(RETAIL_CATEGORIES));
   const [storeSubCategories, setStoreSubCategories] =
     useState<Record<string, string[]>>(RETAIL_CATEGORIES);
+  const [storeCatalogProducts, setStoreCatalogProducts] = useState<Product[]>([]);
 
   // Saved Inward Bills History
   const [savedBills, setSavedBills] = useState<PurchaseBillRecord[]>([]);
@@ -629,16 +630,17 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     setCopiedLink(false);
   };
 
-  // Fetch store products to dynamically discover any existing custom categories
+  // Fetch store products to dynamically discover any existing custom categories and match pcs_per_box
   const loadExistingStoreCatalogCategories = useCallback(async () => {
     if (!currentUser?.id) return;
     try {
       const { data, error } = await supabase
         .from('products')
-        .select('category, sub_category')
+        .select('*')
         .eq('store_id', currentUser.id);
 
       if (!error && data) {
+        setStoreCatalogProducts(data as Product[]);
         const catSet = new Set<string>(Object.keys(RETAIL_CATEGORIES));
         const subCatMap: Record<string, Set<string>> = {};
 
@@ -1444,6 +1446,33 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         category: 'Cleaning & Household',
         sub_category: 'Detergent Powder & Bars',
       },
+      {
+        id: '6',
+        name: 'Cadbury Dairy Milk Chocolate 13.2g (Box of 24 Pcs)',
+        item_name: 'Cadbury Dairy Milk Chocolate 13.2g (Box of 24 Pcs)',
+        hsn_code: '18063200',
+        qty: 5,
+        quantity: 5,
+        free_qty: 0,
+        unit: 'box',
+        pcs_per_box: 24,
+        sell_in_pcs: true,
+        piece_selling_price: 20,
+        purchase_rate: 360,
+        purchase_price: 360,
+        price_without_tax: 360,
+        price_after_tax: 424.8,
+        discount: 0,
+        discount_percent: 0,
+        selling_price: 480,
+        mrp: 480,
+        gst_rate: 18,
+        total_amount: 1800,
+        amount: 1800,
+        barcode: '8901233024567',
+        category: 'Snacks & Confectionery',
+        sub_category: 'Chocolates & Candies',
+      },
     ]);
     setFeedback({
       type: 'info',
@@ -1629,6 +1658,25 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           const subCat = String(it.sub_category || '').trim();
           const barcode = String(it.barcode || '').trim();
           const itemName = String(it.name || it.item_name || '').trim();
+          const rawUnit = String(it.unit || 'pcs').toLowerCase().trim();
+
+          // Auto-fill pcs_per_box from matching existing product in store catalog if > 1
+          const existingProd = storeCatalogProducts.find(
+            (p) =>
+              (barcode && p.barcode && p.barcode.trim().toLowerCase() === barcode.toLowerCase()) ||
+              (p.name && p.name.trim().toLowerCase() === itemName.toLowerCase())
+          );
+
+          let pcsPerBox = 1;
+          if (existingProd?.pcs_per_box && Number(existingProd.pcs_per_box) > 1) {
+            pcsPerBox = Number(existingProd.pcs_per_box);
+          } else if (it.pcs_per_box !== undefined && it.pcs_per_box !== null && Number(it.pcs_per_box) > 0) {
+            pcsPerBox = Math.max(1, Math.round(Number(it.pcs_per_box)));
+          }
+
+          const isNonPcs = rawUnit !== 'pcs';
+          const sellInPcs = isNonPcs ? pcsPerBox > 1 : false;
+          const defaultPerPieceSell = mrp && mrp > 0 && pcsPerBox > 1 ? Math.round((mrp / pcsPerBox) * 100) / 100 : '';
 
           return {
             ...it,
@@ -1639,7 +1687,10 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
             qty: qty,
             quantity: qty,
             free_qty: freeQty > 0 ? freeQty : '',
-            unit: it.unit || 'pcs',
+            unit: rawUnit || 'pcs',
+            pcs_per_box: isNonPcs ? (pcsPerBox > 1 ? pcsPerBox : 1) : 1,
+            sell_in_pcs: sellInPcs,
+            piece_selling_price: defaultPerPieceSell,
             purchase_rate: buyRate,
             purchase_price: buyRate,
             price_without_tax: buyRate,
@@ -1683,12 +1734,28 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         const updated: PurchaseBillItem = { ...item };
 
         if (field === 'item_name' || field === 'name') {
-          updated.item_name = String(value);
-          updated.name = String(value);
+          const newName = String(value);
+          updated.item_name = newName;
+          updated.name = newName;
+          const matched = storeCatalogProducts.find(
+            (p) => p.name && p.name.trim().toLowerCase() === newName.trim().toLowerCase()
+          );
+          if (matched && matched.pcs_per_box && Number(matched.pcs_per_box) > 1) {
+            updated.pcs_per_box = Number(matched.pcs_per_box);
+            updated.sell_in_pcs = true;
+          }
         } else if (field === 'hsn_code') {
           updated.hsn_code = String(value);
         } else if (field === 'barcode') {
-          updated.barcode = String(value);
+          const newBarcode = String(value);
+          updated.barcode = newBarcode;
+          const matched = storeCatalogProducts.find(
+            (p) => p.barcode && p.barcode.trim().toLowerCase() === newBarcode.trim().toLowerCase()
+          );
+          if (matched && matched.pcs_per_box && Number(matched.pcs_per_box) > 1) {
+            updated.pcs_per_box = Number(matched.pcs_per_box);
+            updated.sell_in_pcs = true;
+          }
         } else if (field === 'category') {
           const newCat = String(value);
           updated.category = newCat;
@@ -1699,7 +1766,30 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         } else if (field === 'sub_category') {
           updated.sub_category = String(value);
         } else if (field === 'unit') {
-          updated.unit = String(value);
+          const newUnit = String(value).toLowerCase().trim();
+          updated.unit = newUnit;
+          if (newUnit === 'pcs') {
+            updated.sell_in_pcs = false;
+          } else {
+            const pcs = parseInt(String(updated.pcs_per_box || 1), 10) || 1;
+            if (pcs > 1) {
+              updated.sell_in_pcs = true;
+            }
+          }
+        } else if (field === 'pcs_per_box') {
+          const raw = sanitizeDecimalInput(String(value)).replace(/\..*$/, '');
+          updated.pcs_per_box = raw;
+          const pcsNum = parseInt(raw, 10) || 1;
+          if (pcsNum > 1 && (updated.sell_in_pcs === undefined || updated.sell_in_pcs === false)) {
+            updated.sell_in_pcs = true;
+          } else if (pcsNum <= 1 && raw !== '') {
+            updated.sell_in_pcs = false;
+          }
+        } else if (field === 'sell_in_pcs') {
+          updated.sell_in_pcs = Boolean(value);
+        } else if (field === 'piece_selling_price') {
+          const raw = sanitizeDecimalInput(String(value));
+          updated.piece_selling_price = raw;
         } else if (field === 'gst_rate') {
           const gst = Number(value) || 0;
           updated.gst_rate = gst;
@@ -1927,6 +2017,9 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       barcode: '',
       category: '',
       sub_category: '',
+      pcs_per_box: 1,
+      sell_in_pcs: false,
+      piece_selling_price: '',
     };
     setItems((prev) => [...prev, newItem]);
   };
@@ -2294,20 +2387,54 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         );
         const effectiveLandingPrice = calcs.buyInclTaxPerUnit > 0 ? calcs.buyInclTaxPerUnit : buyPrice;
 
+        const isNonPcs = (item.unit || '').toLowerCase().trim() !== 'pcs';
+        const pcsPerBox = Math.max(1, parseInt(String(item.pcs_per_box ?? 1), 10) || 1);
+        const isSellingInPcs = isNonPcs && (item.sell_in_pcs !== undefined ? item.sell_in_pcs : pcsPerBox > 1);
+
+        // Calculate stock units to add to inventory:
+        // If selling in pieces: totalReceivedUnits * pcsPerBox
+        const stockUnitsToAdd = isSellingInPcs && pcsPerBox > 1
+          ? totalReceivedUnits * pcsPerBox
+          : totalReceivedUnits;
+
+        // Effective landing cost per inventory unit:
+        // If selling in pieces: totalInclTax / ((qty + freeQty) * pcsPerBox)
+        const effectivePerUnitLandingPrice = isSellingInPcs && pcsPerBox > 1 && stockUnitsToAdd > 0
+          ? Math.round((calcs.totalInclTax / stockUnitsToAdd) * 100) / 100
+          : (effectiveLandingPrice > 0 ? effectiveLandingPrice : buyPrice);
+
+        // Per-piece selling price & MRP:
+        let effectiveUnitMrp = mrpForDb;
+        let effectiveUnitSellPrice = sellPrice;
+        if (isSellingInPcs && pcsPerBox > 1) {
+          const defaultPerPieceSell = mrpForDb > 0 ? Math.round((mrpForDb / pcsPerBox) * 100) / 100 : Math.round((sellPrice / pcsPerBox) * 100) / 100;
+          const overriddenPerPieceSell = item.piece_selling_price !== undefined && item.piece_selling_price !== null && item.piece_selling_price !== ''
+            ? parseFloat(String(item.piece_selling_price)) || 0
+            : 0;
+          effectiveUnitSellPrice = overriddenPerPieceSell > 0 ? overriddenPerPieceSell : defaultPerPieceSell;
+          effectiveUnitMrp = defaultPerPieceSell > 0 ? defaultPerPieceSell : effectiveUnitSellPrice;
+        }
+
+        const effectiveUnitName = isSellingInPcs && pcsPerBox > 1 ? 'pcs' : unit;
+
         if (existing) {
-          // Increment stock_qty of existing product (including paid and free quantity)
-          const newStock = (Number(existing.stock_qty) || 0) + totalReceivedUnits;
+          // Increment stock_qty of existing product (including paid and free quantity, multiplied by pcsPerBox if selling in pcs)
+          const newStock = (Number(existing.stock_qty) || 0) + stockUnitsToAdd;
           const updateData: any = {
             stock_qty: newStock,
-            purchase_price: effectiveLandingPrice,
+            purchase_price: effectivePerUnitLandingPrice,
             gst_rate: gstRate,
-            mrp: mrpForDb,
-            selling_price: sellPrice,
+            mrp: effectiveUnitMrp,
+            selling_price: effectiveUnitSellPrice,
           };
           if (trimmedCategory) updateData.category = trimmedCategory;
           if (trimmedSubCategory) updateData.sub_category = trimmedSubCategory;
           if (trimmedBarcode) updateData.barcode = trimmedBarcode;
           if (trimmedHsn) updateData.hsn_code = trimmedHsn;
+          if (isSellingInPcs && pcsPerBox > 1) {
+            updateData.unit = 'pcs';
+            updateData.pcs_per_box = pcsPerBox;
+          }
 
           let { error: updateErr } = await supabase
             .from('products')
@@ -2319,11 +2446,13 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
             updateErr &&
             (updateErr.message?.includes('hsn_code') ||
               updateErr.message?.includes('sub_category') ||
-              updateErr.message?.includes('purchase_price'))
+              updateErr.message?.includes('purchase_price') ||
+              updateErr.message?.includes('pcs_per_box'))
           ) {
             delete updateData.hsn_code;
             delete updateData.sub_category;
             delete updateData.purchase_price;
+            delete updateData.pcs_per_box;
             const retryRes = await supabase
               .from('products')
               .update(updateData)
@@ -2346,17 +2475,18 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           const insertData: any = {
             store_id: verifiedStoreId,
             name: trimmedName,
-            unit: unit,
-            mrp: mrpForDb,
-            selling_price: sellPrice,
-            purchase_price: effectiveLandingPrice,
+            unit: effectiveUnitName,
+            mrp: effectiveUnitMrp,
+            selling_price: effectiveUnitSellPrice,
+            purchase_price: effectivePerUnitLandingPrice,
             gst_rate: gstRate,
-            stock_qty: totalReceivedUnits,
+            stock_qty: stockUnitsToAdd,
             low_stock_alert: 5,
             category: trimmedCategory,
             sub_category: trimmedSubCategory,
             barcode: trimmedBarcode,
             hsn_code: trimmedHsn,
+            ...(isSellingInPcs && pcsPerBox > 1 ? { pcs_per_box: pcsPerBox } : {}),
           };
 
           let { error: insertErr } = await supabase.from('products').insert(insertData);
@@ -2365,11 +2495,13 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
             insertErr &&
             (insertErr.message?.includes('hsn_code') ||
               insertErr.message?.includes('sub_category') ||
-              insertErr.message?.includes('purchase_price'))
+              insertErr.message?.includes('purchase_price') ||
+              insertErr.message?.includes('pcs_per_box'))
           ) {
             delete insertData.hsn_code;
             delete insertData.sub_category;
             delete insertData.purchase_price;
+            delete insertData.pcs_per_box;
             const retryRes = await supabase.from('products').insert(insertData);
             insertErr = retryRes.error;
           }
@@ -2590,6 +2722,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
             const total = Number(it.total_amount ?? it.amount) || Math.round(taxable * (1 + gst / 100) * 100) / 100;
             const hsn = (it.hsn_code || '').trim();
 
+            const pcsPerBox = Math.max(1, parseInt(String(it.pcs_per_box ?? 1), 10) || 1);
+
             return {
               purchase_bill_id: savedBillId,
               store_id: verifiedStoreId,
@@ -2601,6 +2735,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
               purchase_rate: rate,
               quantity: qty,
               free_qty: freeQty,
+              pcs_per_box: pcsPerBox,
               unit: it.unit || 'pcs',
               gst_rate: gst,
               discount: disc,
@@ -3633,6 +3768,23 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                     const effectiveUnitInclTax = calcs.buyInclTaxPerUnit;
                     const marginPct = calcs.marginPct;
 
+                    const isNonPcs = (item.unit || '').toLowerCase().trim() !== 'pcs';
+                    const pcsPerBox = Math.max(1, parseInt(String(item.pcs_per_box ?? 1), 10) || 1);
+                    const isSellingInPcs = isNonPcs && (item.sell_in_pcs !== undefined ? item.sell_in_pcs : pcsPerBox > 1);
+                    const totalInwardPieces = (qNum + freeQtyNum) * pcsPerBox;
+                    const landingCostPerPiece = totalInwardPieces > 0
+                      ? Math.round((totalInclTax / totalInwardPieces) * 100) / 100
+                      : (pcsPerBox > 0 ? Math.round((effectiveUnitInclTax / pcsPerBox) * 100) / 100 : effectiveUnitInclTax);
+                    const defaultSellPerPiece = mrpNum > 0 && pcsPerBox > 0
+                      ? Math.round((mrpNum / pcsPerBox) * 100) / 100
+                      : 0;
+                    const effectiveSellPerPiece = item.piece_selling_price !== undefined && item.piece_selling_price !== null && item.piece_selling_price !== ''
+                      ? (parseFloat(String(item.piece_selling_price)) || 0)
+                      : defaultSellPerPiece;
+                    const pieceMarginPct = effectiveSellPerPiece > 0
+                      ? Math.round((((effectiveSellPerPiece - landingCostPerPiece) / effectiveSellPerPiece) * 100) * 10) / 10
+                      : null;
+
                     const rawBillTotal =
                       item.bill_line_total !== undefined &&
                       item.bill_line_total !== null &&
@@ -3735,9 +3887,9 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                           </div>
                         </div>
 
-                        {/* Row 2: Category, Sub-Category & Unit Selection */}
+                        {/* Row 2: Category, Sub-Category & Unit Selection (+ Box/Case Unit Conversion if non-pcs) */}
                         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-1 border-t border-slate-100">
-                          <div className="sm:col-span-5">
+                          <div className={isNonPcs ? "sm:col-span-4" : "sm:col-span-5"}>
                             <label className="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">
                               Category
                             </label>
@@ -3757,7 +3909,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                             </select>
                           </div>
 
-                          <div className="sm:col-span-5">
+                          <div className={isNonPcs ? "sm:col-span-4" : "sm:col-span-5"}>
                             <label className="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">
                               Sub-Category
                             </label>
@@ -3777,23 +3929,65 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                             </select>
                           </div>
 
-                          <div className="sm:col-span-2">
+                          <div className={isNonPcs ? "sm:col-span-2" : "sm:col-span-2"}>
                             <label className="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">
                               Unit
                             </label>
                             <select
                               value={item.unit || 'pcs'}
                               onChange={(e) => updateItem(item.id || '', 'unit', e.target.value)}
-                              className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-700 text-center focus:outline-none"
+                              className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-700 text-center focus:outline-none font-semibold"
                             >
                               <option value="pcs">pcs</option>
-                              <option value="kg">kg</option>
-                              <option value="pack">pack</option>
                               <option value="box">box</option>
+                              <option value="case">case</option>
+                              <option value="pack">pack</option>
+                              <option value="jar">jar</option>
+                              <option value="dozen">dozen</option>
+                              <option value="ctn">ctn</option>
+                              <option value="kg">kg</option>
                               <option value="ltr">ltr</option>
                               <option value="gm">gm</option>
                             </select>
                           </div>
+
+                          {/* PCS / BOX & Sell in Pcs toggle when unit is non-pcs */}
+                          {isNonPcs && (
+                            <div className="sm:col-span-2 flex items-center gap-2">
+                              <div className="flex-1">
+                                <label className="block text-[9px] font-bold uppercase text-[#4338CA] mb-0.5" title="Number of individual pieces inside 1 box/case/pack">
+                                  Pcs / {item.unit || 'Box'}
+                                </label>
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  value={
+                                    item.pcs_per_box !== undefined && item.pcs_per_box !== null
+                                      ? String(item.pcs_per_box)
+                                      : ''
+                                  }
+                                  onChange={(e) => updateItem(item.id || '', 'pcs_per_box', e.target.value)}
+                                  placeholder="1"
+                                  className="w-full text-center bg-indigo-50/50 border border-indigo-200 rounded-lg py-1 text-xs text-[#4338CA] font-bold focus:bg-white focus:outline-none focus:border-[#4338CA]"
+                                  title="Pieces per box"
+                                />
+                              </div>
+                              <div className="pt-3">
+                                <label
+                                  className="flex items-center gap-1 cursor-pointer select-none text-[10px] font-bold text-slate-700 hover:text-slate-900"
+                                  title="Inward and sell in individual pieces (pcs)"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={item.sell_in_pcs ?? (Number(item.pcs_per_box) > 1)}
+                                    onChange={(e) => updateItem(item.id || '', 'sell_in_pcs', e.target.checked)}
+                                    className="rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA] w-3.5 h-3.5 cursor-pointer"
+                                  />
+                                  <span>Sell Pcs</span>
+                                </label>
+                              </div>
+                            </div>
+                          )}
                         </div>
 
                         {/* Row 3: Pricing, GST & Auto-Sync Commercials */}
@@ -4035,6 +4229,63 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                             />
                           </div>
                         </div>
+
+                        {/* Box-to-Pieces Conversion Live Preview Strip */}
+                        {isSellingInPcs && pcsPerBox > 1 && (
+                          <div className="mt-2.5 px-3 py-2 rounded-xl bg-indigo-50/50 border border-indigo-100 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="px-1.5 py-0.5 rounded-md bg-[#4338CA] text-white text-[10px] font-bold font-sans tracking-wide">
+                                1 {String(item.unit || 'BOX').toUpperCase()} = {pcsPerBox} PCS
+                              </span>
+                              <span className="text-slate-600 font-medium font-sans">
+                                Stock Inward: <strong className="text-slate-900 font-mono font-bold">{totalInwardPieces} pcs</strong>
+                                {freeQtyNum > 0 && (
+                                  <span className="text-[#0D9488] font-semibold text-[11px] ml-1">
+                                    ({qNum * pcsPerBox} paid + {freeQtyNum * pcsPerBox} free)
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-3">
+                              <div className="text-slate-600 font-sans">
+                                Cost/Pc: <strong className="text-[#0D9488] font-mono font-bold">₹{landingCostPerPiece.toFixed(2)}</strong>
+                              </div>
+
+                              <div className="flex items-center gap-1.5 font-sans">
+                                <span className="text-slate-600 text-[11px] font-semibold">Sell/Pc:</span>
+                                <div className="relative">
+                                  <span className="absolute left-1.5 top-1 text-[10px] text-slate-400 font-mono">₹</span>
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={
+                                      item.piece_selling_price !== undefined && item.piece_selling_price !== null
+                                        ? String(item.piece_selling_price)
+                                        : (defaultSellPerPiece > 0 ? defaultSellPerPiece.toFixed(2) : '')
+                                    }
+                                    onChange={(e) => updateItem(item.id || '', 'piece_selling_price', e.target.value)}
+                                    placeholder={defaultSellPerPiece > 0 ? defaultSellPerPiece.toFixed(2) : '0.00'}
+                                    className="w-20 text-right bg-white border border-indigo-200 rounded-lg pl-4 pr-1.5 py-0.5 text-xs text-[#4338CA] font-mono font-bold focus:outline-none focus:border-[#4338CA]"
+                                    title="Override retail selling price per piece"
+                                  />
+                                </div>
+                                {pieceMarginPct !== null && (
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
+                                      pieceMarginPct >= 0
+                                        ? 'bg-teal-50 border border-teal-200 text-[#0D9488]'
+                                        : 'bg-rose-50 border border-rose-200 text-rose-600'
+                                    }`}
+                                    title={`Per-piece margin: ${pieceMarginPct}% (Cost: ₹${landingCostPerPiece.toFixed(2)}, Sell: ₹${effectiveSellPerPiece.toFixed(2)})`}
+                                  >
+                                    {pieceMarginPct}% margin
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -5697,6 +5948,11 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                                 {freeQty > 0 && (
                                   <span className="ml-1 text-[10px] text-[#0D9488] font-bold bg-teal-50 px-1 py-0.5 rounded border border-teal-200">
                                     +{freeQty} free
+                                  </span>
+                                )}
+                                {item.pcs_per_box && Number(item.pcs_per_box) > 1 && (
+                                  <span className="block text-[10px] text-[#4338CA] font-medium" title={`${Number(item.pcs_per_box)} pieces per ${unit}`}>
+                                    ({(qty + freeQty) * Number(item.pcs_per_box)} pcs)
                                   </span>
                                 )}
                               </td>

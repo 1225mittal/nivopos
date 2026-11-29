@@ -15,6 +15,7 @@ export interface ExtractedBillItem {
   qty: number;
   free_qty?: number;
   unit: string;
+  pcs_per_box?: number;
   mrp: number | null;
   purchase_rate: number;
   purchase_price: number;
@@ -124,6 +125,7 @@ Permanent Indian Wholesale & FMCG Terminology Rules:
 - "Rate", "Price", and "Basic Rate" mean the same thing: unit purchase rate before tax.
 - List Price vs. Net Price rule: When an invoice has both a "List Price" (or "Basic Rate") column, a "Discount %" column, and a discounted "Price" column (e.g., List Price 78.10, Discount 2.00%, Price 76.54), ALWAYS extract the List Price (78.10) as "purchase_rate" and "2.00" as "discount_percent" (and the calculated or printed ₹ line discount in "discount"). NEVER extract the already-discounted price (76.54) alongside the discount, as that causes double discounting.
 - Free / Scheme Quantity: If a bill prints quantity as "X+Y" (such as "108+12"), or has a separate "Free" / "Sch" / "Scheme Qty" column, extract "quantity" as the billed/paid quantity (e.g. 108) and "free_qty" as the free/scheme quantity (e.g. 12, defaulting to 0).
+- Box/Case-to-Pieces unit conversion rule: When an item's unit is "box", "case", "cs", "pack", "pkt", "jar", "dozen", or "ctn" (or items purchased in cases/boxes/cartons), extract "pcs_per_box" (units per case / pieces per box / pack size count) if printed in a "Pack", "Pkg", "Pack Size", "UPC", or "Units/Case" column, or inside the item name or description (e.g., "64 Pcs" -> 64, "24 Pc" -> 24, "Case of 30" -> 30, "12 Pcs" -> 12, "100 Units" -> 100). Default "pcs_per_box" to 1 if not found or when purchased in individual pieces.
 
 Extract top-level seller details:
 - "seller_name": Issuer / distributor / seller company name (NOT the customer or consignee).
@@ -152,7 +154,8 @@ Extract every product line item in "items":
 - "hsn_code": 4 to 8 digit HSN/SAC code printed in the invoice row or HSN summary table (e.g. "0405", "1512", "1905", "2106", "3306"). Return "" if not printed.
 - "quantity": Numeric quantity purchased and billed (e.g. 10, 24, 50, 108). Minimum 1. If printed as "X+Y", this is X.
 - "free_qty": Numeric free or scheme quantity (e.g. 12, 0). If printed as "X+Y", this is Y. Default 0.
-- "unit": Unit of measurement (e.g. "pcs", "kg", "pack", "box", "ltr", "gm", "pouch", "bottle", "tin", "cs"). Default "pcs".
+- "unit": Unit of measurement (e.g. "box", "case", "cs", "pack", "pkt", "jar", "dozen", "ctn", "pcs", "kg", "ltr", "gm", "pouch", "bottle", "tin"). Default "pcs". If billed in boxes or cases, retain "box" or "case" as the unit.
+- "pcs_per_box": Integer count of individual pieces inside 1 box, case, or pack (e.g. 12, 24, 30, 64). Extracted from Pack/UPC column or product name (e.g. "64 Pcs" -> 64, "24 Pc" -> 24). Default 1.
 - "mrp": Numeric Maximum Retail Price (MRP) printed on the bill in an MRP column. If NO explicit MRP column or printed MRP exists, return null.
 - "purchase_rate": Unit landing rate / pre-discount List Price before GST (numeric).
 - "discount": Discount on this line item in ₹ (flat amount or 0). If given as %, calculate the ₹ discount or extract given discount amount. Default 0.
@@ -193,6 +196,7 @@ Output schema strictly as valid JSON:
       "quantity": 1,
       "free_qty": 0,
       "unit": "pcs",
+      "pcs_per_box": 1,
       "mrp": null,
       "purchase_rate": 0.0,
       "discount": 0.0,
@@ -352,6 +356,26 @@ Output schema strictly as valid JSON:
       const subCategory = String(rawItem.sub_category || '').trim();
       const unit = String(rawItem.unit || 'pcs').toLowerCase().trim();
 
+      // Extract pcs_per_box with regex fallback for "64 Pcs", "24 Pc", "Pack of 12", etc.
+      let pcsPerBox = 1;
+      if (
+        rawItem.pcs_per_box !== undefined &&
+        rawItem.pcs_per_box !== null &&
+        rawItem.pcs_per_box !== '' &&
+        !isNaN(Number(rawItem.pcs_per_box)) &&
+        Number(rawItem.pcs_per_box) > 0
+      ) {
+        pcsPerBox = Math.max(1, Math.round(Number(rawItem.pcs_per_box)));
+      } else {
+        const pcsMatch = name.match(/(\d+)\s*(?:pcs|pc|units?|pieces?)\b/i) || name.match(/(?:pack|case|box)\s+of\s+(\d+)/i);
+        if (pcsMatch) {
+          const matchedNum = parseInt(pcsMatch[1], 10);
+          if (matchedNum > 1 && matchedNum <= 1000) {
+            pcsPerBox = matchedNum;
+          }
+        }
+      }
+
       const roundedPurchaseRate = Math.round(purchaseRate * 100) / 100;
       const roundedAfterTax = Math.round(priceAfterTax * 100) / 100;
       const roundedAmount = Math.round(amount * 100) / 100;
@@ -374,6 +398,7 @@ Output schema strictly as valid JSON:
         quantity,
         qty: quantity,
         unit: unit || 'pcs',
+        pcs_per_box: pcsPerBox,
         mrp,
         purchase_rate: roundedPurchaseRate,
         purchase_price: roundedPurchaseRate,
