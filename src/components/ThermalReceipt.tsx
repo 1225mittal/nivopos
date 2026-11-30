@@ -17,12 +17,19 @@ export interface ThermalReceiptItemInput {
 
 export interface ThermalReceiptInvoiceInput {
   invoice_number: string;
+  bill_number?: string;
+  bill_date?: string;
+  invoice_date?: string;
   created_at?: string;
   payment_mode?: string;
   customer_name?: string | null;
   customer_phone?: string | null;
   customer_gstin?: string | null;
+  buyer_gstin?: string | null;
+  gstin?: string | null;
   customer_address?: string | null;
+  buyer_address?: string | null;
+  address?: string | null;
   discount_amount?: number | string;
   grand_total?: number | string;
   subtotal?: number | string;
@@ -127,11 +134,21 @@ export const ThermalReceipt: React.FC<ThermalReceiptProps> = ({
   const phone = storeProfile?.phone?.trim() || '';
 
   // 2. Invoice Metadata
-  const invoiceNum = invoice.invoice_number || 'INV-000000';
-  const customerGstin = invoice.customer_gstin?.trim() || '';
+  const invoiceNum = invoice.invoice_number || invoice.bill_number || 'INV-000000';
+  const customerGstin = (invoice.customer_gstin || invoice.buyer_gstin || invoice.gstin || '').trim();
   const hasBuyerGstin = Boolean(customerGstin && customerGstin.length > 0);
 
-  const invoiceDate = invoice.created_at ? new Date(invoice.created_at) : new Date();
+  const rawDateStr = invoice.bill_date || invoice.invoice_date || invoice.created_at;
+  let invoiceDate = new Date();
+  if (rawDateStr) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(rawDateStr)) {
+      const [y, m, d] = rawDateStr.split('-').map(Number);
+      invoiceDate = new Date(y, m - 1, d);
+    } else {
+      invoiceDate = new Date(rawDateStr);
+    }
+  }
+  const timeSourceDate = invoice.created_at ? new Date(invoice.created_at) : invoiceDate;
   const formattedDate = invoiceDate
     .toLocaleDateString('en-GB', {
       day: '2-digit',
@@ -139,7 +156,7 @@ export const ThermalReceipt: React.FC<ThermalReceiptProps> = ({
       year: 'numeric',
     })
     .replace(/ /g, '-');
-  const formattedTime = invoiceDate.toLocaleTimeString('en-IN', {
+  const formattedTime = timeSourceDate.toLocaleTimeString('en-IN', {
     hour: '2-digit',
     minute: '2-digit',
     hour12: true,
@@ -149,7 +166,7 @@ export const ThermalReceipt: React.FC<ThermalReceiptProps> = ({
 
   const customerName = invoice.customer_name?.trim() || '';
   const customerPhone = invoice.customer_phone?.trim() || '';
-  const customerAddress = invoice.customer_address?.trim() || '';
+  const customerAddress = (invoice.customer_address || invoice.buyer_address || invoice.address || '').trim();
   const hasCustomer =
     customerName &&
     customerName.toLowerCase() !== 'counter customer' &&
@@ -276,22 +293,26 @@ export const ThermalReceipt: React.FC<ThermalReceiptProps> = ({
           <span>Place of Supply:</span>
           <span className="font-semibold">{placeOfSupply}</span>
         </div>
-        <div className="flex justify-between">
-          <span>RCM:</span>
-          <span>No</span>
-        </div>
         {hasCustomer && !customerGstin && (
-          <div className="flex justify-between items-baseline">
-            <span>Customer:</span>
-            <span className="font-bold text-right truncate max-w-[150px]">
-              {customerName}
-              {customerPhone ? ` (${customerPhone})` : ''}
-            </span>
-          </div>
+          <>
+            <div className="flex justify-between items-baseline">
+              <span>Customer:</span>
+              <span className="font-bold text-right truncate max-w-[150px]">
+                {customerName}
+                {customerPhone ? ` (${customerPhone})` : ''}
+              </span>
+            </div>
+            {customerAddress && (
+              <div className="flex justify-between items-baseline">
+                <span>Address:</span>
+                <span className="text-right truncate max-w-[160px]">{customerAddress}</span>
+              </div>
+            )}
+          </>
         )}
       </div>
 
-      {/* Buyer Details (B2B Tax Invoice block per GST Rule 46) */}
+      {/* Buyer Details (B2B Tax Invoice block) */}
       {customerGstin && (
         <div className="text-[10px] space-y-0.5 py-1.5 border-b border-dashed border-black">
           <div className="font-bold text-[9px] uppercase tracking-wider text-black">
@@ -303,16 +324,16 @@ export const ThermalReceipt: React.FC<ThermalReceiptProps> = ({
               <span className="font-bold text-right truncate max-w-[170px]">{customerName}</span>
             </div>
           )}
-          <div className="flex justify-between items-baseline">
-            <span>GSTIN:</span>
-            <span className="font-bold text-right tracking-wide">{customerGstin}</span>
-          </div>
           {customerAddress && (
             <div className="flex justify-between items-baseline">
               <span>Address:</span>
               <span className="text-right truncate max-w-[170px]">{customerAddress}</span>
             </div>
           )}
+          <div className="flex justify-between items-baseline">
+            <span>Buyer GSTIN:</span>
+            <span className="font-bold text-right tracking-wide">{customerGstin}</span>
+          </div>
           {customerPhone && (
             <div className="flex justify-between items-baseline">
               <span>Phone:</span>

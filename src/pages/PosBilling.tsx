@@ -6,7 +6,7 @@ import {
   Trash2,
   Printer,
   Share2,
-  QrCode,
+  Smartphone,
   CreditCard,
   Banknote,
   BookOpen,
@@ -31,7 +31,6 @@ import {
   Calendar,
   FileText,
 } from 'lucide-react';
-import { QRCodeSVG } from 'qrcode.react';
 import { supabase } from '../lib/supabase';
 import { Product, StoreProfile, Invoice, InvoiceItem, StoreBankAccount } from '../types';
 import { ThermalReceipt } from '../components/ThermalReceipt';
@@ -51,7 +50,7 @@ export interface HeldBill {
   cart: CartItem[];
   discountInput: number | '';
   taxMode: 'inclusive' | 'exclusive';
-  paymentMode: 'UPI QR' | 'Cash' | 'Card' | 'Udhar Khata';
+  paymentMode: 'UPI' | 'Cash' | 'Card' | 'Udhar Khata';
   bankAccountLabel?: string;
   itemCount: number;
   totalQty: number;
@@ -200,7 +199,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
   const [customerAddress, setCustomerAddress] = useState('');
   const [showGstFields, setShowGstFields] = useState(false);
   const [isSearchingGstin, setIsSearchingGstin] = useState(false);
-  const [paymentMode, setPaymentMode] = useState<'UPI QR' | 'Cash' | 'Card' | 'Udhar Khata'>('UPI QR');
+  const [paymentMode, setPaymentMode] = useState<'UPI' | 'Cash' | 'Card' | 'Udhar Khata'>('UPI');
 
   // Store Bank Accounts State for Deposit Selection
   const [bankAccounts, setBankAccounts] = useState<StoreBankAccount[]>(
@@ -283,9 +282,6 @@ export const PosBilling: React.FC<PosBillingProps> = ({
   const [completedInvoice, setCompletedInvoice] = useState<Invoice | null>(null);
   const [completedItems, setCompletedItems] = useState<CartItem[]>([]);
   const [receiptModalOpen, setReceiptModalOpen] = useState(false);
-
-  // Copied UPI Link State
-  const [copiedUpi, setCopiedUpi] = useState(false);
 
   // Modal WhatsApp Phone Input
   const [modalPhone, setModalPhone] = useState('');
@@ -493,24 +489,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
   const cgst = Math.round((totalGst / 2) * 100) / 100;
   const sgst = cgst;
 
-  // Real Dynamic UPI Payment Deep Link (memoized to prevent re-parsing during renders)
-  const upiId = userProfile?.upi_id || '';
   const businessName = userProfile?.business_name || userProfile?.store_name || 'Nivo Store';
-  const upiPayUrl = useMemo(() => {
-    if (!upiId) return '';
-    const safeAmount = isNaN(grandTotal) || grandTotal < 0 ? '0.00' : grandTotal.toFixed(2);
-    const invoiceNum = completedInvoice?.invoice_number || 'INV';
-    return `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(
-      businessName
-    )}&am=${safeAmount}&cu=INR&tn=${encodeURIComponent('Bill ' + invoiceNum)}`;
-  }, [upiId, businessName, grandTotal, completedInvoice?.invoice_number]);
-
-  const handleCopyUpiLink = () => {
-    if (!upiPayUrl) return;
-    navigator.clipboard.writeText(upiPayUrl);
-    setCopiedUpi(true);
-    setTimeout(() => setCopiedUpi(false), 2000);
-  };
 
   // Auto-fill repeat buyer details when 15-char GSTIN is entered
   const handleGstinChange = async (val: string) => {
@@ -649,7 +628,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
     setCart(target.cart);
     setDiscountInput(target.discountInput);
     setTaxMode(target.taxMode);
-    setPaymentMode(target.paymentMode || 'Cash');
+    setPaymentMode((target.paymentMode as any) === 'UPI QR' ? 'UPI' : (target.paymentMode || 'Cash'));
     if (target.bankAccountLabel) {
       setSelectedBankAccountLabel(target.bankAccountLabel);
     }
@@ -694,20 +673,26 @@ export const PosBilling: React.FC<PosBillingProps> = ({
       const combinedDateTime = new Date(`${chosenDateStr}T${nowTime}`).toISOString();
 
       const bankLabel =
-        (paymentMode === 'UPI QR' || paymentMode === 'Card') && selectedBankAccountLabel
+        (paymentMode === 'UPI' || paymentMode === 'Card') && selectedBankAccountLabel
           ? selectedBankAccountLabel
           : null;
+
+      const gstinVal = customerGstin.trim().toUpperCase() || null;
+      const addrVal = customerAddress.trim() || null;
 
       // 1. Insert into public.invoices scoped strictly by store_id
       const invoicePayload: any = {
         store_id: currentUser.id,
         invoice_number: invNumberToUse,
         bill_number: invNumberToUse,
+        invoice_date: chosenDateStr,
         bill_date: chosenDateStr,
         customer_name: customerName.trim() || 'Counter Customer',
         customer_phone: customerPhone.trim() || null,
-        customer_gstin: customerGstin.trim() || null,
-        customer_address: customerAddress.trim() || null,
+        customer_gstin: gstinVal,
+        buyer_gstin: gstinVal,
+        customer_address: addrVal,
+        buyer_address: addrVal,
         payment_mode: paymentMode,
         bank_account_label: bankLabel,
         subtotal: taxMode === 'inclusive' ? rawSubtotal : taxableSubtotal,
@@ -726,17 +711,15 @@ export const PosBilling: React.FC<PosBillingProps> = ({
 
       if (
         invoiceErr &&
-        (invoiceErr.message?.includes('customer_gstin') ||
-          invoiceErr.message?.includes('customer_address') ||
-          invoiceErr.message?.includes('bank_account_label') ||
+        (invoiceErr.message?.includes('bank_account_label') ||
           invoiceErr.message?.includes('bill_number') ||
-          invoiceErr.message?.includes('bill_date'))
+          invoiceErr.message?.includes('bill_date') ||
+          invoiceErr.message?.includes('invoice_date'))
       ) {
-        delete invoicePayload.customer_gstin;
-        delete invoicePayload.customer_address;
-        delete invoicePayload.bank_account_label;
-        delete invoicePayload.bill_number;
-        delete invoicePayload.bill_date;
+        if (invoiceErr.message?.includes('bank_account_label')) delete invoicePayload.bank_account_label;
+        if (invoiceErr.message?.includes('bill_number')) delete invoicePayload.bill_number;
+        if (invoiceErr.message?.includes('bill_date')) delete invoicePayload.bill_date;
+        if (invoiceErr.message?.includes('invoice_date')) delete invoicePayload.invoice_date;
         const retryRes = await supabase
           .from('invoices')
           .insert(invoicePayload)
@@ -798,8 +781,13 @@ export const PosBilling: React.FC<PosBillingProps> = ({
       // Set completed invoice for receipt modal
       const finalInvoiceObj: Invoice = {
         ...(invoiceData || invoicePayload),
-        customer_gstin: customerGstin.trim() || undefined,
-        customer_address: customerAddress.trim() || undefined,
+        customer_gstin: gstinVal || undefined,
+        buyer_gstin: gstinVal || undefined,
+        customer_address: addrVal || undefined,
+        buyer_address: addrVal || undefined,
+        bill_number: invNumberToUse,
+        bill_date: chosenDateStr,
+        invoice_date: chosenDateStr,
       };
       setCompletedInvoice(finalInvoiceObj);
       setCompletedItems([...cart]);
@@ -1425,7 +1413,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
               </span>
               <div className="grid grid-cols-2 gap-2">
                 {[
-                  { id: 'UPI QR', label: 'UPI QR', icon: QrCode },
+                  { id: 'UPI', label: 'UPI', icon: Smartphone },
                   { id: 'Cash', label: 'Cash', icon: Banknote },
                   { id: 'Card', label: 'Card / POS', icon: CreditCard },
                   { id: 'Udhar Khata', label: 'Udhar Khata', icon: BookOpen },
@@ -1450,8 +1438,8 @@ export const PosBilling: React.FC<PosBillingProps> = ({
               </div>
             </div>
 
-            {/* Deposit Into Bank Account selector for UPI QR and Card / POS */}
-            {(paymentMode === 'UPI QR' || paymentMode === 'Card') && bankAccounts.length > 0 && (
+            {/* Deposit Into Bank Account selector for UPI and Card / POS */}
+            {(paymentMode === 'UPI' || paymentMode === 'Card') && bankAccounts.length > 0 && (
               <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-1.5 text-slate-700 font-bold text-[11px] shrink-0">
                   <Landmark className="w-3.5 h-3.5 text-[#4338CA]" />
@@ -1471,54 +1459,6 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                     );
                   })}
                 </select>
-              </div>
-            )}
-
-            {/* Dynamic UPI QR Display if mode === UPI QR */}
-            {paymentMode === 'UPI QR' && (
-              <div className="p-4 rounded-2xl bg-teal-50/40 border border-teal-200 text-center space-y-3">
-                {upiId ? (
-                  <>
-                    <div className="flex justify-center p-3 bg-white rounded-xl w-max mx-auto border border-teal-200 shadow-sm">
-                      <QRCodeSVG value={upiPayUrl} size={150} level="M" />
-                    </div>
-                    <div className="space-y-1">
-                      <p className="text-[11px] font-mono text-[#0D9488] font-bold">
-                        Scan to Pay ₹{grandTotal}
-                      </p>
-                      <p className="text-[10px] text-slate-500 font-mono">{upiId}</p>
-                      <button
-                        type="button"
-                        onClick={handleCopyUpiLink}
-                        className="inline-flex items-center gap-1 text-[10px] text-[#4338CA] hover:underline font-semibold mt-1"
-                      >
-                        {copiedUpi ? (
-                          <>
-                            <Check className="w-3 h-3 text-[#0D9488]" />
-                            <span className="text-[#0D9488]">UPI Link Copied!</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3 h-3" />
-                            <span>Copy UPI Payment Link</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <div className="space-y-2 py-2">
-                    <p className="text-xs text-amber-800 font-semibold">
-                      UPI ID not configured in store profile.
-                    </p>
-                    <button
-                      onClick={onNavigateToSettings}
-                      className="px-3 py-1.5 rounded-lg bg-nivo-teal text-white text-xs font-bold hover:bg-nivo-tealHover shadow-sm"
-                    >
-                      Configure UPI ID in Store Setup →
-                    </button>
-                  </div>
-                )}
               </div>
             )}
 

@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   Store,
-  QrCode,
   FileText,
   MapPin,
   User,
@@ -11,7 +10,6 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
-  Info,
   Upload,
   Image as ImageIcon,
   X,
@@ -43,7 +41,6 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
   const [fullName, setFullName] = useState(
     userProfile?.full_name || userProfile?.owner_name || ''
   );
-  const [upiId, setUpiId] = useState(userProfile?.upi_id || '');
   const [gstin, setGstin] = useState(userProfile?.gstin || '');
   const [storeAddress, setStoreAddress] = useState(userProfile?.store_address || '');
   const [city, setCity] = useState(userProfile?.city || '');
@@ -75,7 +72,6 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
     if (userProfile) {
       setBusinessName(userProfile.business_name || userProfile.store_name || '');
       setFullName(userProfile.full_name || userProfile.owner_name || '');
-      setUpiId(userProfile.upi_id || '');
       setGstin(userProfile.gstin || '');
       setStoreAddress(userProfile.store_address || '');
       setCity(userProfile.city || '');
@@ -278,7 +274,6 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
       const updatePayload: any = {
         business_name: businessName.trim(),
         full_name: fullName.trim(),
-        upi_id: upiId.trim(),
         gstin: gstin.trim().toUpperCase(),
         store_address: storeAddress.trim(),
         city: city.trim(),
@@ -319,7 +314,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
       };
 
       onProfileUpdated(mergedProfile);
-      setSuccessMessage('Store settings & UPI ID saved successfully! Active immediately on POS.');
+      setSuccessMessage('Store settings saved successfully! Active immediately on POS.');
       setTimeout(() => setSuccessMessage(null), 4000);
     } catch (err: any) {
       console.error('[StoreSettings] Error saving:', err);
@@ -338,9 +333,9 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
             <Store className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-[#0F172A]">Store Setup & UPI Configuration</h2>
+            <h2 className="text-xl font-bold text-[#0F172A]">Store Setup & Profile Configuration</h2>
             <p className="text-xs text-slate-500">
-              Configure your store credentials, billing address, and merchant UPI ID for instant dynamic counter QR billing.
+              Configure your store credentials, billing address, GSTIN, and settlement bank accounts.
             </p>
           </div>
         </div>
@@ -456,40 +451,6 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-3 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white focus:ring-1 focus:ring-[#4338CA]"
               />
             </div>
-          </div>
-        </div>
-
-        {/* UPI ID Configuration Box */}
-        <div className="p-5 rounded-2xl bg-teal-50/60 border border-teal-200 shadow-sm space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-[#0D9488] font-bold text-xs uppercase tracking-wider">
-              <QrCode className="w-4 h-4" />
-              <span>Counter Dynamic UPI QR ID *</span>
-            </div>
-            <span className="text-[10px] font-mono text-teal-800 bg-teal-100 px-2 py-0.5 rounded border border-teal-200">
-              Zero MDR • Direct Settlement
-            </span>
-          </div>
-
-          <div>
-            <input
-              type="text"
-              value={upiId}
-              onChange={(e) => setUpiId(e.target.value)}
-              placeholder="e.g. sharmamart@okaxis, 9876543210@paytm, or store@upi"
-              className="w-full bg-white border border-teal-300 rounded-xl px-4 py-2.5 text-sm text-slate-900 font-mono placeholder-slate-400 focus:outline-none focus:border-[#0D9488] focus:ring-1 focus:ring-[#0D9488]"
-            />
-          </div>
-
-          <div className="flex items-start gap-2 text-[11px] text-slate-600 leading-relaxed">
-            <Info className="w-3.5 h-3.5 text-[#0D9488] mt-0.5 shrink-0" />
-            <span>
-              Every counter bill will generate a scannable QR code matching{' '}
-              <code className="text-teal-800 bg-white px-1.5 py-0.5 rounded border border-teal-200 font-mono text-[10px]">
-                upi://pay?pa={upiId || '<your-upi-id>'}&amp;pn={encodeURIComponent(businessName || 'Store')}&amp;am=...&amp;cu=INR
-              </code>
-              . Customers scan using Google Pay, PhonePe, Paytm, or BHIM.
-            </span>
           </div>
         </div>
 
@@ -734,7 +695,7 @@ export const StoreSettings: React.FC<StoreSettingsProps> = ({
             ) : (
               <>
                 <Save className="w-4 h-4" />
-                <span>Save Store Setup & UPI</span>
+                <span>Save Store Setup</span>
               </>
             )}
           </button>

@@ -205,10 +205,19 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
 
   // 2. Invoice Metadata
   const invoiceNum = invoice.invoice_number || invoice.bill_number || 'INV-000000';
-  const customerGstin = invoice.customer_gstin?.trim() || '';
+  const customerGstin = (invoice.customer_gstin || invoice.buyer_gstin || invoice.gstin || '').trim();
   const hasBuyerGstin = Boolean(customerGstin && customerGstin.length > 0);
 
-  const invoiceDate = invoice.created_at ? new Date(invoice.created_at) : new Date();
+  const rawDateStr = invoice.bill_date || invoice.invoice_date || invoice.created_at;
+  let invoiceDate = new Date();
+  if (rawDateStr) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(rawDateStr)) {
+      const [y, m, d] = rawDateStr.split('-').map(Number);
+      invoiceDate = new Date(y, m - 1, d);
+    } else {
+      invoiceDate = new Date(rawDateStr);
+    }
+  }
   const formattedDate = invoiceDate
     .toLocaleDateString('en-GB', {
       day: '2-digit',
@@ -216,11 +225,6 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
       year: 'numeric',
     })
     .replace(/ /g, '-');
-  const formattedTime = invoiceDate.toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
 
   const paymentMode = invoice.payment_mode || 'Cash';
   const bankAccountLabel = (invoice as any)?.bank_account_label;
@@ -229,7 +233,7 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
   // 3. Buyer Details
   const customerName = invoice.customer_name?.trim() || 'Counter Customer';
   const customerPhone = invoice.customer_phone?.trim() || '';
-  const customerAddress = invoice.customer_address?.trim() || '';
+  const customerAddress = (invoice.customer_address || invoice.buyer_address || invoice.address || '').trim();
   const buyerPlaceOfSupply = hasBuyerGstin
     ? getPlaceOfSupply(customerGstin)
     : storePlaceOfSupply;
@@ -329,7 +333,7 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
       <div className="border-b-2 border-slate-900 pb-3 flex justify-between items-start gap-4">
         <div>
           <span className="inline-block px-2 py-0.5 text-[10px] font-bold tracking-widest bg-[#0F172A] text-white uppercase rounded-xs mb-1">
-            TAX INVOICE (RULE 46)
+            TAX INVOICE
           </span>
           <h1 className="text-xl font-black uppercase text-slate-900 tracking-tight leading-none">
             {storeName}
@@ -352,12 +356,8 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
               <span className="font-mono font-black text-slate-900 text-xs">{invoiceNum}</span>
             </div>
             <div className="flex justify-between items-baseline gap-2">
-              <span className="text-slate-600 font-semibold uppercase text-[10px]">
-                {hasBuyerGstin ? 'Date:' : 'Date & Time:'}
-              </span>
-              <span className="font-mono font-bold text-slate-900">
-                {hasBuyerGstin ? formattedDate : `${formattedDate} ${formattedTime}`}
-              </span>
+              <span className="text-slate-600 font-semibold uppercase text-[10px]">Date:</span>
+              <span className="font-mono font-bold text-slate-900">{formattedDate}</span>
             </div>
             <div className="flex justify-between items-baseline gap-2">
               <span className="text-slate-600 font-semibold uppercase text-[10px]">Payment:</span>
@@ -381,7 +381,7 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
             Bill To (Buyer / Recipient)
           </span>
           <div className="font-bold text-xs text-slate-900">{customerName}</div>
-          {customerAddress && <div className="text-slate-700">{customerAddress}</div>}
+          {customerAddress && <div className="text-slate-700 leading-snug">{customerAddress}</div>}
           {customerPhone && <div className="text-slate-700">Phone: {customerPhone}</div>}
         </div>
 
@@ -398,10 +398,6 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
           <div className="flex items-baseline gap-2">
             <span className="text-slate-600">State Code:</span>
             <span className="font-mono text-slate-900">{buyerPlaceOfSupply}</span>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-slate-600">Reverse Charge (RCM):</span>
-            <span className="font-semibold text-slate-900">No</span>
           </div>
         </div>
       </div>
