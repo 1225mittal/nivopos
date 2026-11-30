@@ -2,8 +2,10 @@ import React from 'react';
 import { StoreProfile } from '../types';
 
 export interface ThermalReceiptItemInput {
+  product_id?: string | null;
   name?: string;
   product_name?: string;
+  barcode?: string | null;
   qty?: number | string;
   quantity?: number | string;
   unit?: string;
@@ -12,7 +14,16 @@ export interface ThermalReceiptItemInput {
   gst_rate?: number | string;
   line_total?: number | string;
   mrp?: number | string;
-  hsn_code?: string;
+  hsn_code?: string | null;
+  hsn?: string | null;
+}
+
+export interface ProductHsnLookupItem {
+  id?: string;
+  name?: string;
+  barcode?: string | null;
+  hsn_code?: string | null;
+  hsn?: string | null;
 }
 
 export interface ThermalReceiptInvoiceInput {
@@ -40,6 +51,7 @@ export interface ThermalReceiptProps {
   storeProfile: StoreProfile | null;
   invoice: ThermalReceiptInvoiceInput;
   items: ThermalReceiptItemInput[];
+  productsLookup?: ProductHsnLookupItem[];
   id?: string;
   className?: string;
 }
@@ -114,6 +126,7 @@ export const ThermalReceipt: React.FC<ThermalReceiptProps> = ({
   storeProfile,
   invoice,
   items,
+  productsLookup = [],
   id,
   className = '',
 }) => {
@@ -183,8 +196,21 @@ export const ThermalReceipt: React.FC<ThermalReceiptProps> = ({
       it.line_total !== undefined && it.line_total !== null
         ? parseFloat(String(it.line_total)) || 0
         : Math.round(qty * price * 100) / 100;
+
+    let hsn = (it.hsn_code || it.hsn || '').trim();
+    if (!hsn && productsLookup && productsLookup.length > 0) {
+      const productMatch = productsLookup.find(
+        (p) =>
+          (it.product_id && p.id === it.product_id) ||
+          (it.barcode && p.barcode && p.barcode.trim().toLowerCase() === String(it.barcode).trim().toLowerCase()) ||
+          (name && p.name && p.name.trim().toLowerCase() === name.trim().toLowerCase())
+      );
+      hsn = (productMatch?.hsn_code || productMatch?.hsn || '').trim();
+    }
+
     return {
       name,
+      hsn,
       qty,
       unit,
       price,
@@ -352,7 +378,10 @@ export const ThermalReceipt: React.FC<ThermalReceiptProps> = ({
         </div>
         {normalizedItems.map((item, idx) => (
           <div key={idx} className="text-[10px] leading-tight">
-            <div className="font-bold text-black break-words">{item.name}</div>
+            <div className="font-bold text-black break-words">
+              {item.name}
+              {item.hsn ? <span className="font-normal text-[9px] ml-1">(HSN: {item.hsn})</span> : null}
+            </div>
             <div className="flex justify-between items-baseline text-black mt-0.5">
               <span>
                 {item.qty} {item.unit} × ₹{item.price.toFixed(2)} [{item.gstRate}%]

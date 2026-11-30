@@ -3,6 +3,7 @@ import { StoreProfile } from '../types';
 import {
   ThermalReceiptItemInput,
   ThermalReceiptInvoiceInput,
+  ProductHsnLookupItem,
 } from './ThermalReceipt';
 
 export interface A4TaxInvoiceProps {
@@ -14,6 +15,7 @@ export interface A4TaxInvoiceProps {
     bank_account_label?: string | null;
   };
   items: ThermalReceiptItemInput[];
+  productsLookup?: ProductHsnLookupItem[];
   id?: string;
   className?: string;
 }
@@ -177,6 +179,7 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
   storeProfile,
   invoice,
   items,
+  productsLookup = [],
   id,
   className = '',
 }) => {
@@ -254,7 +257,17 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
     const unit = (it.unit || 'pcs').trim();
     const price = parseFloat(String(it.price ?? it.unit_price ?? 0)) || 0;
     const mrp = it.mrp ? parseFloat(String(it.mrp)) : price;
-    const hsn = (it as any).hsn_code || (it as any).hsn || '—';
+    let resolvedHsn = (it.hsn_code || (it as any).hsn || '').trim();
+    if (!resolvedHsn && productsLookup && productsLookup.length > 0) {
+      const productMatch = productsLookup.find(
+        (p) =>
+          (it.product_id && p.id === it.product_id) ||
+          (it.barcode && p.barcode && p.barcode.trim().toLowerCase() === String(it.barcode).trim().toLowerCase()) ||
+          (name && p.name && p.name.trim().toLowerCase() === name.trim().toLowerCase())
+      );
+      resolvedHsn = (productMatch?.hsn_code || productMatch?.hsn || '').trim();
+    }
+    const hsn = resolvedHsn || '-';
     const gstRate = parseFloat(String(it.gst_rate ?? 0)) || 0;
 
     const lineTotal =

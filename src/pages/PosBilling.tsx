@@ -371,8 +371,9 @@ export const PosBilling: React.FC<PosBillingProps> = ({
           const existing = prev[existingIndex];
           const newQty = existing.qty + 1;
           const vals = calculateItemValues(existing.price, newQty, existing.gst_rate, taxMode);
+          const resolvedHsn = (existing.hsn_code || p.hsn_code || (p as any).hsn || '').trim();
           return prev.map((item, idx) =>
-            idx === existingIndex ? { ...item, qty: newQty, ...vals } : item
+            idx === existingIndex ? { ...item, qty: newQty, hsn_code: resolvedHsn, ...vals } : item
           );
         } else {
           const price = Number(p.selling_price) || 0;
@@ -387,7 +388,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
             price: price,
             qty: 1,
             gst_rate: gstRate,
-            hsn_code: p.hsn_code,
+            hsn_code: (p.hsn_code || (p as any).hsn || '').trim(),
             mrp: p.mrp || price,
             ...vals,
           };
@@ -729,6 +730,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
         store_id: currentUser.id,
         product_id: item.product_id || null,
         product_name: item.name,
+        hsn_code: (item.hsn_code || (item as any).hsn || '').trim() || null,
         qty: item.qty,
         unit_price: item.price,
         gst_rate: item.gst_rate,
@@ -736,9 +738,15 @@ export const PosBilling: React.FC<PosBillingProps> = ({
         line_total: item.line_total,
       }));
 
-      const { error: itemsErr } = await supabase
+      let { error: itemsErr } = await supabase
         .from('invoice_items')
         .insert(itemsPayload);
+
+      if (itemsErr && itemsErr.message?.includes('hsn_code')) {
+        const fallbackItemsPayload = itemsPayload.map(({ hsn_code: _unused, ...rest }) => rest);
+        const retryItems = await supabase.from('invoice_items').insert(fallbackItemsPayload);
+        itemsErr = retryItems.error;
+      }
 
       if (itemsErr) {
         console.warn('[PosBilling] invoice_items insert note:', itemsErr.message);
@@ -1601,22 +1609,20 @@ export const PosBilling: React.FC<PosBillingProps> = ({
               <button
                 type="button"
                 onClick={() => setModalPrintFormat('thermal')}
-                className={`flex-1 py-1.5 px-3 rounded-lg text-center transition-all ${
-                  modalPrintFormat === 'thermal'
-                    ? 'bg-white text-[#4338CA] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className={`flex-1 py-1.5 px-3 rounded-lg text-center transition-all ${modalPrintFormat === 'thermal'
+                  ? 'bg-white text-[#4338CA] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+                  }`}
               >
                 58mm Thermal Receipt
               </button>
               <button
                 type="button"
                 onClick={() => setModalPrintFormat('a4')}
-                className={`flex-1 py-1.5 px-3 rounded-lg text-center transition-all ${
-                  modalPrintFormat === 'a4'
-                    ? 'bg-white text-[#4338CA] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className={`flex-1 py-1.5 px-3 rounded-lg text-center transition-all ${modalPrintFormat === 'a4'
+                  ? 'bg-white text-[#4338CA] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+                  }`}
               >
                 A4 Tax Invoice
               </button>
@@ -1630,6 +1636,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                     storeProfile={userProfile}
                     invoice={completedInvoice}
                     items={completedItems}
+                    productsLookup={storeProducts}
                   />
                 </div>
               ) : (
@@ -1638,6 +1645,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                     storeProfile={userProfile}
                     invoice={completedInvoice}
                     items={completedItems}
+                    productsLookup={storeProducts}
                   />
                 </div>
               )}
@@ -1717,12 +1725,14 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                 storeProfile={userProfile}
                 invoice={completedInvoice}
                 items={completedItems}
+                productsLookup={storeProducts}
               />
             ) : (
               <ThermalReceipt
                 storeProfile={userProfile}
                 invoice={completedInvoice}
                 items={completedItems}
+                productsLookup={storeProducts}
               />
             )}
           </div>,

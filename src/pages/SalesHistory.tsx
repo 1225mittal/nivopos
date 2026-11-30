@@ -52,6 +52,9 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
   const [markingPaid, setMarkingPaid] = useState(false);
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [reprintFormat, setReprintFormat] = useState<'thermal' | 'a4'>('thermal');
+  const [productsLookup, setProductsLookup] = useState<
+    Array<{ id: string; name: string; barcode?: string | null; hsn_code?: string | null }>
+  >([]);
 
   const businessName = userProfile?.business_name || userProfile?.store_name || 'Nivo Store';
 
@@ -102,9 +105,26 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
     }
   };
 
+  // Fetch lightweight product HSN lookup map scoped strictly by store_id
+  const fetchProductsLookup = async () => {
+    if (!currentUser?.id) return;
+    try {
+      const { data, error } = await supabase
+        .from('products')
+        .select('id, name, barcode, hsn_code')
+        .eq('store_id', currentUser.id);
+      if (!error && data) {
+        setProductsLookup(data);
+      }
+    } catch (err: any) {
+      console.warn('[SalesHistory] fetchProductsLookup note:', err?.message);
+    }
+  };
+
   useEffect(() => {
     if (currentUser?.id) {
       fetchInvoices();
+      fetchProductsLookup();
     }
   }, [currentUser?.id]);
 
@@ -120,7 +140,41 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
         .eq('store_id', currentUser.id);
 
       if (error) throw error;
-      setInvoiceItems(data || []);
+      const rawItems = data && data.length > 0 ? data : (inv.items_json || []);
+
+      // Ensure productsLookup is available if not yet loaded
+      let lookupList = productsLookup;
+      if (lookupList.length === 0 && currentUser?.id) {
+        try {
+          const { data: prodData } = await supabase
+            .from('products')
+            .select('id, name, barcode, hsn_code')
+            .eq('store_id', currentUser.id);
+          if (prodData) {
+            lookupList = prodData;
+            setProductsLookup(prodData);
+          }
+        } catch (_) {}
+      }
+
+      const enrichedItems = rawItems.map((it: any) => {
+        const existingHsn = (it.hsn_code || it.hsn || '').trim();
+        if (existingHsn) return { ...it, hsn_code: existingHsn };
+        const matched = lookupList.find(
+          (p) =>
+            (it.product_id && p.id === it.product_id) ||
+            (it.barcode && p.barcode && p.barcode.trim().toLowerCase() === String(it.barcode).trim().toLowerCase()) ||
+            ((it.product_name || it.name) &&
+              p.name &&
+              p.name.trim().toLowerCase() === String(it.product_name || it.name).trim().toLowerCase())
+        );
+        return {
+          ...it,
+          hsn_code: matched?.hsn_code || '',
+        };
+      });
+
+      setInvoiceItems(enrichedItems);
     } catch (err: any) {
       console.error('[SalesHistory] Error loading line items:', err);
       setInvoiceItems([]);
@@ -208,14 +262,14 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
     const rawDate = selectedInvoice.bill_date || selectedInvoice.invoice_date || selectedInvoice.created_at;
     const dObj = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
       ? (() => {
-          const [y, m, d] = rawDate.split('-').map(Number);
-          return new Date(y, m - 1, d);
-        })()
+        const [y, m, d] = rawDate.split('-').map(Number);
+        return new Date(y, m - 1, d);
+      })()
       : new Date(rawDate);
     const dateDisplay = buyerGstin
       ? dObj
-          .toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-          .replace(/ /g, '-')
+        .toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+        .replace(/ /g, '-')
       : new Date(selectedInvoice.created_at).toLocaleString('en-IN');
 
     return (
@@ -447,9 +501,9 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
                   const rawDate = inv.bill_date || inv.invoice_date || inv.created_at;
                   const dateObj = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
                     ? (() => {
-                        const [y, m, d] = rawDate.split('-').map(Number);
-                        return new Date(y, m - 1, d);
-                      })()
+                      const [y, m, d] = rawDate.split('-').map(Number);
+                      return new Date(y, m - 1, d);
+                    })()
                     : new Date(rawDate);
 
                   return (
@@ -509,11 +563,10 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
                       </td>
                       <td className="px-4 py-3 text-center">
                         <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                            inv.status === 'paid'
-                              ? 'bg-teal-50 text-[#0D9488] border border-teal-200'
-                              : 'bg-amber-50 text-amber-700 border border-amber-200'
-                          }`}
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${inv.status === 'paid'
+                            ? 'bg-teal-50 text-[#0D9488] border border-teal-200'
+                            : 'bg-amber-50 text-amber-700 border border-amber-200'
+                            }`}
                         >
                           {inv.status}
                         </span>
@@ -572,22 +625,20 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
               <button
                 type="button"
                 onClick={() => setReprintFormat('thermal')}
-                className={`flex-1 py-1.5 px-3 rounded-lg text-center transition-all ${
-                  reprintFormat === 'thermal'
-                    ? 'bg-white text-[#4338CA] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className={`flex-1 py-1.5 px-3 rounded-lg text-center transition-all ${reprintFormat === 'thermal'
+                  ? 'bg-white text-[#4338CA] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+                  }`}
               >
                 58mm Thermal Receipt
               </button>
               <button
                 type="button"
                 onClick={() => setReprintFormat('a4')}
-                className={`flex-1 py-1.5 px-3 rounded-lg text-center transition-all ${
-                  reprintFormat === 'a4'
-                    ? 'bg-white text-[#4338CA] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className={`flex-1 py-1.5 px-3 rounded-lg text-center transition-all ${reprintFormat === 'a4'
+                  ? 'bg-white text-[#4338CA] shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+                  }`}
               >
                 A4 Tax Invoice
               </button>
@@ -606,6 +657,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
                     storeProfile={userProfile}
                     invoice={selectedInvoice}
                     items={invoiceItems}
+                    productsLookup={productsLookup}
                   />
                 </div>
               ) : (
@@ -614,6 +666,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
                     storeProfile={userProfile}
                     invoice={selectedInvoice}
                     items={invoiceItems}
+                    productsLookup={productsLookup}
                   />
                 </div>
               )}
@@ -730,12 +783,14 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
                 storeProfile={userProfile}
                 invoice={selectedInvoice}
                 items={invoiceItems}
+                productsLookup={productsLookup}
               />
             ) : (
               <ThermalReceipt
                 storeProfile={userProfile}
                 invoice={selectedInvoice}
                 items={invoiceItems}
+                productsLookup={productsLookup}
               />
             )}
           </div>,

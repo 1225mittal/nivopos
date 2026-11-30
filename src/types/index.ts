@@ -136,6 +136,7 @@ export interface Invoice {
   receipt_url?: string;
   created_at: string;
   invoice_items?: InvoiceItem[];
+  items_json?: any[];
 }
 
 export interface InvoiceItem {
@@ -144,6 +145,10 @@ export interface InvoiceItem {
   store_id: string;
   product_id?: string | null;
   product_name: string;
+  hsn_code?: string | null;
+  hsn?: string | null;
+  unit?: string;
+  mrp?: number;
   qty: number;
   unit_price: number;
   gst_rate: number;

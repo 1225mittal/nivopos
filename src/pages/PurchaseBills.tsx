@@ -615,9 +615,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           setInputMode('upload');
           setFeedback({
             type: 'success',
-            message: `Received ${incomingFiles.length} photo${
-              incomingFiles.length > 1 ? 's' : ''
-            } from phone! Added to queue.`,
+            message: `Received ${incomingFiles.length} photo${incomingFiles.length > 1 ? 's' : ''
+              } from phone! Added to queue.`,
           });
         }
 
@@ -748,7 +747,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         setPayments(data);
         try {
           localStorage.setItem(`nivopos_vendor_payments_${currentUser.id}`, JSON.stringify(data));
-        } catch {}
+        } catch { }
       } else {
         const cached = localStorage.getItem(`nivopos_vendor_payments_${currentUser.id}`);
         if (cached) {
@@ -806,7 +805,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         setDebitNotes(normalized);
         try {
           localStorage.setItem(`nivopos_debit_notes_${currentUser.id}`, JSON.stringify(normalized));
-        } catch (_) {}
+        } catch (_) { }
         return;
       }
     } catch (err: any) {
@@ -820,7 +819,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       if (cached) {
         setDebitNotes(JSON.parse(cached));
       }
-    } catch (_) {}
+    } catch (_) { }
   }, [currentUser?.id]);
 
   // Sync storeBankAccounts if userProfile prop updates
@@ -1051,7 +1050,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         const updated = [newPayment, ...prev];
         try {
           localStorage.setItem(`nivopos_vendor_payments_${currentUser.id}`, JSON.stringify(updated));
-        } catch {}
+        } catch { }
         return updated;
       });
 
@@ -1127,7 +1126,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         const updated = prev.filter((p) => p.id !== payment.id);
         try {
           localStorage.setItem(`nivopos_vendor_payments_${currentUser.id}`, JSON.stringify(updated));
-        } catch {}
+        } catch { }
         return updated;
       });
 
@@ -1166,7 +1165,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           );
           localStorage.setItem(`nivopos_vendor_payments_${currentUser.id}`, JSON.stringify(updated));
         }
-      } catch {}
+      } catch { }
     } catch (err: any) {
       console.error('Failed to update cheque status:', err);
       alert(`Failed to update cheque status: ${err.message}`);
@@ -1214,10 +1213,10 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
     const filtered = dueVendorFilter
       ? unpaidList.filter(
-          (b) =>
-            b.supplier_id === dueVendorFilter ||
-            (b.supplier_name && b.supplier_name.toLowerCase() === dueVendorFilter.toLowerCase())
-        )
+        (b) =>
+          b.supplier_id === dueVendorFilter ||
+          (b.supplier_name && b.supplier_name.toLowerCase() === dueVendorFilter.toLowerCase())
+      )
       : unpaidList;
 
     return filtered
@@ -1314,9 +1313,9 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       setBillNumber(bill.bill_number || (bill as any).invoice_number || '');
       setBillDate(
         bill.bill_date ||
-          (bill as any).invoice_date ||
-          bill.created_at?.slice(0, 10) ||
-          new Date().toISOString().slice(0, 10)
+        (bill as any).invoice_date ||
+        bill.created_at?.slice(0, 10) ||
+        new Date().toISOString().slice(0, 10)
       );
       setDueDate(bill.due_date || '');
       setSupplierName(bill.supplier_name || (bill as any).seller_name || '');
@@ -1546,7 +1545,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       setDebitNotes(updatedNotes);
       try {
         localStorage.setItem(`nivopos_debit_notes_${currentUser.id}`, JSON.stringify(updatedNotes));
-      } catch (_) {}
+      } catch (_) { }
 
       setFeedback({
         type: 'success',
@@ -1841,8 +1840,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           overrideFileIndex !== undefined
             ? [selectedFiles[overrideFileIndex]]
             : clubAsSingleBill || selectedFiles.length <= 1
-            ? selectedFiles
-            : [selectedFiles[Math.min(activeSeparateFileIndex, selectedFiles.length - 1)]];
+              ? selectedFiles
+              : [selectedFiles[Math.min(activeSeparateFileIndex, selectedFiles.length - 1)]];
 
         // Store active extracted queue IDs
         const extractedIds = filesToProcess.map((f) => f.id).filter(Boolean);
@@ -1874,15 +1873,15 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       const payload =
         inputMode === 'upload'
           ? {
-              images: pageDataUrls.slice(0, 4),
-              store_gstin: buyerStoreGstin,
-              store_name: buyerStoreName,
-            }
+            images: pageDataUrls.slice(0, 4),
+            store_gstin: buyerStoreGstin,
+            store_name: buyerStoreName,
+          }
           : {
-              text: rawText,
-              store_gstin: buyerStoreGstin,
-              store_name: buyerStoreName,
-            };
+            text: rawText,
+            store_gstin: buyerStoreGstin,
+            store_name: buyerStoreName,
+          };
 
       const res = await fetch('/api/extract-bill', {
         method: 'POST',
@@ -1970,9 +1969,9 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
           const mrp =
             it.mrp !== null &&
-            it.mrp !== undefined &&
-            !isNaN(Number(it.mrp)) &&
-            Number(it.mrp) > 0
+              it.mrp !== undefined &&
+              !isNaN(Number(it.mrp)) &&
+              Number(it.mrp) > 0
               ? Math.round(Number(it.mrp) * 100) / 100
               : null;
 
@@ -1995,8 +1994,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                 it.selling_price !== undefined &&
                 !isNaN(Number(it.selling_price)) &&
                 Number(it.selling_price) > 0
-              ? Math.round(Number(it.selling_price) * 100) / 100
-              : null;
+                ? Math.round(Number(it.selling_price) * 100) / 100
+                : null;
 
           const lineAmount =
             calcs.totalExclTax > 0
@@ -2005,9 +2004,9 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
           const rawBillLineTotal =
             it.bill_line_total !== undefined &&
-            it.bill_line_total !== null &&
-            it.bill_line_total !== '' &&
-            !isNaN(Number(it.bill_line_total))
+              it.bill_line_total !== null &&
+              it.bill_line_total !== '' &&
+              !isNaN(Number(it.bill_line_total))
               ? Math.round(Number(it.bill_line_total) * 100) / 100
               : null;
 
@@ -2099,9 +2098,14 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           const matched = storeCatalogProducts.find(
             (p) => p.name && p.name.trim().toLowerCase() === newName.trim().toLowerCase()
           );
-          if (matched && matched.pcs_per_box && Number(matched.pcs_per_box) > 1) {
-            updated.pcs_per_box = Number(matched.pcs_per_box);
-            updated.sell_in_pcs = true;
+          if (matched) {
+            if (matched.pcs_per_box && Number(matched.pcs_per_box) > 1) {
+              updated.pcs_per_box = Number(matched.pcs_per_box);
+              updated.sell_in_pcs = true;
+            }
+            if (!updated.hsn_code && matched.hsn_code) {
+              updated.hsn_code = matched.hsn_code;
+            }
           }
         } else if (field === 'hsn_code') {
           updated.hsn_code = String(value);
@@ -2111,9 +2115,14 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           const matched = storeCatalogProducts.find(
             (p) => p.barcode && p.barcode.trim().toLowerCase() === newBarcode.trim().toLowerCase()
           );
-          if (matched && matched.pcs_per_box && Number(matched.pcs_per_box) > 1) {
-            updated.pcs_per_box = Number(matched.pcs_per_box);
-            updated.sell_in_pcs = true;
+          if (matched) {
+            if (matched.pcs_per_box && Number(matched.pcs_per_box) > 1) {
+              updated.pcs_per_box = Number(matched.pcs_per_box);
+              updated.sell_in_pcs = true;
+            }
+            if (!updated.hsn_code && matched.hsn_code) {
+              updated.hsn_code = matched.hsn_code;
+            }
           }
         } else if (field === 'category') {
           const newCat = String(value);
@@ -2701,8 +2710,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         activeExtractedQueueIds.length > 0
           ? selectedFiles.filter((f) => activeExtractedQueueIds.includes(f.id))
           : clubAsSingleBill || selectedFiles.length <= 1
-          ? selectedFiles
-          : [selectedFiles[Math.min(activeSeparateFileIndex, selectedFiles.length - 1)]];
+            ? selectedFiles
+            : [selectedFiles[Math.min(activeSeparateFileIndex, selectedFiles.length - 1)]];
 
       const uploadedFilePaths: string[] = [];
       for (const fileInfo of filesToSave) {
@@ -2768,9 +2777,9 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         const buyPrice = Number(item.purchase_rate ?? item.price_without_tax ?? item.purchase_price) || 0;
         const parsedMrp =
           item.mrp !== null &&
-          item.mrp !== undefined &&
-          !isNaN(Number(item.mrp)) &&
-          Number(item.mrp) > 0
+            item.mrp !== undefined &&
+            !isNaN(Number(item.mrp)) &&
+            Number(item.mrp) > 0
             ? Math.round(Number(item.mrp) * 100) / 100
             : null;
 
@@ -3254,7 +3263,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                 .delete()
                 .eq('id', existingDn.id)
                 .eq('store_id', verifiedStoreId);
-            } catch (_) {}
+            } catch (_) { }
           }
         }
 
@@ -3382,7 +3391,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
             })
             .eq('id', savedBillData.id)
             .eq('store_id', verifiedStoreId);
-        } catch (_) {}
+        } catch (_) { }
 
         // Update local debit notes state & localStorage
         const normalizedDn: PurchaseDebitNote = {
@@ -3401,7 +3410,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           const list = existingCached ? JSON.parse(existingCached) : [];
           const updatedList = [normalizedDn, ...list.filter((d: any) => d.id !== newDebitNoteId)];
           localStorage.setItem(`nivopos_debit_notes_${verifiedStoreId}`, JSON.stringify(updatedList));
-        } catch (_) {}
+        } catch (_) { }
       }
 
       // Immediately refresh invoicesLedger, debitNotes and vendorsDirectory state
@@ -3588,15 +3597,14 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       {/* Notifications / Feedback Banner */}
       {feedback && (
         <div
-          className={`p-3.5 rounded-2xl border text-xs flex items-center justify-between gap-3 shadow-xs ${
-            feedback.type === 'success'
-              ? 'bg-teal-50 border-teal-200 text-[#0D9488]'
-              : feedback.type === 'warning'
+          className={`p-3.5 rounded-2xl border text-xs flex items-center justify-between gap-3 shadow-xs ${feedback.type === 'success'
+            ? 'bg-teal-50 border-teal-200 text-[#0D9488]'
+            : feedback.type === 'warning'
               ? 'bg-amber-50 border-amber-200 text-amber-800'
               : feedback.type === 'info'
-              ? 'bg-indigo-50 border-indigo-200 text-[#4338CA]'
-              : 'bg-rose-50 border-rose-200 text-rose-700'
-          }`}
+                ? 'bg-indigo-50 border-indigo-200 text-[#4338CA]'
+                : 'bg-rose-50 border-rose-200 text-rose-700'
+            }`}
         >
           <div className="flex items-center gap-2">
             {feedback.type === 'success' ? (
@@ -3682,3689 +3690,3666 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                   </button>
 
                   <div className="flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-[11px]">
-                      <button
-                        type="button"
-                        onClick={() => setInputMode('upload')}
-                        className={`px-2.5 py-1 rounded-lg font-semibold transition-all ${
-                          inputMode === 'upload'
-                            ? 'bg-white text-[#4338CA] shadow-xs font-bold'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        Drop-Zone & QR
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setInputMode('text')}
-                        className={`px-2.5 py-1 rounded-lg font-semibold transition-all ${
-                          inputMode === 'text'
-                            ? 'bg-white text-[#4338CA] shadow-xs font-bold'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        Paste Text
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {inputMode === 'upload' ? (
-                  <div className="space-y-4">
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*,application/pdf"
-                      multiple
-                      onChange={handleFileChange}
-                      className="hidden"
-                    />
-
-                    {/* Side-by-side 2-column action boxes */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {/* Left Box: Scan via Phone QR Code */}
-                      <div
-                        onClick={handleOpenPhoneQrModal}
-                        className="p-5 rounded-2xl border-2 border-dashed border-teal-300 hover:border-[#0D9488] bg-teal-50/25 hover:bg-teal-50/50 cursor-pointer transition-all space-y-3 flex flex-col justify-between group shadow-2xs"
-                      >
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between">
-                            <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-[#0D9488] group-hover:scale-105 transition-transform shadow-2xs">
-                              <Smartphone className="w-5 h-5" />
-                            </div>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono bg-teal-50 text-[#0D9488] border border-teal-200 flex items-center gap-1 shadow-2xs">
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#0D9488] animate-pulse" />
-                              Live Sync
-                            </span>
-                          </div>
-                          <div>
-                            <h4 className="text-xs font-bold text-[#0F172A] group-hover:text-[#0D9488] transition-colors">
-                              Scan via Phone QR Code
-                            </h4>
-                            <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                              Open your mobile camera to snap multi-page bills. Photos queue and stream straight to desktop in real time.
-                            </p>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenPhoneQrModal();
-                          }}
-                          className="w-full py-2 px-3 rounded-xl bg-white hover:bg-teal-50 text-[#0D9488] border border-teal-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-2xs"
-                        >
-                          <QrCode className="w-3.5 h-3.5" />
-                          <span>Scan via Phone QR</span>
-                        </button>
-                      </div>
-
-                      {/* Right Box: Upload Bill Photos / PDF (Multi-File) */}
-                      <div
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          setIsDragOver(true);
-                        }}
-                        onDragLeave={() => setIsDragOver(false)}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          setIsDragOver(false);
-                          handleFiles(e.dataTransfer.files);
-                        }}
-                        onClick={() => fileInputRef.current?.click()}
-                        className={`p-5 rounded-2xl border-2 border-dashed cursor-pointer transition-all space-y-3 flex flex-col justify-between group shadow-2xs ${
-                          isDragOver
-                            ? 'border-[#4338CA] bg-indigo-50/50'
-                            : 'border-slate-300 hover:border-[#4338CA] bg-slate-50/50 hover:bg-slate-50'
-                        }`}
-                      >
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between">
-                            <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA] group-hover:scale-105 transition-transform shadow-2xs">
-                              <Upload className="w-5 h-5" />
-                            </div>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono bg-indigo-50 text-[#4338CA] border border-indigo-200 shadow-2xs">
-                              Multi-File R2
-                            </span>
-                          </div>
-                          <div>
-                            <h4 className="text-xs font-bold text-[#0F172A] group-hover:text-[#4338CA] transition-colors">
-                              Upload Bill Photos / PDF (Multi-File)
-                            </h4>
-                            <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                              Drag & drop wholesale invoice PDFs, bill captures, or receipts into Cloudflare R2 storage (nivopos-media).
-                            </p>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            fileInputRef.current?.click();
-                          }}
-                          className="w-full py-2 px-3 rounded-xl bg-white hover:bg-indigo-50 text-[#4338CA] border border-indigo-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-2xs"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>Browse Files from PC</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Uploaded Bills Queue (X bills / X pages) bar */}
-                    <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200/80">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-[#0F172A]">
-                            Uploaded Bills Queue ({selectedFiles.length} {selectedFiles.length === 1 ? 'bill/page' : 'bills/pages'})
-                          </span>
-                          {clubAsSingleBill && selectedFiles.length > 1 && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-indigo-50 text-[#4338CA] border border-indigo-200">
-                              {selectedFiles.length} pages clubbed
-                            </span>
-                          )}
-                        </div>
-
-                        {selectedFiles.length > 0 && (
-                          <div className="flex items-center gap-2">
-                            {/* Toggle: Club pages as 1 bill vs Separate bills */}
-                            <div className="inline-flex rounded-xl p-0.5 bg-slate-200/80 border border-slate-200">
-                              <button
-                                type="button"
-                                onClick={() => setClubAsSingleBill(true)}
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1.5 ${
-                                  clubAsSingleBill
-                                    ? 'bg-[#4338CA] text-white shadow-xs'
-                                    : 'text-slate-600 hover:text-slate-900'
-                                }`}
-                                title="Club all pages into a single multi-page bill"
-                              >
-                                <Layers className="w-3.5 h-3.5" />
-                                <span>Club as 1 Bill</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setClubAsSingleBill(false)}
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1.5 ${
-                                  !clubAsSingleBill
-                                    ? 'bg-[#4338CA] text-white shadow-xs'
-                                    : 'text-slate-600 hover:text-slate-900'
-                                }`}
-                                title="Treat each page as a separate distinct bill"
-                              >
-                                <FileText className="w-3.5 h-3.5" />
-                                <span>Separate Bills</span>
-                              </button>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={clearAllSelectedFiles}
-                              className="text-[11px] text-rose-600 hover:underline font-semibold ml-1"
-                            >
-                              Clear All
-                            </button>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Mode Explainer Sub-Banner */}
-                      {selectedFiles.length > 1 && (
-                        <div className="flex items-center justify-between text-[11px] px-1 text-slate-600">
-                          {clubAsSingleBill ? (
-                            <span className="flex items-center gap-1.5 text-[#4338CA] font-medium">
-                              <Layers className="w-3.5 h-3.5 shrink-0" />
-                              <span>Multi-Page Clubbing: All {selectedFiles.length} pages will be extracted together under 1 bill record.</span>
-                            </span>
-                          ) : (
-                            <span className="flex items-center gap-1.5 text-slate-700 font-medium">
-                              <FileText className="w-3.5 h-3.5 text-[#4338CA] shrink-0" />
-                              <span>Separate Mode: Select a bill card below to extract, or click "Extract This Bill" directly on any item.</span>
-                            </span>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Queue List */}
-                      {selectedFiles.length === 0 ? (
-                        <div className="py-4 text-center text-xs text-slate-500">
-                          Queue is empty. Drop wholesale invoices or scan via Phone QR above to queue bills.
-                        </div>
-                      ) : (
-                        <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                          {selectedFiles.map((fileInfo, idx) => {
-                            const isSelectedSeparate = !clubAsSingleBill && activeSeparateFileIndex === idx;
-                            const isExtracted = activeExtractedQueueIds.includes(fileInfo.id);
-
-                            return (
-                              <div
-                                key={fileInfo.id}
-                                onClick={() => {
-                                  if (!clubAsSingleBill) setActiveSeparateFileIndex(idx);
-                                }}
-                                className={`flex items-center justify-between p-2.5 rounded-xl border transition-all text-xs ${
-                                  isExtracted
-                                    ? 'border-teal-300 bg-teal-50/40 ring-1 ring-teal-200 shadow-xs cursor-pointer'
-                                    : isSelectedSeparate
-                                    ? 'border-[#4338CA] bg-indigo-50/50 ring-2 ring-indigo-200 shadow-xs cursor-pointer'
-                                    : 'border-slate-200 bg-white hover:border-slate-300 shadow-xs cursor-pointer'
-                                }`}
-                              >
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  {fileInfo.type === 'pdf' ? (
-                                    <div className="w-9 h-9 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
-                                      <FileText className="w-4 h-4" />
-                                    </div>
-                                  ) : (
-                                    <div className="w-9 h-9 rounded-lg border border-slate-200 overflow-hidden bg-slate-50 shrink-0 flex items-center justify-center">
-                                      {fileInfo.previewUrl ? (
-                                        <img
-                                          src={fileInfo.previewUrl}
-                                          alt="thumb"
-                                          className="w-full h-full object-cover"
-                                        />
-                                      ) : (
-                                        <ImageIcon className="w-4 h-4 text-slate-400" />
-                                      )}
-                                    </div>
-                                  )}
-
-                                  <div className="min-w-0">
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                      {clubAsSingleBill ? (
-                                        <span className="px-1.5 py-0.2 rounded font-mono font-bold text-[9px] bg-[#4338CA] text-white">
-                                          Page {idx + 1}
-                                        </span>
-                                      ) : (
-                                        <span className="px-1.5 py-0.2 rounded font-mono font-bold text-[9px] bg-slate-100 text-slate-700 border border-slate-200">
-                                          Bill #{idx + 1}
-                                        </span>
-                                      )}
-                                      <p className="font-semibold text-[#0F172A] truncate max-w-[150px] sm:max-w-xs md:max-w-md">
-                                        {fileInfo.name}
-                                      </p>
-                                      {isExtracted && (
-                                        <span className="px-1.5 py-0.2 rounded font-mono font-bold text-[9px] bg-teal-50 text-[#0D9488] border border-teal-200 flex items-center gap-1 shadow-2xs">
-                                          <CheckCircle2 className="w-2.5 h-2.5 text-[#0D9488]" />
-                                          <span>Extracted</span>
-                                        </span>
-                                      )}
-                                    </div>
-                                    <div className="flex items-center gap-1.5 text-[10px] text-slate-500 mt-0.5">
-                                      <span
-                                        className={`px-1.5 py-0.2 rounded font-mono font-bold ${
-                                          fileInfo.type === 'pdf'
-                                            ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                            : 'bg-indigo-50 text-[#4338CA] border border-indigo-200'
-                                        }`}
-                                      >
-                                        {fileInfo.type === 'pdf' ? 'PDF' : 'IMAGE'}
-                                      </span>
-                                      <span>{formatFileSize(fileInfo.size)}</span>
-                                      {fileInfo.r2PublicUrl && (
-                                        <span className="text-[#0D9488] font-mono font-semibold">
-                                          Synced (R2)
-                                        </span>
-                                      )}
-                                      {!clubAsSingleBill && (
-                                        <span
-                                          className={`text-[9px] font-bold px-1.5 py-0.2 rounded ${
-                                            isSelectedSeparate
-                                              ? 'bg-[#4338CA] text-white'
-                                              : 'text-slate-400 bg-slate-100'
-                                          }`}
-                                        >
-                                          {isSelectedSeparate ? '● Selected for Extraction' : 'Click to select'}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                </div>
-
-                                <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                                  {/* Per-card Extract action */}
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setActiveSeparateFileIndex(idx);
-                                      setActiveExtractedQueueIds([fileInfo.id]);
-                                      handleParseBill(idx);
-                                    }}
-                                    disabled={isParsing}
-                                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 transition-colors shadow-2xs disabled:opacity-50 ${
-                                      isExtracted
-                                        ? 'bg-teal-50 hover:bg-teal-100 text-[#0D9488] border-teal-200'
-                                        : 'bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200'
-                                    }`}
-                                    title={clubAsSingleBill ? "Extract this page only" : "Extract this bill"}
-                                  >
-                                    <Sparkles className="w-3.5 h-3.5" />
-                                    <span className="hidden sm:inline">
-                                      {isExtracted ? 'Re-extract' : (clubAsSingleBill ? 'Extract This Page' : 'Extract This Bill')}
-                                    </span>
-                                  </button>
-
-                                  {/* Page reordering when clubbed */}
-                                  {clubAsSingleBill && selectedFiles.length > 1 && (
-                                    <>
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          moveSelectedFile(idx, 'up');
-                                        }}
-                                        disabled={idx === 0}
-                                        className="p-1 rounded text-slate-400 hover:text-slate-700 disabled:opacity-20 transition-colors"
-                                        title="Move up"
-                                      >
-                                        <ArrowUp className="w-3.5 h-3.5" />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          moveSelectedFile(idx, 'down');
-                                        }}
-                                        disabled={idx === selectedFiles.length - 1}
-                                        className="p-1 rounded text-slate-400 hover:text-slate-700 disabled:opacity-20 transition-colors"
-                                        title="Move down"
-                                      >
-                                        <ArrowDown className="w-3.5 h-3.5" />
-                                      </button>
-                                    </>
-                                  )}
-
-                                  {/* Discard / Remove unwanted page */}
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      removeSelectedFile(fileInfo.id);
-                                    }}
-                                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors"
-                                    title="Discard / Remove this page from queue"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {/* Primary Extraction Button */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const targetFiles =
-                            clubAsSingleBill || selectedFiles.length <= 1
-                              ? selectedFiles
-                              : [selectedFiles[Math.min(activeSeparateFileIndex, selectedFiles.length - 1)]];
-                          setActiveExtractedQueueIds(targetFiles.map((f) => f.id));
-                          handleParseBill();
-                        }}
-                        disabled={isParsing || selectedFiles.length === 0}
-                        className="w-full py-3.5 px-4 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-md hover:shadow-lg disabled:opacity-50"
-                      >
-                        {isParsing ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>{parsingStatusText || 'Extracting Bill Items (Groq AI)...'}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Sparkles className="w-4 h-4" />
-                            <span>
-                              {clubAsSingleBill && selectedFiles.length > 1
-                                ? `Extract All ${selectedFiles.length} Pages as 1 Combined Bill (Groq AI)`
-                                : !clubAsSingleBill && selectedFiles.length > 1
-                                ? `Extract Selected Bill #${activeSeparateFileIndex + 1} (${selectedFiles[Math.min(activeSeparateFileIndex, selectedFiles.length - 1)]?.name || ''}) (Groq AI)`
-                                : 'Extract Products & Seller Details (Groq AI)'}
-                            </span>
-                          </>
-                        )}
-                      </button>
-
-                      {/* Subtle Footer Bar */}
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 text-[11px]">
-                        <span className="flex items-center gap-1.5 font-semibold text-slate-600">
-                          <Sparkles className="w-3.5 h-3.5 text-[#4338CA]" />
-                          <span>Powered by Groq Vision LPU OCR</span>
-                        </span>
-                        <span className="font-mono text-[10px] text-slate-400">
-                          Ultra-Fast LPU Vision • Pure Raw Extraction
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <label className="block text-[11px] font-semibold text-slate-700 uppercase">
-                      Paste Wholesaler Bill / WhatsApp Order Text
-                    </label>
-                    <textarea
-                      rows={4}
-                      value={rawText}
-                      onChange={(e) => setRawText(e.target.value)}
-                      placeholder="Paste text like:&#10;Metro Cash & Carry - Inv #98421&#10;1. Fortune Sunlite Oil 1L x 24 packs @ 118&#10;2. Aashirvaad Atta 10kg x 15 @ 365..."
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white font-mono"
-                    />
                     <button
                       type="button"
-                      onClick={() => handleParseBill()}
-                      disabled={isParsing || !rawText.trim()}
-                      className="w-full py-3 px-4 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-md hover:shadow-lg disabled:opacity-50"
+                      onClick={() => setInputMode('upload')}
+                      className={`px-2.5 py-1 rounded-lg font-semibold transition-all ${inputMode === 'upload'
+                        ? 'bg-white text-[#4338CA] shadow-xs font-bold'
+                        : 'text-slate-600 hover:text-slate-900'
+                        }`}
                     >
-                      {isParsing ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>{parsingStatusText || 'Extracting Text (Groq AI)...'}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Sparkles className="w-4 h-4" />
-                          <span>Extract Products & Seller from Text (Groq AI)</span>
-                        </>
-                      )}
+                      Drop-Zone & QR
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInputMode('text')}
+                      className={`px-2.5 py-1 rounded-lg font-semibold transition-all ${inputMode === 'text'
+                        ? 'bg-white text-[#4338CA] shadow-xs font-bold'
+                        : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                    >
+                      Paste Text
                     </button>
                   </div>
-                )}
-              </div>
-
-        {/* STEP 2: REVIEW & EDIT EXTRACTED SELLER & ITEMS (FULL WIDTH) */}
-        <div className="w-full space-y-4">
-          <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-5">
-            {/* Section Header */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
-              <span className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
-                <Receipt className="w-4 h-4 text-[#0D9488]" />
-                <span>2. Review & Edit Inward Bill Details</span>
-              </span>
-
-              <button
-                type="button"
-                onClick={handleAddManualItem}
-                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#4338CA] border border-indigo-200 text-xs font-semibold transition-colors flex items-center gap-1 shadow-xs"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Item</span>
-              </button>
-            </div>
-
-            {/* Editable Seller & Wholesaler Header (All 8 Fields) */}
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
-                  <Building2 className="w-4 h-4 text-[#4338CA]" />
-                  <span>Wholesaler & Invoice Details</span>
-                </span>
-                <span className="text-[10px] text-slate-500 font-mono">
-                  Auto-syncs with Public Suppliers
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {/* 1. Supplier Name */}
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
-                    Wholesaler / Supplier *
-                  </label>
-                  <div className="relative">
-                    <Building2 className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-                    <input
-                      type="text"
-                      value={supplierName}
-                      onChange={(e) => setSupplierName(e.target.value)}
-                      placeholder="e.g. Metro Wholesale Pvt Ltd"
-                      className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
-                    />
-                  </div>
-                </div>
-
-                {/* 2. GSTIN */}
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
-                    Supplier GSTIN
-                  </label>
-                  <div className="relative">
-                    <Receipt className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-                    <input
-                      type="text"
-                      value={supplierGstin}
-                      onChange={(e) => setSupplierGstin(e.target.value.toUpperCase())}
-                      placeholder="e.g. 27AABCM9876Q1Z8"
-                      maxLength={15}
-                      className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-[#0D9488] font-mono font-semibold focus:outline-none focus:border-[#4338CA]"
-                    />
-                  </div>
-                </div>
-
-                {/* 3. Bill Number */}
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
-                    Bill / Invoice #
-                  </label>
-                  <div className="relative">
-                    <FileText className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-                    <input
-                      type="text"
-                      value={billNumber}
-                      onChange={(e) => setBillNumber(e.target.value)}
-                      placeholder="e.g. INV-98421"
-                      className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 font-mono focus:outline-none focus:border-[#4338CA]"
-                    />
-                  </div>
-                </div>
-
-                {/* 4. Bill Date */}
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
-                    Bill Date
-                  </label>
-                  <div className="relative">
-                    <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-                    <input
-                      type="date"
-                      value={billDate}
-                      onChange={(e) => setBillDate(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
-                    />
-                  </div>
-                </div>
-
-                {/* 4b. Due Date (Optional) */}
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1 flex items-center justify-between">
-                    <span>Due Date</span>
-                    <span className="text-[9px] text-slate-500 font-normal">Optional</span>
-                  </label>
-                  <div className="relative">
-                    <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-                    <input
-                      type="date"
-                      value={dueDate}
-                      onChange={(e) => setDueDate(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
-                    />
-                  </div>
-                </div>
-
-                {/* 5. Contact / Phone */}
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
-                    Contact Phone
-                  </label>
-                  <div className="relative">
-                    <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-                    <input
-                      type="text"
-                      value={supplierContact}
-                      onChange={(e) => setSupplierContact(e.target.value)}
-                      placeholder="+91 98200 12345"
-                      className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 font-mono focus:outline-none focus:border-[#4338CA]"
-                    />
-                  </div>
-                </div>
-
-                {/* 6. Email */}
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
-                    Email Address
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-                    <input
-                      type="email"
-                      value={supplierEmail}
-                      onChange={(e) => setSupplierEmail(e.target.value)}
-                      placeholder="billing@supplier.com"
-                      className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
-                    />
-                  </div>
-                </div>
-
-                {/* 7. Address */}
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
-                    Registered Address
-                  </label>
-                  <div className="relative">
-                    <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-                    <input
-                      type="text"
-                      value={supplierAddress}
-                      onChange={(e) => setSupplierAddress(e.target.value)}
-                      placeholder="Plot 14, APMC Market Yard"
-                      className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
-                    />
-                  </div>
-                </div>
-
-                {/* 8. FSSAI License */}
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
-                    FSSAI License #
-                  </label>
-                  <div className="relative">
-                    <ShieldCheck className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-                    <input
-                      type="text"
-                      value={supplierFssai}
-                      onChange={(e) => setSupplierFssai(e.target.value)}
-                      placeholder="14-digit FSSAI number"
-                      className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 font-mono focus:outline-none focus:border-[#4338CA]"
-                    />
-                  </div>
-                </div>
-
-                {/* 9. Bank Name */}
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
-                    Bank Name
-                  </label>
-                  <div className="relative">
-                    <Landmark className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-                    <input
-                      type="text"
-                      value={supplierBankName}
-                      onChange={(e) => setSupplierBankName(e.target.value)}
-                      placeholder="e.g. State Bank of India"
-                      className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
-                    />
-                  </div>
-                </div>
-
-                {/* 10. Account Number */}
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
-                    Bank Account #
-                  </label>
-                  <div className="relative">
-                    <CreditCard className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-                    <input
-                      type="text"
-                      value={supplierAccountNumber}
-                      onChange={(e) => setSupplierAccountNumber(e.target.value)}
-                      placeholder="e.g. 10293847561"
-                      className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 font-mono focus:outline-none focus:border-[#4338CA]"
-                    />
-                  </div>
-                </div>
-
-                {/* 11. IFSC Code */}
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
-                    IFSC Code
-                  </label>
-                  <div className="relative">
-                    <Banknote className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-                    <input
-                      type="text"
-                      value={supplierIfscCode}
-                      onChange={(e) => setSupplierIfscCode(e.target.value.toUpperCase())}
-                      placeholder="e.g. SBIN0001234"
-                      maxLength={11}
-                      className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 font-mono uppercase focus:outline-none focus:border-[#4338CA]"
-                    />
-                  </div>
-                </div>
-
-                {/* 12. Branch */}
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
-                    Bank Branch
-                  </label>
-                  <div className="relative">
-                    <Building2 className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-                    <input
-                      type="text"
-                      value={supplierBankBranch}
-                      onChange={(e) => setSupplierBankBranch(e.target.value)}
-                      placeholder="e.g. Main Branch"
-                      className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
-                    />
-                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Line Items List Header & Controls */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs text-slate-600 font-semibold px-1">
-                <span>Inward Inventory Items ({items.length})</span>
-                <span className="text-[11px] text-slate-500">
-                  Auto-syncs Excl. Tax, GST%, Incl. Tax & Line Totals
-                </span>
-              </div>
+              {inputMode === 'upload' ? (
+                <div className="space-y-4">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*,application/pdf"
+                    multiple
+                    onChange={handleFileChange}
+                    className="hidden"
+                  />
 
-              {items.length === 0 ? (
-                <div className="p-12 text-center space-y-2.5 bg-slate-50/60 rounded-2xl border border-dashed border-slate-200">
-                  <PackageCheck className="w-8 h-8 text-slate-300 mx-auto" />
-                  <p className="text-xs text-slate-500 font-medium">
-                    No items extracted yet. Upload a wholesale invoice PDF / photo or paste bill text above.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleLoadSampleBill}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-[#4338CA] shadow-xs hover:bg-slate-50"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Load Sample Wholesaler Bill</span>
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {items.map((item, index) => {
-                    const availableSubCats = item.category
-                      ? storeSubCategories[item.category] || []
-                      : [];
+                  {/* Side-by-side 2-column action boxes */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* Left Box: Scan via Phone QR Code */}
+                    <div
+                      onClick={handleOpenPhoneQrModal}
+                      className="p-5 rounded-2xl border-2 border-dashed border-teal-300 hover:border-[#0D9488] bg-teal-50/25 hover:bg-teal-50/50 cursor-pointer transition-all space-y-3 flex flex-col justify-between group shadow-2xs"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-[#0D9488] group-hover:scale-105 transition-transform shadow-2xs">
+                            <Smartphone className="w-5 h-5" />
+                          </div>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono bg-teal-50 text-[#0D9488] border border-teal-200 flex items-center gap-1 shadow-2xs">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#0D9488] animate-pulse" />
+                            Live Sync
+                          </span>
+                        </div>
+                        <div>
+                          <h4 className="text-xs font-bold text-[#0F172A] group-hover:text-[#0D9488] transition-colors">
+                            Scan via Phone QR Code
+                          </h4>
+                          <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                            Open your mobile camera to snap multi-page bills. Photos queue and stream straight to desktop in real time.
+                          </p>
+                        </div>
+                      </div>
 
-                    const calcs = computeItemPrices(
-                      item.quantity ?? item.qty,
-                      item.free_qty,
-                      item.price_without_tax ?? item.purchase_price ?? item.purchase_rate,
-                      item.discount,
-                      item.discount_percent,
-                      item.gst_rate,
-                      item.mrp
-                    );
-
-                    const qNum = parseFloat(String(item.quantity ?? item.qty ?? 0)) || 0;
-                    const freeQtyNum = parseFloat(String(item.free_qty ?? 0)) || 0;
-                    const totalReceivedUnits = calcs.totalReceivedUnits;
-                    const rNum = parseFloat(String(item.price_without_tax ?? item.purchase_price ?? item.purchase_rate ?? 0)) || 0;
-                    const dNum = calcs.discAmt;
-                    const gstNum = Number(item.gst_rate) || 0;
-                    const mrpNum = parseFloat(String(item.mrp ?? 0)) || 0;
-                    const grossCalc = calcs.grossLineExcl;
-                    const totalExclTax = calcs.totalExclTax;
-                    const totalInclTax = calcs.totalInclTax;
-                    const effectiveUnitInclTax = calcs.buyInclTaxPerUnit;
-                    const marginPct = calcs.marginPct;
-
-                    const isNonPcs = (item.unit || '').toLowerCase().trim() !== 'pcs';
-                    const pcsPerBox = Math.max(1, parseInt(String(item.pcs_per_box ?? 1), 10) || 1);
-                    const isSellingInPcs = isNonPcs && (item.sell_in_pcs !== undefined ? item.sell_in_pcs : pcsPerBox > 1);
-                    const totalInwardPieces = (qNum + freeQtyNum) * pcsPerBox;
-                    const landingCostPerPiece = totalInwardPieces > 0
-                      ? Math.round((totalInclTax / totalInwardPieces) * 100) / 100
-                      : (pcsPerBox > 0 ? Math.round((effectiveUnitInclTax / pcsPerBox) * 100) / 100 : effectiveUnitInclTax);
-                    const defaultSellPerPiece = mrpNum > 0 && pcsPerBox > 0
-                      ? Math.round((mrpNum / pcsPerBox) * 100) / 100
-                      : 0;
-                    const effectiveSellPerPiece = item.piece_selling_price !== undefined && item.piece_selling_price !== null && item.piece_selling_price !== ''
-                      ? (parseFloat(String(item.piece_selling_price)) || 0)
-                      : defaultSellPerPiece;
-                    const pieceMarginPct = effectiveSellPerPiece > 0
-                      ? Math.round((((effectiveSellPerPiece - landingCostPerPiece) / effectiveSellPerPiece) * 100) * 10) / 10
-                      : null;
-
-                    const lineTaxAmt = Math.max(0, Math.round((totalInclTax - totalExclTax) * 100) / 100);
-                    const halfTaxAmt = Math.round((lineTaxAmt / 2) * 100) / 100;
-                    const halfGstRate = gstNum / 2;
-
-                    const rawBillTotal =
-                      item.bill_line_total !== undefined &&
-                      item.bill_line_total !== null &&
-                      item.bill_line_total !== ''
-                        ? parseFloat(String(item.bill_line_total))
-                        : null;
-
-                    let isMismatch = false;
-                    let calcExpected = totalInclTax;
-                    if (rawBillTotal !== null && !isNaN(rawBillTotal) && rawBillTotal > 0 && qNum > 0 && rNum > 0) {
-                      const diffIncl = Math.abs(rawBillTotal - totalInclTax);
-                      const diffTaxable = Math.abs(rawBillTotal - totalExclTax);
-                      if (diffIncl > 1.0 && diffTaxable > 1.0) {
-                        isMismatch = true;
-                        calcExpected = diffIncl <= diffTaxable ? totalInclTax : totalExclTax;
-                      }
-                    }
-
-                    return (
-                      <div
-                        key={item.id || index}
-                        className={`p-3.5 rounded-2xl bg-white border ${
-                          item.is_cut_short
-                            ? 'border-amber-400 bg-amber-50/20 ring-1 ring-amber-300'
-                            : isMismatch
-                            ? 'border-amber-400 bg-amber-50/20 ring-1 ring-amber-300'
-                            : 'border-slate-200'
-                        } shadow-xs space-y-2.5 hover:border-indigo-200 transition-all text-xs`}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenPhoneQrModal();
+                        }}
+                        className="w-full py-2 px-3 rounded-xl bg-white hover:bg-teal-50 text-[#0D9488] border border-teal-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-2xs"
                       >
-                        {/* CUT / SHORT Warning / Auto-Debit Badge */}
-                        {item.is_cut_short && (
-                          <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs">
-                            <div className="flex items-center gap-1.5 font-bold">
-                              <Scissors className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                              <span>CUT / SHORT — Full Inward + Instant Debit Note Stock Deduction</span>
-                            </div>
-                            <span className="text-[10px] text-amber-700 font-semibold font-mono hidden sm:inline">
-                              Full bill saved for GSTR-2B; inventory & payables deducted via linked Debit Note
-                            </span>
-                          </div>
-                        )}
+                        <QrCode className="w-3.5 h-3.5" />
+                        <span>Scan via Phone QR</span>
+                      </button>
+                    </div>
 
-                        {/* Math Mismatch Warning Badge if bill_line_total differs */}
-                        {isMismatch && !item.is_cut_short && (
-                          <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[#D97706] text-xs">
-                            <div className="flex items-center gap-1.5 font-bold">
-                              <AlertCircle className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
-                              <span>Check Math: Bill ₹{rawBillTotal} vs Calc ₹{calcExpected}</span>
-                            </div>
-                            <span className="text-[10px] text-amber-700 font-medium hidden sm:inline">
-                              Printed bill line total differs from Total Incl. Tax (₹{totalInclTax})
-                            </span>
+                    {/* Right Box: Upload Bill Photos / PDF (Multi-File) */}
+                    <div
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setIsDragOver(true);
+                      }}
+                      onDragLeave={() => setIsDragOver(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setIsDragOver(false);
+                        handleFiles(e.dataTransfer.files);
+                      }}
+                      onClick={() => fileInputRef.current?.click()}
+                      className={`p-5 rounded-2xl border-2 border-dashed cursor-pointer transition-all space-y-3 flex flex-col justify-between group shadow-2xs ${isDragOver
+                        ? 'border-[#4338CA] bg-indigo-50/50'
+                        : 'border-slate-300 hover:border-[#4338CA] bg-slate-50/50 hover:bg-slate-50'
+                        }`}
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA] group-hover:scale-105 transition-transform shadow-2xs">
+                            <Upload className="w-5 h-5" />
                           </div>
-                        )}
-
-                        {/* Row 1: Item Name, HSN Code, Barcode, Cut/Short & Delete */}
-                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                          <div className="sm:col-span-1 text-[11px] font-bold text-slate-400 font-mono">
-                            #{index + 1}
-                          </div>
-
-                          <div className="sm:col-span-5">
-                            <input
-                              type="text"
-                              value={item.item_name || item.name}
-                              onChange={(e) =>
-                                updateItem(item.id || '', 'item_name', e.target.value)
-                              }
-                              placeholder="Product Name & Specification (e.g. Fortune Oil 1L)"
-                              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#0F172A] focus:bg-white focus:outline-none focus:border-[#4338CA]"
-                            />
-                          </div>
-
-                          <div className="sm:col-span-2">
-                            <div className="relative">
-                              <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" />
-                              <input
-                                type="text"
-                                value={item.hsn_code || ''}
-                                onChange={(e) =>
-                                  updateItem(item.id || '', 'hsn_code', e.target.value)
-                                }
-                                placeholder="HSN/SAC"
-                                maxLength={8}
-                                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-7 pr-2 py-1.5 text-xs font-mono text-slate-700 focus:bg-white focus:outline-none focus:border-[#4338CA]"
-                                title="4–8 digit HSN/SAC code"
-                              />
-                            </div>
-                          </div>
-
-                          <div className="sm:col-span-2">
-                            <div className="relative">
-                              <Barcode className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" />
-                              <input
-                                type="text"
-                                value={item.barcode || ''}
-                                onChange={(e) =>
-                                  updateItem(item.id || '', 'barcode', e.target.value)
-                                }
-                                placeholder="Barcode"
-                                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-7 pr-2 py-1.5 text-xs font-mono text-slate-700 focus:bg-white focus:outline-none focus:border-[#4338CA]"
-                              />
-                            </div>
-                          </div>
-
-                          <div className="sm:col-span-2 text-right flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateItem(item.id || '', 'is_cut_short', !item.is_cut_short)
-                              }
-                              className={`px-2 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${
-                                item.is_cut_short
-                                  ? 'bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs'
-                                  : 'bg-slate-100 hover:bg-amber-50 text-slate-600 hover:text-amber-800 border border-slate-200'
-                              }`}
-                              title={
-                                item.is_cut_short
-                                  ? 'Marked as Cut / Short (Click to unmark)'
-                                  : 'Mark as Cut / Short Delivered (Auto Debit Note on Save)'
-                              }
-                            >
-                              <Scissors className="w-3 h-3" />
-                              <span>{item.is_cut_short ? 'Cut' : 'Cut / Short'}</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteItem(item.id || '')}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                              title="Delete Item"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono bg-indigo-50 text-[#4338CA] border border-indigo-200 shadow-2xs">
+                            Multi-File R2
+                          </span>
                         </div>
-
-                        {/* Row 2: Category, Sub-Category & Unit Selection (+ Box/Case Unit Conversion if non-pcs) */}
-                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-1 border-t border-slate-100">
-                          <div className={isNonPcs ? "sm:col-span-4" : "sm:col-span-5"}>
-                            <label className="block text-[9px] font-bold uppercase text-slate-900 mb-0.5">
-                              Category
-                            </label>
-                            <select
-                              value={item.category || ''}
-                              onChange={(e) =>
-                                updateItem(item.id || '', 'category', e.target.value)
-                              }
-                              className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-800 font-medium focus:outline-none focus:border-[#4338CA]"
-                            >
-                              <option value="">Select Category</option>
-                              {storeCategories.map((cat) => (
-                                <option key={cat} value={cat}>
-                                  {cat}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <div className={isNonPcs ? "sm:col-span-4" : "sm:col-span-5"}>
-                            <label className="block text-[9px] font-bold uppercase text-slate-900 mb-0.5">
-                              Sub-Category
-                            </label>
-                            <select
-                              value={item.sub_category || ''}
-                              onChange={(e) =>
-                                updateItem(item.id || '', 'sub_category', e.target.value)
-                              }
-                              className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-800 font-medium focus:outline-none focus:border-[#4338CA]"
-                            >
-                              <option value="">Select Sub-Category</option>
-                              {availableSubCats.map((sub) => (
-                                <option key={sub} value={sub}>
-                                  {sub}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <div className={isNonPcs ? "sm:col-span-2" : "sm:col-span-2"}>
-                            <label className="block text-[9px] font-bold uppercase text-slate-900 mb-0.5">
-                              Unit
-                            </label>
-                            <select
-                              value={item.unit || 'pcs'}
-                              onChange={(e) => updateItem(item.id || '', 'unit', e.target.value)}
-                              className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-700 text-center focus:outline-none font-semibold"
-                            >
-                              <option value="pcs">pcs</option>
-                              <option value="box">box</option>
-                              <option value="case">case</option>
-                              <option value="pack">pack</option>
-                              <option value="jar">jar</option>
-                              <option value="dozen">dozen</option>
-                              <option value="ctn">ctn</option>
-                              <option value="kg">kg</option>
-                              <option value="ltr">ltr</option>
-                              <option value="gm">gm</option>
-                            </select>
-                          </div>
-
-                          {/* PCS / BOX & Sell in Pcs toggle when unit is non-pcs */}
-                          {isNonPcs && (
-                            <div className="sm:col-span-2 flex items-center gap-2">
-                              <div className="flex-1">
-                                <label className="block text-[9px] font-bold uppercase text-slate-900 mb-0.5" title="Number of individual pieces inside 1 box/case/pack">
-                                  Pcs / {item.unit || 'Box'}
-                                </label>
-                                <input
-                                  type="text"
-                                  inputMode="numeric"
-                                  value={
-                                    item.pcs_per_box !== undefined && item.pcs_per_box !== null
-                                      ? String(item.pcs_per_box)
-                                      : ''
-                                  }
-                                  onChange={(e) => updateItem(item.id || '', 'pcs_per_box', e.target.value)}
-                                  placeholder="1"
-                                  className="w-full text-center bg-indigo-50/50 border border-indigo-200 rounded-lg py-1 text-xs text-[#4338CA] font-bold focus:bg-white focus:outline-none focus:border-[#4338CA]"
-                                  title="Pieces per box"
-                                />
-                              </div>
-                              <div className="pt-3">
-                                <label
-                                  className="flex items-center gap-1 cursor-pointer select-none text-[10px] font-bold text-slate-900 hover:text-slate-950"
-                                  title="Inward and sell in individual pieces (pcs)"
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={item.sell_in_pcs ?? (Number(item.pcs_per_box) > 1)}
-                                    onChange={(e) => updateItem(item.id || '', 'sell_in_pcs', e.target.checked)}
-                                    className="rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA] w-3.5 h-3.5 cursor-pointer"
-                                  />
-                                  <span>Sell Pcs</span>
-                                </label>
-                              </div>
-                            </div>
-                          )}
+                        <div>
+                          <h4 className="text-xs font-bold text-[#0F172A] group-hover:text-[#4338CA] transition-colors">
+                            Upload Bill Photos / PDF (Multi-File)
+                          </h4>
+                          <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                            Drag & drop wholesale invoice PDFs, bill captures, or receipts into Cloudflare R2 storage (nivopos-media).
+                          </p>
                         </div>
+                      </div>
 
-                        {/* Row 3: Pricing, GST & Auto-Sync Commercials */}
-                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-12 gap-2 items-end pt-1 border-t border-slate-100 font-mono">
-                          {/* Qty */}
-                          <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
-                              Qty
-                            </label>
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              value={
-                                item.quantity !== undefined && item.quantity !== null
-                                  ? item.quantity
-                                  : (item.qty !== undefined && item.qty !== null ? item.qty : '')
-                              }
-                              onChange={(e) =>
-                                updateItem(item.id || '', 'quantity', e.target.value)
-                              }
-                              placeholder=""
-                              className="w-full text-center bg-slate-50 border border-slate-200 rounded-lg py-1 text-xs text-slate-900 font-bold focus:bg-white focus:outline-none focus:border-[#4338CA]"
-                            />
-                          </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          fileInputRef.current?.click();
+                        }}
+                        className="w-full py-2 px-3 rounded-xl bg-white hover:bg-indigo-50 text-[#4338CA] border border-indigo-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-2xs"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Browse Files from PC</span>
+                      </button>
+                    </div>
+                  </div>
 
-                          {/* Free Qty */}
-                          <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
-                              Free Qty
-                            </label>
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              value={
-                                item.free_qty !== undefined && item.free_qty !== null
-                                  ? item.free_qty
-                                  : ''
-                              }
-                              onChange={(e) =>
-                                updateItem(item.id || '', 'free_qty', e.target.value)
-                              }
-                              placeholder="0"
-                              title={freeQtyNum > 0 ? `Free Scheme Quantity: +${freeQtyNum} free units` : 'Free Scheme Quantity (e.g. 108+12)'}
-                              className="w-full text-center bg-slate-50 border border-slate-200 rounded-lg py-1 text-xs text-[#0D9488] font-bold focus:bg-white focus:outline-none focus:border-[#0D9488]"
-                            />
-                          </div>
-
-                          {/* Buy Rate (Excl Tax) */}
-                          <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
-                              Buy Excl. Tax (₹)
-                            </label>
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              value={
-                                item.price_without_tax !== undefined && item.price_without_tax !== null
-                                  ? item.price_without_tax
-                                  : (item.purchase_price !== undefined && item.purchase_price !== null
-                                      ? item.purchase_price
-                                      : '')
-                              }
-                              onChange={(e) =>
-                                updateItem(item.id || '', 'price_without_tax', e.target.value)
-                              }
-                              placeholder=""
-                              className="w-full text-right bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-[#4338CA]"
-                            />
-                          </div>
-
-                          {/* Discount (₹) */}
-                          <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
-                              Disc (₹)
-                            </label>
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              value={
-                                item.discount !== undefined && item.discount !== null
-                                  ? item.discount
-                                  : ''
-                              }
-                              onChange={(e) =>
-                                updateItem(item.id || '', 'discount', e.target.value)
-                              }
-                              placeholder=""
-                              className="w-full text-right bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-[#4338CA]"
-                            />
-                          </div>
-
-                          {/* Discount % */}
-                          <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
-                              Disc %
-                            </label>
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              value={
-                                item.discount_percent !== undefined && item.discount_percent !== null
-                                  ? item.discount_percent
-                                  : ''
-                              }
-                              onChange={(e) =>
-                                updateItem(item.id || '', 'discount_percent', e.target.value)
-                              }
-                              placeholder=""
-                              className="w-full text-right bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-[#4338CA]"
-                            />
-                          </div>
-
-                          {/* GST % */}
-                          <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
-                              GST %
-                            </label>
-                            <select
-                              value={item.gst_rate}
-                              onChange={(e) =>
-                                updateItem(
-                                  item.id || '',
-                                  'gst_rate',
-                                  parseInt(e.target.value) || 0
-                                )
-                              }
-                              className="w-full text-center bg-slate-50 border border-slate-200 rounded-lg py-1 text-xs text-slate-800 font-semibold focus:outline-none"
-                            >
-                              <option value={0}>0%</option>
-                              <option value={5}>5%</option>
-                              <option value={12}>12%</option>
-                              <option value={18}>18%</option>
-                              <option value={28}>28%</option>
-                            </select>
-                          </div>
-
-                          {/* GST Amt (₹) Readout & CGST/SGST Split */}
-                          <div>
-                            <label
-                              className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5"
-                              title="GST Rupee Amount and Tax Split"
-                            >
-                              GST Amt (₹)
-                            </label>
-                            <div
-                              className="w-full text-right bg-slate-50 border border-slate-200 rounded-lg px-2 py-0.5 font-mono"
-                              title={
-                                isInterState
-                                  ? `IGST ${gstNum}%: ₹${lineTaxAmt.toFixed(2)}`
-                                  : `CGST ${halfGstRate}%: ₹${halfTaxAmt.toFixed(2)} | SGST ${halfGstRate}%: ₹${halfTaxAmt.toFixed(2)}`
-                              }
-                            >
-                              <div className="font-bold text-slate-900 text-xs">
-                                ₹{lineTaxAmt.toFixed(2)}
-                              </div>
-                              <div className="text-[9px] font-sans font-semibold text-slate-700 truncate leading-none mt-0.5">
-                                {isInterState
-                                  ? `IGST ${gstNum}%`
-                                  : `C:${halfGstRate}% S:${halfGstRate}%`}
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Buy Rate (Incl Tax) */}
-                          <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
-                              Buy Incl. Tax (₹)
-                            </label>
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              value={
-                                item.price_after_tax !== undefined && item.price_after_tax !== null && item.price_after_tax !== ''
-                                  ? String(item.price_after_tax)
-                                  : (effectiveUnitInclTax > 0 ? String(effectiveUnitInclTax) : '')
-                              }
-                              onChange={(e) =>
-                                updateItem(item.id || '', 'price_after_tax', e.target.value)
-                              }
-                              placeholder=""
-                              title={
-                                freeQtyNum > 0
-                                  ? `Effective Landing Cost: ₹${effectiveUnitInclTax} (factoring in ${freeQtyNum} free units)`
-                                  : `Buy Rate Incl. Tax: ₹${effectiveUnitInclTax}`
-                              }
-                              className="w-full text-right bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-[#0D9488] font-bold focus:bg-white focus:outline-none focus:border-[#0D9488]"
-                            />
-                          </div>
-
-                          {/* MRP / Sell */}
-                          <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
-                              MRP / Sell (₹)
-                            </label>
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              value={item.mrp !== null && item.mrp !== undefined ? item.mrp : ''}
-                              onChange={(e) =>
-                                updateItem(item.id || '', 'mrp', e.target.value)
-                              }
-                              placeholder=""
-                              className="w-full text-right bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-[#4338CA] font-bold focus:bg-white focus:outline-none focus:border-[#4338CA]"
-                            />
-                          </div>
-
-                          {/* Total Excl. Tax (₹) */}
-                          <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
-                              Total Excl. (₹)
-                            </label>
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              value={
-                                item.amount !== undefined && item.amount !== null
-                                  ? item.amount
-                                  : (item.total_amount !== undefined && item.total_amount !== null
-                                      ? item.total_amount
-                                      : '')
-                              }
-                              onChange={(e) =>
-                                updateItem(item.id || '', 'amount', e.target.value)
-                              }
-                              placeholder=""
-                              className="w-full text-right bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-900 font-bold focus:bg-white focus:outline-none focus:border-[#4338CA]"
-                            />
-                          </div>
-
-                          {/* Total Incl. Tax (₹) */}
-                          <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
-                              Total Incl. (₹)
-                            </label>
-                            <input
-                              type="text"
-                              readOnly
-                              value={totalInclTax > 0 ? totalInclTax.toFixed(2) : ''}
-                              placeholder="—"
-                              className="w-full text-right bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 text-xs text-[#0D9488] font-bold focus:outline-none cursor-default"
-                            />
-                          </div>
-
-                          {/* Margin % */}
-                          <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
-                              Margin %
-                            </label>
-                            <input
-                              type="text"
-                              readOnly
-                              value={marginPct !== null ? `${marginPct}%` : ''}
-                              placeholder="—"
-                              className={`w-full text-center border rounded-lg px-2 py-1 text-xs font-bold focus:outline-none cursor-default ${
-                                marginPct === null
-                                  ? 'bg-slate-50 border-slate-200 text-slate-400'
-                                  : marginPct >= 0
-                                  ? 'bg-teal-50/60 border-teal-200 text-[#0D9488]'
-                                  : 'bg-rose-50 border-rose-200 text-rose-600'
-                              }`}
-                              title={
-                                marginPct !== null
-                                  ? `Margin: ${marginPct}% (Net Landing Cost: ₹${effectiveUnitInclTax.toFixed(2)}, MRP: ₹${mrpNum.toFixed(2)})`
-                                  : 'Enter MRP to calculate margin %'
-                              }
-                            />
-                          </div>
-                        </div>
-
-                        {/* Box-to-Pieces Conversion Live Preview Strip */}
-                        {isSellingInPcs && pcsPerBox > 1 && (
-                          <div className="mt-2.5 px-3 py-2 rounded-xl bg-indigo-50/50 border border-indigo-100 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="px-1.5 py-0.5 rounded-md bg-[#4338CA] text-white text-[10px] font-bold font-sans tracking-wide">
-                                1 {String(item.unit || 'BOX').toUpperCase()} = {pcsPerBox} PCS
-                              </span>
-                              <span className="text-slate-600 font-medium font-sans">
-                                Stock Inward: <strong className="text-slate-900 font-mono font-bold">{totalInwardPieces} pcs</strong>
-                                {freeQtyNum > 0 && (
-                                  <span className="text-[#0D9488] font-semibold text-[11px] ml-1">
-                                    ({qNum * pcsPerBox} paid + {freeQtyNum * pcsPerBox} free)
-                                  </span>
-                                )}
-                              </span>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-3">
-                              <div className="text-slate-600 font-sans">
-                                Cost/Pc: <strong className="text-[#0D9488] font-mono font-bold">₹{landingCostPerPiece.toFixed(2)}</strong>
-                              </div>
-
-                              <div className="flex items-center gap-1.5 font-sans">
-                                <span className="text-slate-600 text-[11px] font-semibold">Sell/Pc:</span>
-                                <div className="relative">
-                                  <span className="absolute left-1.5 top-1 text-[10px] text-slate-400 font-mono">₹</span>
-                                  <input
-                                    type="text"
-                                    inputMode="decimal"
-                                    value={
-                                      item.piece_selling_price !== undefined && item.piece_selling_price !== null
-                                        ? String(item.piece_selling_price)
-                                        : (defaultSellPerPiece > 0 ? defaultSellPerPiece.toFixed(2) : '')
-                                    }
-                                    onChange={(e) => updateItem(item.id || '', 'piece_selling_price', e.target.value)}
-                                    placeholder={defaultSellPerPiece > 0 ? defaultSellPerPiece.toFixed(2) : '0.00'}
-                                    className="w-20 text-right bg-white border border-indigo-200 rounded-lg pl-4 pr-1.5 py-0.5 text-xs text-[#4338CA] font-mono font-bold focus:outline-none focus:border-[#4338CA]"
-                                    title="Override retail selling price per piece"
-                                  />
-                                </div>
-                                {pieceMarginPct !== null && (
-                                  <span
-                                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
-                                      pieceMarginPct >= 0
-                                        ? 'bg-teal-50 border border-teal-200 text-[#0D9488]'
-                                        : 'bg-rose-50 border border-rose-200 text-rose-600'
-                                    }`}
-                                    title={`Per-piece margin: ${pieceMarginPct}% (Cost: ₹${landingCostPerPiece.toFixed(2)}, Sell: ₹${effectiveSellPerPiece.toFixed(2)})`}
-                                  >
-                                    {pieceMarginPct}% margin
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
+                  {/* Uploaded Bills Queue (X bills / X pages) bar */}
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200/80">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[#0F172A]">
+                          Uploaded Bills Queue ({selectedFiles.length} {selectedFiles.length === 1 ? 'bill/page' : 'bills/pages'})
+                        </span>
+                        {clubAsSingleBill && selectedFiles.length > 1 && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-indigo-50 text-[#4338CA] border border-indigo-200">
+                            {selectedFiles.length} pages clubbed
+                          </span>
                         )}
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
 
-            {/* Live Totals & GST Slabs Summary Breakdown */}
-            {items.length > 0 && (
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 font-mono text-xs">
-                {/* GST Slab Badges Breakdown */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200">
-                  <div className="flex items-center gap-1.5 font-sans font-bold text-slate-900">
-                    <Receipt className="w-3.5 h-3.5 text-[#0D9488]" />
-                    <span>GST % Breakdown:</span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {gstBreakdown.map((slab) => {
-                      const halfTax = Math.round((slab.tax / 2) * 100) / 100;
-                      const halfRate = slab.rate / 2;
-                      return (
-                        <span
-                          key={slab.rate}
-                          className={`px-2.5 py-1 rounded-lg border text-xs font-bold ${
-                            slab.tax > 0
-                              ? 'bg-teal-50 border-teal-200 text-slate-900'
-                              : 'bg-white border-slate-200 text-slate-400'
-                          }`}
-                        >
-                          <span className="text-[#0D9488] font-black">{slab.rate}%:</span>{' '}
-                          <span>₹{slab.tax.toFixed(2)}</span>
-                          {slab.tax > 0 && (
-                            <span className="text-[10px] text-slate-700 font-semibold ml-1.5">
-                              {isInterState ? (
-                                `(IGST: ₹${slab.tax.toFixed(2)})`
-                              ) : (
-                                `(CGST ${halfRate}%: ₹${halfTax.toFixed(2)} + SGST ${halfRate}%: ₹${halfTax.toFixed(2)})`
-                              )}
-                            </span>
-                          )}
-                          {slab.taxable > 0 && (
-                            <span className="text-[10px] text-slate-500 font-normal ml-1">
-                              (on ₹{slab.taxable})
-                            </span>
-                          )}
-                        </span>
-                      );
-                    })}
-                  </div>
-                </div>
+                      {selectedFiles.length > 0 && (
+                        <div className="flex items-center gap-2">
+                          {/* Toggle: Club pages as 1 bill vs Separate bills */}
+                          <div className="inline-flex rounded-xl p-0.5 bg-slate-200/80 border border-slate-200">
+                            <button
+                              type="button"
+                              onClick={() => setClubAsSingleBill(true)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1.5 ${clubAsSingleBill
+                                ? 'bg-[#4338CA] text-white shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                              title="Club all pages into a single multi-page bill"
+                            >
+                              <Layers className="w-3.5 h-3.5" />
+                              <span>Club as 1 Bill</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setClubAsSingleBill(false)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all flex items-center gap-1.5 ${!clubAsSingleBill
+                                ? 'bg-[#4338CA] text-white shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                              title="Treat each page as a separate distinct bill"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              <span>Separate Bills</span>
+                            </button>
+                          </div>
 
-                {/* Whole-Bill Cash Discount & Round Off Controls Strip */}
-                <div className="p-3.5 bg-slate-50/80 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
-                  {/* Cash Discount */}
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold text-slate-900 uppercase tracking-wider">
-                      Cash Discount:
-                    </span>
-                    <div className="flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCashDiscountMode('%');
-                          if (cashDiscountAmount) {
-                            const gross = totalAmountWithTax;
-                            if (gross > 0) {
-                              setCashDiscountPercent(((Number(cashDiscountAmount) / gross) * 100).toFixed(2));
-                            }
-                          }
-                        }}
-                        className={`px-2.5 py-1 text-xs font-bold transition-colors ${
-                          cashDiscountMode === '%'
-                            ? 'bg-[#4338CA] text-white'
-                            : 'bg-slate-100 text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        %
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCashDiscountMode('₹');
-                          if (cashDiscountPercent) {
-                            const gross = totalAmountWithTax;
-                            setCashDiscountAmount(((gross * Number(cashDiscountPercent)) / 100).toFixed(2));
-                          }
-                        }}
-                        className={`px-2.5 py-1 text-xs font-bold transition-colors ${
-                          cashDiscountMode === '₹'
-                            ? 'bg-[#4338CA] text-white'
-                            : 'bg-slate-100 text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        ₹
-                      </button>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={cashDiscountMode === '%' ? cashDiscountPercent : cashDiscountAmount}
-                        onChange={(e) => {
-                          const val = sanitizeDecimalInput(e.target.value);
-                          if (cashDiscountMode === '%') {
-                            setCashDiscountPercent(val);
-                            const gross = totalAmountWithTax;
-                            const amt = val ? (gross * Number(val)) / 100 : 0;
-                            setCashDiscountAmount(amt > 0 ? amt.toFixed(2) : '');
-                          } else {
-                            setCashDiscountAmount(val);
-                            const gross = totalAmountWithTax;
-                            const pct = val && gross > 0 ? (Number(val) / gross) * 100 : 0;
-                            setCashDiscountPercent(pct > 0 ? pct.toFixed(2) : '');
-                          }
-                        }}
-                        placeholder="0.00"
-                        className="w-20 px-2 py-1 text-xs font-mono font-bold text-slate-900 focus:outline-none text-right"
-                      />
-                    </div>
-                    {computedCashDiscountAmount > 0 && (
-                      <span className="text-xs font-mono font-bold text-[#0D9488]">
-                        -₹{computedCashDiscountAmount.toFixed(2)}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Round Off */}
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold text-slate-900 uppercase tracking-wider">
-                      Round Off (₹):
-                    </span>
-                    <div className="flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={roundOff}
-                        onChange={(e) => {
-                          const val = e.target.value.replace(/[^0-9.-]/g, '');
-                          setRoundOff(val);
-                        }}
-                        placeholder="0.00"
-                        className="w-20 px-2 py-1 text-xs font-mono font-bold text-slate-900 focus:outline-none text-right"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const autoRo = Math.round(rawAfterCashDiscount) - rawAfterCashDiscount;
-                          setRoundOff(autoRo.toFixed(2));
-                        }}
-                        className="px-2.5 py-1 text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border-l border-slate-200 transition-colors"
-                        title="Auto round off to nearest integer ₹"
-                      >
-                        Auto
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Primary Financial Totals Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-center sm:text-left">
-                  <div>
-                    <span className="text-[10px] uppercase font-sans text-slate-900 font-semibold block">
-                      Total Units
-                    </span>
-                    <span className="font-bold text-slate-900 text-sm">
-                      {totalUnits} units
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-[10px] uppercase font-sans text-slate-900 font-semibold block">
-                      Total Without Tax
-                    </span>
-                    <span className="font-bold text-slate-900 text-sm">
-                      ₹{totalAmountWithoutTax.toFixed(2)}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-[10px] uppercase font-sans text-slate-900 font-semibold block">
-                      Total Tax (GST)
-                    </span>
-                    <span className="font-bold text-[#0D9488] text-sm block">
-                      +₹{totalTaxAmount.toFixed(2)}
-                    </span>
-                    {totalTaxAmount > 0 && (
-                      <span className="text-[10px] font-mono text-slate-800 font-semibold block mt-0.5">
-                        {isInterState
-                          ? `IGST: ₹${totalTaxAmount.toFixed(2)}`
-                          : `CGST: ₹${(totalTaxAmount / 2).toFixed(2)} | SGST: ₹${(totalTaxAmount / 2).toFixed(2)}`}
-                      </span>
-                    )}
-                  </div>
-
-                  <div>
-                    <span className="text-[10px] uppercase font-sans text-slate-900 font-semibold block">
-                      Adjustments
-                    </span>
-                    <span className="font-bold text-slate-700 text-xs font-mono">
-                      {computedCashDiscountAmount > 0 && <span className="text-[#0D9488] block">-₹{computedCashDiscountAmount.toFixed(2)} CD</span>}
-                      {roundOffAmount !== 0 && (
-                        <span className="text-slate-500 block">
-                          {roundOffAmount > 0 ? `+₹${roundOffAmount.toFixed(2)}` : `-₹${Math.abs(roundOffAmount).toFixed(2)}`} RO
-                        </span>
+                          <button
+                            type="button"
+                            onClick={clearAllSelectedFiles}
+                            className="text-[11px] text-rose-600 hover:underline font-semibold ml-1"
+                          >
+                            Clear All
+                          </button>
+                        </div>
                       )}
-                      {computedCashDiscountAmount === 0 && roundOffAmount === 0 && <span className="text-slate-400">₹0.00</span>}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-[10px] uppercase font-sans text-slate-900 font-semibold block">
-                      Grand Total
-                    </span>
-                    <span className="font-black text-[#4338CA] text-base">
-                      ₹{finalGrandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Invoice Comment & Auto-Debit Note Preview Card (Whenever >= 1 item is marked Cut / Short) */}
-            {cutSummary && (
-              <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-300 space-y-3 font-sans text-xs shadow-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-amber-200">
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center text-amber-900 shrink-0">
-                      <Scissors className="w-4 h-4" />
                     </div>
-                    <div>
-                      <h4 className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
-                        <span>⚡ Cut / Short Delivery Detected — Instant Auto-Debit Note Workflow</span>
-                      </h4>
-                      <p className="text-[11px] text-slate-600">
-                        {cutSummary.count} item{cutSummary.count > 1 ? 's' : ''} marked as Cut / Short. Full purchase will be saved, followed by an immediate debit note stock deduction.
-                      </p>
-                    </div>
-                  </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="px-2.5 py-1 rounded-xl bg-white border border-amber-200 text-slate-700 text-xs font-mono">
-                      Taxable: <strong className="text-slate-900">₹{cutSummary.taxable.toFixed(2)}</strong>
-                    </div>
-                    <div className="px-2.5 py-1 rounded-xl bg-white border border-amber-200 text-slate-700 text-xs font-mono">
-                      GST: <strong className="text-[#0D9488]">₹{cutSummary.gst.toFixed(2)}</strong>
-                    </div>
-                    <div className="px-2.5 py-1 rounded-xl bg-white border border-amber-200 text-slate-700 text-xs font-mono font-bold">
-                      Debit Note Total: <strong className="text-rose-600">-₹{cutSummary.total.toFixed(2)}</strong>
-                    </div>
-                    <div className="px-2.5 py-1 rounded-xl bg-indigo-50 border border-indigo-200 text-[#4338CA] text-xs font-mono font-bold">
-                      Stock Deducted: {cutSummary.unitsDeducted} units
-                    </div>
-                  </div>
-                </div>
+                    {/* Mode Explainer Sub-Banner */}
+                    {selectedFiles.length > 1 && (
+                      <div className="flex items-center justify-between text-[11px] px-1 text-slate-600">
+                        {clubAsSingleBill ? (
+                          <span className="flex items-center gap-1.5 text-[#4338CA] font-medium">
+                            <Layers className="w-3.5 h-3.5 shrink-0" />
+                            <span>Multi-Page Clubbing: All {selectedFiles.length} pages will be extracted together under 1 bill record.</span>
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-1.5 text-slate-700 font-medium">
+                            <FileText className="w-3.5 h-3.5 text-[#4338CA] shrink-0" />
+                            <span>Separate Mode: Select a bill card below to extract, or click "Extract This Bill" directly on any item.</span>
+                          </span>
+                        )}
+                      </div>
+                    )}
 
-                {/* Editable Bill Comment / Remark */}
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-slate-900 mb-1">
-                    Invoice Comment / Claim Remark (Stored on Bill & Printed on Debit Note):
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={billRemarks}
-                    onChange={(e) => {
-                      setBillRemarks(e.target.value);
-                      setIsAutoRemarkEdited(true);
-                    }}
-                    placeholder="e.g. Cut / short delivered on invoice: Amul Cheese (2 Pcs) — ₹266.22 incl. GST"
-                    className="w-full bg-white border border-amber-300 rounded-xl p-2.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA]"
-                  />
-                  <p className="text-[10px] text-slate-500 mt-1">
-                    Full inward stock is booked for GSTR-2B compliance, and {cutSummary.unitsDeducted} cut units are immediately deducted to keep physical stock and vendor balance 100% accurate.
-                  </p>
-                </div>
-              </div>
-            )}
+                    {/* Queue List */}
+                    {selectedFiles.length === 0 ? (
+                      <div className="py-4 text-center text-xs text-slate-500">
+                        Queue is empty. Drop wholesale invoices or scan via Phone QR above to queue bills.
+                      </div>
+                    ) : (
+                      <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                        {selectedFiles.map((fileInfo, idx) => {
+                          const isSelectedSeparate = !clubAsSingleBill && activeSeparateFileIndex === idx;
+                          const isExtracted = activeExtractedQueueIds.includes(fileInfo.id);
 
-            {/* Commit Stock Action Button: Primary #4338CA */}
-            <div className="flex flex-col sm:flex-row items-center gap-3">
-              {editingBillId && (
-                <button
-                  type="button"
-                  onClick={handleCancelEditBill}
-                  className="w-full sm:w-auto py-3.5 px-5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs uppercase tracking-wider transition-colors border border-slate-200 shrink-0"
-                >
-                  Cancel Edit
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={handleSaveToStoreStock}
-                disabled={isSavingStock || items.length === 0}
-                className="w-full flex-1 py-3.5 px-4 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-md hover:shadow-lg disabled:opacity-50"
-              >
-                {isSavingStock ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Synchronizing Suppliers & Product Master...</span>
-                  </>
-                ) : (
-                  <>
-                    <PackageCheck className="w-4 h-4" />
-                    <span>
-                      {editingBillId
-                        ? `Update Purchase Bill #${billNumber || editingBillId} (${items.length} Items)`
-                        : `+ Inward to Product Master & Save Bill (${items.length} Items)`}
-                    </span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    )}
-
-      {/* HUB TAB 2: INVOICES LEDGER */}
-      {hubTab === 'ledger' && (
-        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
-                  <FileText className="w-4 h-4 text-[#4338CA]" />
-                  <span>Invoices Ledger</span>
-                </h3>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold bg-indigo-50 text-[#4338CA] border border-indigo-200">
-                  {savedBills.length} {savedBills.length === 1 ? 'invoice' : 'invoices'}
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                Audit trail of inward wholesale invoices, attached documents, and verified stock entries
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 self-start sm:self-auto">
-              <button
-                type="button"
-                onClick={() => setHubTab('new-purchase')}
-                className="px-3 py-1.5 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>+ Inward New Bill</span>
-              </button>
-              <button
-                type="button"
-                onClick={fetchSavedBills}
-                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors"
-                title="Refresh invoices"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${loadingSavedBills ? 'animate-spin' : ''}`} />
-              </button>
-            </div>
-          </div>
-
-          {/* Search Filter Strip */}
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                value={ledgerSearchQuery}
-                onChange={(e) => setLedgerSearchQuery(e.target.value)}
-                placeholder="Search ledger by supplier name, invoice #, or GSTIN..."
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-              />
-            </div>
-            {ledgerSearchQuery && (
-              <button
-                type="button"
-                onClick={() => setLedgerSearchQuery('')}
-                className="px-2 py-1 text-[11px] text-slate-500 hover:text-slate-900 font-semibold"
-              >
-                Clear filter
-              </button>
-            )}
-          </div>
-
-          {/* Table or Empty State */}
-          {savedBills.length === 0 ? (
-            <div className="py-12 text-center space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA] mx-auto">
-                <FileText className="w-6 h-6" />
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-[#0F172A]">No Inward Invoices Recorded Yet</h4>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Scan or upload your first distributor invoice to create an entry in the ledger.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setHubTab('new-purchase')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#4338CA] text-white text-xs font-bold shadow-2xs hover:bg-[#3730A3]"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Inward First Bill</span>
-              </button>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50 text-[10px] uppercase font-bold text-slate-600 border-b border-slate-200">
-                  <tr>
-                    <th className="py-3 px-3">Date</th>
-                    <th className="py-3 px-3">Invoice #</th>
-                    <th className="py-3 px-3">Supplier / Vendor</th>
-                    <th className="py-3 px-3">GSTIN</th>
-                    <th className="py-3 px-3 text-center">Items</th>
-                    <th className="py-3 px-3 text-right">Taxable</th>
-                    <th className="py-3 px-3 text-right">GST</th>
-                    <th className="py-3 px-3 text-right">Grand Total</th>
-                    <th className="py-3 px-3 text-center">Payment Status</th>
-                    <th className="py-3 px-3 text-center">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {savedBills
-                    .filter((bill) => {
-                      if (!ledgerSearchQuery.trim()) return true;
-                      const q = ledgerSearchQuery.toLowerCase();
-                      return (
-                        (bill.supplier_name || '').toLowerCase().includes(q) ||
-                        (bill.bill_number || (bill as any).invoice_number || '').toLowerCase().includes(q) ||
-                        (bill.supplier_gstin || (bill as any).gstin || '').toLowerCase().includes(q)
-                      );
-                    })
-                    .map((bill) => {
-                      const invoiceNum = bill.bill_number || (bill as any).invoice_number || '—';
-                      const vendorName = bill.supplier_name || (bill as any).seller_name || 'Vendor';
-                      const gstinVal = bill.supplier_gstin || (bill as any).gstin || '';
-                      const itemsCount = bill.total_items || (bill.items_json || []).length || 0;
-                      const grandTotalVal = Number(bill.grand_total ?? (bill as any).total_amount ?? 0);
-                      const gstVal = Number(bill.total_gst ?? (bill as any).tax_amount ?? 0);
-                      const taxableVal = Number(bill.subtotal ?? (grandTotalVal - gstVal));
-
-                      // Calculate live payment status from vendor_payments or bill.paid_amount
-                      const billPayments = payments.filter((p) => p.purchase_bill_id === bill.id);
-                      const sumPayments = billPayments.reduce((acc, p) => acc + Number(p.amount || 0), 0);
-                      const paidAmt = Number(bill.paid_amount || 0) || sumPayments;
-                      const linkedDn = debitNotes.find(
-                        (dn) =>
-                          dn.purchase_bill_id === bill.id ||
-                          (bill.linked_debit_note_id && dn.id === bill.linked_debit_note_id) ||
-                          (dn.invoiceNumber && dn.invoiceNumber === bill.bill_number)
-                      );
-                      const dnAmt = Number(linkedDn?.total_amount ?? linkedDn?.amount ?? bill.short_claim_amount ?? 0);
-                      const balanceDue = Math.max(0, grandTotalVal - paidAmt - dnAmt);
-                      const isPaid =
-                        (paidAmt + dnAmt >= grandTotalVal && grandTotalVal > 0) ||
-                        bill.payment_status === 'paid';
-                      const isPartial = !isPaid && (paidAmt > 0 || bill.payment_status === 'partial');
-
-                      return (
-                        <tr
-                          key={bill.id || bill.created_at}
-                          onClick={() => handleOpenBillDetails(bill)}
-                          className="hover:bg-indigo-50/30 cursor-pointer transition-colors group"
-                        >
-                          <td className="py-3 px-3 font-mono text-slate-700 text-[11px] whitespace-nowrap">
-                            {bill.bill_date || (bill as any).invoice_date || bill.created_at?.slice(0, 10)}
-                          </td>
-                          <td className="py-3 px-3 font-mono text-[11px] whitespace-nowrap">
-                            <span className="font-bold text-[#4338CA] block">{invoiceNum}</span>
-                            {(Number(bill.short_claim_amount || 0) > 0 ||
-                              bill.linked_debit_note_id ||
-                              (bill.remarks && bill.remarks.toLowerCase().includes('cut'))) && (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-300 text-[9px] font-bold mt-0.5">
-                                <Scissors className="w-2.5 h-2.5 text-amber-700" />
-                                <span>Short Claim • DN</span>
-                                {Number(bill.short_claim_amount || 0) > 0 && (
-                                  <span className="font-mono text-rose-600 font-bold">
-                                    (-₹{Number(bill.short_claim_amount).toFixed(2)})
-                                  </span>
+                          return (
+                            <div
+                              key={fileInfo.id}
+                              onClick={() => {
+                                if (!clubAsSingleBill) setActiveSeparateFileIndex(idx);
+                              }}
+                              className={`flex items-center justify-between p-2.5 rounded-xl border transition-all text-xs ${isExtracted
+                                ? 'border-teal-300 bg-teal-50/40 ring-1 ring-teal-200 shadow-xs cursor-pointer'
+                                : isSelectedSeparate
+                                  ? 'border-[#4338CA] bg-indigo-50/50 ring-2 ring-indigo-200 shadow-xs cursor-pointer'
+                                  : 'border-slate-200 bg-white hover:border-slate-300 shadow-xs cursor-pointer'
+                                }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                {fileInfo.type === 'pdf' ? (
+                                  <div className="w-9 h-9 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
+                                    <FileText className="w-4 h-4" />
+                                  </div>
+                                ) : (
+                                  <div className="w-9 h-9 rounded-lg border border-slate-200 overflow-hidden bg-slate-50 shrink-0 flex items-center justify-center">
+                                    {fileInfo.previewUrl ? (
+                                      <img
+                                        src={fileInfo.previewUrl}
+                                        alt="thumb"
+                                        className="w-full h-full object-cover"
+                                      />
+                                    ) : (
+                                      <ImageIcon className="w-4 h-4 text-slate-400" />
+                                    )}
+                                  </div>
                                 )}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3">
-                            <span className="font-bold text-[#0F172A] block">
-                              {vendorName}
-                            </span>
-                            {bill.supplier_address && (
-                              <span className="text-[10px] text-slate-400 truncate max-w-[200px] block">
-                                {bill.supplier_address}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3 font-mono text-slate-600 text-[11px]">
-                            {gstinVal ? (
-                              <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold border border-slate-200">
-                                {gstinVal}
-                              </span>
-                            ) : (
-                              <span className="text-slate-400 italic text-[11px]">—</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3 text-center">
-                            <span className="inline-block font-mono font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px]">
-                              {itemsCount} items
-                            </span>
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono text-slate-700">
-                            ₹{taxableVal.toFixed(2)}
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono font-semibold text-[#0D9488]">
-                            +₹{gstVal.toFixed(2)}
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono font-black text-[#0F172A] text-[13px]">
-                            ₹{grandTotalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          </td>
-                          {/* Payment Status Column */}
-                          <td className="py-3 px-3 text-center whitespace-nowrap">
-                            {isPaid ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-[#0D9488] border border-teal-200 font-mono">
-                                <CheckCircle2 className="w-3 h-3 text-[#0D9488]" />
-                                <span>Paid{bill.paid_date ? ` on ${bill.paid_date}` : ''}</span>
-                              </span>
-                            ) : isPartial ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 font-mono">
-                                <span>Paid ₹{paidAmt.toFixed(0)} • Bal ₹{balanceDue.toFixed(0)}</span>
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 font-mono">
-                                <span>Unpaid (₹{grandTotalVal.toFixed(0)})</span>
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3 px-3 text-center">
-                            <div className="flex items-center justify-center gap-1.5">
-                              {!isPaid && (
+
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    {clubAsSingleBill ? (
+                                      <span className="px-1.5 py-0.2 rounded font-mono font-bold text-[9px] bg-[#4338CA] text-white">
+                                        Page {idx + 1}
+                                      </span>
+                                    ) : (
+                                      <span className="px-1.5 py-0.2 rounded font-mono font-bold text-[9px] bg-slate-100 text-slate-700 border border-slate-200">
+                                        Bill #{idx + 1}
+                                      </span>
+                                    )}
+                                    <p className="font-semibold text-[#0F172A] truncate max-w-[150px] sm:max-w-xs md:max-w-md">
+                                      {fileInfo.name}
+                                    </p>
+                                    {isExtracted && (
+                                      <span className="px-1.5 py-0.2 rounded font-mono font-bold text-[9px] bg-teal-50 text-[#0D9488] border border-teal-200 flex items-center gap-1 shadow-2xs">
+                                        <CheckCircle2 className="w-2.5 h-2.5 text-[#0D9488]" />
+                                        <span>Extracted</span>
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-1.5 text-[10px] text-slate-500 mt-0.5">
+                                    <span
+                                      className={`px-1.5 py-0.2 rounded font-mono font-bold ${fileInfo.type === 'pdf'
+                                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                        : 'bg-indigo-50 text-[#4338CA] border border-indigo-200'
+                                        }`}
+                                    >
+                                      {fileInfo.type === 'pdf' ? 'PDF' : 'IMAGE'}
+                                    </span>
+                                    <span>{formatFileSize(fileInfo.size)}</span>
+                                    {fileInfo.r2PublicUrl && (
+                                      <span className="text-[#0D9488] font-mono font-semibold">
+                                        Synced (R2)
+                                      </span>
+                                    )}
+                                    {!clubAsSingleBill && (
+                                      <span
+                                        className={`text-[9px] font-bold px-1.5 py-0.2 rounded ${isSelectedSeparate
+                                          ? 'bg-[#4338CA] text-white'
+                                          : 'text-slate-400 bg-slate-100'
+                                          }`}
+                                      >
+                                        {isSelectedSeparate ? '● Selected for Extraction' : 'Click to select'}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                                {/* Per-card Extract action */}
                                 <button
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    openRecordPaymentModalForBill(bill);
+                                    setActiveSeparateFileIndex(idx);
+                                    setActiveExtractedQueueIds([fileInfo.id]);
+                                    handleParseBill(idx);
                                   }}
-                                  className="px-2.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#0D9488] font-bold text-xs inline-flex items-center gap-1 transition-colors border border-teal-200"
-                                  title="Record Payment for this Bill"
+                                  disabled={isParsing}
+                                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 transition-colors shadow-2xs disabled:opacity-50 ${isExtracted
+                                    ? 'bg-teal-50 hover:bg-teal-100 text-[#0D9488] border-teal-200'
+                                    : 'bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200'
+                                    }`}
+                                  title={clubAsSingleBill ? "Extract this page only" : "Extract this bill"}
                                 >
-                                  <CreditCard className="w-3.5 h-3.5" />
-                                  <span>Pay</span>
+                                  <Sparkles className="w-3.5 h-3.5" />
+                                  <span className="hidden sm:inline">
+                                    {isExtracted ? 'Re-extract' : (clubAsSingleBill ? 'Extract This Page' : 'Extract This Bill')}
+                                  </span>
                                 </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleOpenBillDetails(bill);
-                                }}
-                                className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs inline-flex items-center gap-1 transition-colors border border-slate-200"
-                                title="View Bill Details"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                                <span>View</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleEditBill(bill);
-                                }}
-                                className="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] font-bold text-xs inline-flex items-center gap-1 transition-colors border border-indigo-200"
-                                title="Edit Inward Bill"
-                              >
-                                <Edit2 className="w-3.5 h-3.5" />
-                                <span>Edit</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleDeleteBill(bill);
-                                }}
-                                className="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-nivo-rose font-bold text-xs inline-flex items-center transition-colors border border-rose-200"
-                                title="Delete Bill"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
 
-      {/* HUB TAB 3: VENDORS DIRECTORY */}
-      {hubTab === 'vendors' && (
-        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
-                  <Building2 className="w-4 h-4 text-[#4338CA]" />
-                  <span>Vendors Directory</span>
-                </h3>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold bg-teal-50 text-[#0D9488] border border-teal-200">
-                  {suppliersList.length} verified
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                Distributors, FMCG companies, and local stockists synchronized from your inward bills
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 self-start sm:self-auto">
-              <button
-                type="button"
-                onClick={() => setHubTab('new-purchase')}
-                className="px-3 py-1.5 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>+ Inward Bill from Vendor</span>
-              </button>
-              <button
-                type="button"
-                onClick={fetchSuppliers}
-                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors"
-                title="Refresh vendors"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${loadingSuppliers ? 'animate-spin' : ''}`} />
-              </button>
-            </div>
-          </div>
-
-          {/* Search Filter Strip */}
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                value={vendorSearchQuery}
-                onChange={(e) => setVendorSearchQuery(e.target.value)}
-                placeholder="Search vendors by name, GSTIN, phone, or address..."
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-              />
-            </div>
-            {vendorSearchQuery && (
-              <button
-                type="button"
-                onClick={() => setVendorSearchQuery('')}
-                className="px-2 py-1 text-[11px] text-slate-500 hover:text-slate-900 font-semibold"
-              >
-                Clear filter
-              </button>
-            )}
-          </div>
-
-          {/* Vendors Table or Empty State */}
-          {suppliersList.length === 0 ? (
-            <div className="py-12 text-center space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-[#0D9488] mx-auto">
-                <Building2 className="w-6 h-6" />
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-[#0F172A]">No Vendors Registered Yet</h4>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Vendors are automatically created and updated whenever you scan or inward a wholesale bill.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setHubTab('new-purchase')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#4338CA] text-white text-xs font-bold shadow-2xs hover:bg-[#3730A3]"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Inward First Bill</span>
-              </button>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-600 border-b border-slate-200">
-                  <tr>
-                    <th className="py-2.5 px-3">Vendor / Wholesaler</th>
-                    <th className="py-2.5 px-3">GSTIN & Licensing</th>
-                    <th className="py-2.5 px-3">Bank Details</th>
-                    <th className="py-2.5 px-3">Contact & Address</th>
-                    <th className="py-2.5 px-3">Outstanding Balance</th>
-                    <th className="py-2.5 px-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {suppliersList
-                    .filter((s) => {
-                      if (!vendorSearchQuery.trim()) return true;
-                      const q = vendorSearchQuery.toLowerCase();
-                      return (
-                        (s.name || '').toLowerCase().includes(q) ||
-                        (s.gstin || '').toLowerCase().includes(q) ||
-                        (s.phone || s.contact || '').toLowerCase().includes(q) ||
-                        (s.email || '').toLowerCase().includes(q) ||
-                        (s.address || '').toLowerCase().includes(q) ||
-                        (s.bank_name || '').toLowerCase().includes(q) ||
-                        (s.account_number || '').toLowerCase().includes(q)
-                      );
-                    })
-                    .map((supplier) => {
-                      const vendorBills = savedBills.filter(
-                        (b) =>
-                          (supplier.id && b.supplier_id === supplier.id) ||
-                          b.supplier_name?.toLowerCase() === supplier.name?.toLowerCase()
-                      );
-                      const totalBilled = vendorBills.reduce(
-                        (acc, b) => acc + Number(b.grand_total || 0),
-                        0
-                      );
-                      const vendorPaymentsList = payments.filter(
-                        (p) =>
-                          (supplier.id && p.supplier_id === supplier.id) ||
-                          p.supplier_name?.toLowerCase() === supplier.name?.toLowerCase()
-                      );
-                      const totalPaidFromPayments = vendorPaymentsList.reduce(
-                        (acc, p) => acc + Number(p.amount || 0),
-                        0
-                      );
-                      const totalPaidFromBills = vendorBills.reduce(
-                        (acc, b) => acc + Number(b.paid_amount || 0),
-                        0
-                      );
-                      const totalPaid = Math.max(totalPaidFromPayments, totalPaidFromBills);
-                      const vendorDebitNotesList = debitNotes.filter(
-                        (dn) =>
-                          (supplier.id && dn.supplier_id === supplier.id) ||
-                          (dn.supplierName && dn.supplierName.toLowerCase() === supplier.name.toLowerCase()) ||
-                          (dn.supplier_name && dn.supplier_name.toLowerCase() === supplier.name.toLowerCase())
-                      );
-                      const totalDebitNotesAmt = vendorDebitNotesList.reduce(
-                        (acc, dn) => acc + Number(dn.total_amount || dn.amount || 0),
-                        0
-                      );
-                      const outstandingDue = Math.max(
-                        0,
-                        Math.round((totalBilled - totalPaid - totalDebitNotesAmt) * 100) / 100
-                      );
-
-                      return (
-                        <tr key={supplier.id || supplier.name} className="hover:bg-slate-50/60">
-                          <td className="py-2.5 px-3">
-                            <span className="font-bold text-[#0F172A] block">
-                              {supplier.name}
-                            </span>
-                            {supplier.email && (
-                              <span className="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5">
-                                <Mail className="w-2.5 h-2.5" />
-                                {supplier.email}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            {supplier.gstin ? (
-                              <span className="px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200 text-[#0D9488] font-mono font-semibold text-[11px] block w-fit">
-                                {supplier.gstin}
-                              </span>
-                            ) : (
-                              <span className="text-slate-400 text-[10px] block">Unregistered</span>
-                            )}
-                            {supplier.fssai && (
-                              <span className="text-[10px] font-mono text-slate-500 mt-1 block">
-                                FSSAI: {supplier.fssai}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            {supplier.bank_name || supplier.account_number || supplier.ifsc_code ? (
-                              <div className="space-y-0.5">
-                                {supplier.bank_name && (
-                                  <span className="font-semibold text-slate-800 block text-xs">
-                                    {supplier.bank_name}
-                                  </span>
+                                {/* Page reordering when clubbed */}
+                                {clubAsSingleBill && selectedFiles.length > 1 && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        moveSelectedFile(idx, 'up');
+                                      }}
+                                      disabled={idx === 0}
+                                      className="p-1 rounded text-slate-400 hover:text-slate-700 disabled:opacity-20 transition-colors"
+                                      title="Move up"
+                                    >
+                                      <ArrowUp className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        moveSelectedFile(idx, 'down');
+                                      }}
+                                      disabled={idx === selectedFiles.length - 1}
+                                      className="p-1 rounded text-slate-400 hover:text-slate-700 disabled:opacity-20 transition-colors"
+                                      title="Move down"
+                                    >
+                                      <ArrowDown className="w-3.5 h-3.5" />
+                                    </button>
+                                  </>
                                 )}
-                                {supplier.account_number && (
-                                  <span className="font-mono text-[10px] text-slate-600 block">
-                                    A/C: {supplier.account_number}
-                                  </span>
-                                )}
-                                {supplier.ifsc_code && (
-                                  <span className="font-mono text-[10px] text-[#0D9488] font-bold block">
-                                    IFSC: {supplier.ifsc_code}
-                                  </span>
-                                )}
-                                {supplier.bank_branch && (
-                                  <span className="text-[9px] text-slate-400 block">
-                                    {supplier.bank_branch}
-                                  </span>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="text-slate-400 text-[10px]">No bank saved</span>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <div className="font-mono text-slate-700 text-xs">
-                              {supplier.phone || supplier.contact || '—'}
-                            </div>
-                            {supplier.address && (
-                              <div className="text-[11px] text-slate-500 max-w-xs truncate mt-0.5">
-                                {supplier.address}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            {totalBilled === 0 ? (
-                              <span className="text-slate-400 text-[11px] font-mono">No bills</span>
-                            ) : outstandingDue > 0 ? (
-                              <div>
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold font-mono bg-rose-50 border border-rose-200 text-nivo-rose">
-                                  ₹{outstandingDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })} Due
-                                </span>
-                                <span className="block text-[10px] text-slate-400 font-mono mt-0.5">
-                                  Billed: ₹{totalBilled.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                                </span>
-                              </div>
-                            ) : (
-                              <div>
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold font-mono bg-teal-50 border border-teal-200 text-[#0D9488]">
-                                  ₹0 Settled
-                                </span>
-                                <span className="block text-[10px] text-slate-400 font-mono mt-0.5">
-                                  All {vendorBills.length} bills cleared
-                                </span>
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-3 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
-                              {outstandingDue > 0 && (
+
+                                {/* Discard / Remove unwanted page */}
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setPaySupplierId(supplier.id || '');
-                                    setPayBillId('');
-                                    setPayAmount(outstandingDue.toFixed(2));
-                                    setPayDate(new Date().toISOString().slice(0, 10));
-                                    setPayMode('Cash');
-                                    setPayRef('');
-                                    setPayNotes('');
-                                    setPaymentModalOpen(true);
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    removeSelectedFile(fileInfo.id);
                                   }}
-                                  className="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#0D9488] border border-teal-200 text-[11px] font-bold transition-colors"
-                                  title="Record Payment to this vendor"
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors"
+                                  title="Discard / Remove this page from queue"
                                 >
-                                  Pay
+                                  <Trash2 className="w-3.5 h-3.5" />
                                 </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => openEditSupplierModal(supplier)}
-                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors"
-                                title="Edit Vendor"
-                              >
-                                <Edit2 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteSupplier(supplier)}
-                                className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-nivo-rose border border-rose-200 transition-colors"
-                                title="Delete Vendor"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setLedgerSearchQuery(supplier.name);
-                                  setHubTab('ledger');
-                                }}
-                                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition-colors border border-slate-200"
-                                title="View invoices from this supplier"
-                              >
-                                Invoices
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSupplierName(supplier.name);
-                                  if (supplier.gstin) setSupplierGstin(supplier.gstin);
-                                  if (supplier.address) setSupplierAddress(supplier.address);
-                                  if (supplier.phone || supplier.contact)
-                                    setSupplierContact(supplier.phone || supplier.contact || '');
-                                  if (supplier.email) setSupplierEmail(supplier.email);
-                                  if (supplier.fssai) setSupplierFssai(supplier.fssai);
-                                  if (supplier.bank_name) setSupplierBankName(supplier.bank_name);
-                                  if (supplier.account_number) setSupplierAccountNumber(supplier.account_number);
-                                  if (supplier.ifsc_code) setSupplierIfscCode(supplier.ifsc_code);
-                                  if (supplier.bank_branch) setSupplierBankBranch(supplier.bank_branch);
-                                  setHubTab('new-purchase');
-                                }}
-                                className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200 text-[11px] font-bold transition-colors"
-                                title="Inward new bill from this supplier"
-                              >
-                                + Inward Bill
-                              </button>
+                              </div>
                             </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
+                          );
+                        })}
+                      </div>
+                    )}
 
-      {/* HUB TAB: VENDOR PAYMENTS */}
-      {hubTab === 'payments' && (
-        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-5 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
-                  <CreditCard className="w-4 h-4 text-[#4338CA]" />
-                  <span>Vendor Payments & Settlements</span>
-                </h3>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold bg-teal-50 text-[#0D9488] border border-teal-200">
-                  {payments.length} vouchers
-                </span>
+                    {/* Primary Extraction Button */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetFiles =
+                          clubAsSingleBill || selectedFiles.length <= 1
+                            ? selectedFiles
+                            : [selectedFiles[Math.min(activeSeparateFileIndex, selectedFiles.length - 1)]];
+                        setActiveExtractedQueueIds(targetFiles.map((f) => f.id));
+                        handleParseBill();
+                      }}
+                      disabled={isParsing || selectedFiles.length === 0}
+                      className="w-full py-3.5 px-4 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-md hover:shadow-lg disabled:opacity-50"
+                    >
+                      {isParsing ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>{parsingStatusText || 'Extracting Bill Items (Groq AI)...'}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="w-4 h-4" />
+                          <span>
+                            {clubAsSingleBill && selectedFiles.length > 1
+                              ? `Extract All ${selectedFiles.length} Pages as 1 Combined Bill (Groq AI)`
+                              : !clubAsSingleBill && selectedFiles.length > 1
+                                ? `Extract Selected Bill #${activeSeparateFileIndex + 1} (${selectedFiles[Math.min(activeSeparateFileIndex, selectedFiles.length - 1)]?.name || ''}) (Groq AI)`
+                                : 'Extract Products & Seller Details (Groq AI)'}
+                          </span>
+                        </>
+                      )}
+                    </button>
+
+                    {/* Subtle Footer Bar */}
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 text-[11px]">
+                      <span className="flex items-center gap-1.5 font-semibold text-slate-600">
+                        <Sparkles className="w-3.5 h-3.5 text-[#4338CA]" />
+                        <span>Powered by Groq Vision LPU OCR</span>
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-400">
+                        Ultra-Fast LPU Vision • Pure Raw Extraction
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <label className="block text-[11px] font-semibold text-slate-700 uppercase">
+                    Paste Wholesaler Bill / WhatsApp Order Text
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={rawText}
+                    onChange={(e) => setRawText(e.target.value)}
+                    placeholder="Paste text like:&#10;Metro Cash & Carry - Inv #98421&#10;1. Fortune Sunlite Oil 1L x 24 packs @ 118&#10;2. Aashirvaad Atta 10kg x 15 @ 365..."
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleParseBill()}
+                    disabled={isParsing || !rawText.trim()}
+                    className="w-full py-3 px-4 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-md hover:shadow-lg disabled:opacity-50"
+                  >
+                    {isParsing ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>{parsingStatusText || 'Extracting Text (Groq AI)...'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-4 h-4" />
+                        <span>Extract Products & Seller from Text (Groq AI)</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* STEP 2: REVIEW & EDIT EXTRACTED SELLER & ITEMS (FULL WIDTH) */}
+            <div className="w-full space-y-4">
+              <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-5">
+                {/* Section Header */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
+                  <span className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
+                    <Receipt className="w-4 h-4 text-[#0D9488]" />
+                    <span>2. Review & Edit Inward Bill Details</span>
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={handleAddManualItem}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#4338CA] border border-indigo-200 text-xs font-semibold transition-colors flex items-center gap-1 shadow-xs"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Item</span>
+                  </button>
+                </div>
+
+                {/* Editable Seller & Wholesaler Header (All 8 Fields) */}
+                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-[#0F172A] flex items-center gap-1.5">
+                      <Building2 className="w-4 h-4 text-[#4338CA]" />
+                      <span>Wholesaler & Invoice Details</span>
+                    </span>
+                    <span className="text-[10px] text-slate-500 font-mono">
+                      Auto-syncs with Public Suppliers
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    {/* 1. Supplier Name */}
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
+                        Wholesaler / Supplier *
+                      </label>
+                      <div className="relative">
+                        <Building2 className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                        <input
+                          type="text"
+                          value={supplierName}
+                          onChange={(e) => setSupplierName(e.target.value)}
+                          placeholder="e.g. Metro Wholesale Pvt Ltd"
+                          className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 2. GSTIN */}
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
+                        Supplier GSTIN
+                      </label>
+                      <div className="relative">
+                        <Receipt className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                        <input
+                          type="text"
+                          value={supplierGstin}
+                          onChange={(e) => setSupplierGstin(e.target.value.toUpperCase())}
+                          placeholder="e.g. 27AABCM9876Q1Z8"
+                          maxLength={15}
+                          className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-[#0D9488] font-mono font-semibold focus:outline-none focus:border-[#4338CA]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 3. Bill Number */}
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
+                        Bill / Invoice #
+                      </label>
+                      <div className="relative">
+                        <FileText className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                        <input
+                          type="text"
+                          value={billNumber}
+                          onChange={(e) => setBillNumber(e.target.value)}
+                          placeholder="e.g. INV-98421"
+                          className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 font-mono focus:outline-none focus:border-[#4338CA]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 4. Bill Date */}
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
+                        Bill Date
+                      </label>
+                      <div className="relative">
+                        <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                        <input
+                          type="date"
+                          value={billDate}
+                          onChange={(e) => setBillDate(e.target.value)}
+                          className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 4b. Due Date (Optional) */}
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1 flex items-center justify-between">
+                        <span>Due Date</span>
+                        <span className="text-[9px] text-slate-500 font-normal">Optional</span>
+                      </label>
+                      <div className="relative">
+                        <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                        <input
+                          type="date"
+                          value={dueDate}
+                          onChange={(e) => setDueDate(e.target.value)}
+                          className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 5. Contact / Phone */}
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
+                        Contact Phone
+                      </label>
+                      <div className="relative">
+                        <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                        <input
+                          type="text"
+                          value={supplierContact}
+                          onChange={(e) => setSupplierContact(e.target.value)}
+                          placeholder="+91 98200 12345"
+                          className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 font-mono focus:outline-none focus:border-[#4338CA]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 6. Email */}
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
+                        Email Address
+                      </label>
+                      <div className="relative">
+                        <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                        <input
+                          type="email"
+                          value={supplierEmail}
+                          onChange={(e) => setSupplierEmail(e.target.value)}
+                          placeholder="billing@supplier.com"
+                          className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 7. Address */}
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
+                        Registered Address
+                      </label>
+                      <div className="relative">
+                        <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                        <input
+                          type="text"
+                          value={supplierAddress}
+                          onChange={(e) => setSupplierAddress(e.target.value)}
+                          placeholder="Plot 14, APMC Market Yard"
+                          className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 8. FSSAI License */}
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
+                        FSSAI License #
+                      </label>
+                      <div className="relative">
+                        <ShieldCheck className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                        <input
+                          type="text"
+                          value={supplierFssai}
+                          onChange={(e) => setSupplierFssai(e.target.value)}
+                          placeholder="14-digit FSSAI number"
+                          className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 font-mono focus:outline-none focus:border-[#4338CA]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 9. Bank Name */}
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
+                        Bank Name
+                      </label>
+                      <div className="relative">
+                        <Landmark className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                        <input
+                          type="text"
+                          value={supplierBankName}
+                          onChange={(e) => setSupplierBankName(e.target.value)}
+                          placeholder="e.g. State Bank of India"
+                          className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 10. Account Number */}
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
+                        Bank Account #
+                      </label>
+                      <div className="relative">
+                        <CreditCard className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                        <input
+                          type="text"
+                          value={supplierAccountNumber}
+                          onChange={(e) => setSupplierAccountNumber(e.target.value)}
+                          placeholder="e.g. 10293847561"
+                          className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 font-mono focus:outline-none focus:border-[#4338CA]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 11. IFSC Code */}
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
+                        IFSC Code
+                      </label>
+                      <div className="relative">
+                        <Banknote className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                        <input
+                          type="text"
+                          value={supplierIfscCode}
+                          onChange={(e) => setSupplierIfscCode(e.target.value.toUpperCase())}
+                          placeholder="e.g. SBIN0001234"
+                          maxLength={11}
+                          className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 font-mono uppercase focus:outline-none focus:border-[#4338CA]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 12. Branch */}
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
+                        Bank Branch
+                      </label>
+                      <div className="relative">
+                        <Building2 className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                        <input
+                          type="text"
+                          value={supplierBankBranch}
+                          onChange={(e) => setSupplierBankBranch(e.target.value)}
+                          placeholder="e.g. Main Branch"
+                          className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Line Items List Header & Controls */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between text-xs text-slate-600 font-semibold px-1">
+                    <span>Inward Inventory Items ({items.length})</span>
+                    <span className="text-[11px] text-slate-500">
+                      Auto-syncs Excl. Tax, GST%, Incl. Tax & Line Totals
+                    </span>
+                  </div>
+
+                  {items.length === 0 ? (
+                    <div className="p-12 text-center space-y-2.5 bg-slate-50/60 rounded-2xl border border-dashed border-slate-200">
+                      <PackageCheck className="w-8 h-8 text-slate-300 mx-auto" />
+                      <p className="text-xs text-slate-500 font-medium">
+                        No items extracted yet. Upload a wholesale invoice PDF / photo or paste bill text above.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleLoadSampleBill}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-[#4338CA] shadow-xs hover:bg-slate-50"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Load Sample Wholesaler Bill</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {items.map((item, index) => {
+                        const availableSubCats = item.category
+                          ? storeSubCategories[item.category] || []
+                          : [];
+
+                        const calcs = computeItemPrices(
+                          item.quantity ?? item.qty,
+                          item.free_qty,
+                          item.price_without_tax ?? item.purchase_price ?? item.purchase_rate,
+                          item.discount,
+                          item.discount_percent,
+                          item.gst_rate,
+                          item.mrp
+                        );
+
+                        const qNum = parseFloat(String(item.quantity ?? item.qty ?? 0)) || 0;
+                        const freeQtyNum = parseFloat(String(item.free_qty ?? 0)) || 0;
+                        const totalReceivedUnits = calcs.totalReceivedUnits;
+                        const rNum = parseFloat(String(item.price_without_tax ?? item.purchase_price ?? item.purchase_rate ?? 0)) || 0;
+                        const dNum = calcs.discAmt;
+                        const gstNum = Number(item.gst_rate) || 0;
+                        const mrpNum = parseFloat(String(item.mrp ?? 0)) || 0;
+                        const grossCalc = calcs.grossLineExcl;
+                        const totalExclTax = calcs.totalExclTax;
+                        const totalInclTax = calcs.totalInclTax;
+                        const effectiveUnitInclTax = calcs.buyInclTaxPerUnit;
+                        const marginPct = calcs.marginPct;
+
+                        const isNonPcs = (item.unit || '').toLowerCase().trim() !== 'pcs';
+                        const pcsPerBox = Math.max(1, parseInt(String(item.pcs_per_box ?? 1), 10) || 1);
+                        const isSellingInPcs = isNonPcs && (item.sell_in_pcs !== undefined ? item.sell_in_pcs : pcsPerBox > 1);
+                        const totalInwardPieces = (qNum + freeQtyNum) * pcsPerBox;
+                        const landingCostPerPiece = totalInwardPieces > 0
+                          ? Math.round((totalInclTax / totalInwardPieces) * 100) / 100
+                          : (pcsPerBox > 0 ? Math.round((effectiveUnitInclTax / pcsPerBox) * 100) / 100 : effectiveUnitInclTax);
+                        const defaultSellPerPiece = mrpNum > 0 && pcsPerBox > 0
+                          ? Math.round((mrpNum / pcsPerBox) * 100) / 100
+                          : 0;
+                        const effectiveSellPerPiece = item.piece_selling_price !== undefined && item.piece_selling_price !== null && item.piece_selling_price !== ''
+                          ? (parseFloat(String(item.piece_selling_price)) || 0)
+                          : defaultSellPerPiece;
+                        const pieceMarginPct = effectiveSellPerPiece > 0
+                          ? Math.round((((effectiveSellPerPiece - landingCostPerPiece) / effectiveSellPerPiece) * 100) * 10) / 10
+                          : null;
+
+                        const lineTaxAmt = Math.max(0, Math.round((totalInclTax - totalExclTax) * 100) / 100);
+                        const halfTaxAmt = Math.round((lineTaxAmt / 2) * 100) / 100;
+                        const halfGstRate = gstNum / 2;
+
+                        const rawBillTotal =
+                          item.bill_line_total !== undefined &&
+                            item.bill_line_total !== null &&
+                            item.bill_line_total !== ''
+                            ? parseFloat(String(item.bill_line_total))
+                            : null;
+
+                        let isMismatch = false;
+                        let calcExpected = totalInclTax;
+                        if (rawBillTotal !== null && !isNaN(rawBillTotal) && rawBillTotal > 0 && qNum > 0 && rNum > 0) {
+                          const diffIncl = Math.abs(rawBillTotal - totalInclTax);
+                          const diffTaxable = Math.abs(rawBillTotal - totalExclTax);
+                          if (diffIncl > 1.0 && diffTaxable > 1.0) {
+                            isMismatch = true;
+                            calcExpected = diffIncl <= diffTaxable ? totalInclTax : totalExclTax;
+                          }
+                        }
+
+                        return (
+                          <div
+                            key={item.id || index}
+                            className={`p-3.5 rounded-2xl bg-white border ${item.is_cut_short
+                              ? 'border-amber-400 bg-amber-50/20 ring-1 ring-amber-300'
+                              : isMismatch
+                                ? 'border-amber-400 bg-amber-50/20 ring-1 ring-amber-300'
+                                : 'border-slate-200'
+                              } shadow-xs space-y-2.5 hover:border-indigo-200 transition-all text-xs`}
+                          >
+                            {/* CUT / SHORT Warning / Auto-Debit Badge */}
+                            {item.is_cut_short && (
+                              <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs">
+                                <div className="flex items-center gap-1.5 font-bold">
+                                  <Scissors className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                                  <span>CUT / SHORT — Full Inward + Instant Debit Note Stock Deduction</span>
+                                </div>
+                                <span className="text-[10px] text-amber-700 font-semibold font-mono hidden sm:inline">
+                                  Full bill saved for GSTR-2B; inventory & payables deducted via linked Debit Note
+                                </span>
+                              </div>
+                            )}
+
+                            {/* Math Mismatch Warning Badge if bill_line_total differs */}
+                            {isMismatch && !item.is_cut_short && (
+                              <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[#D97706] text-xs">
+                                <div className="flex items-center gap-1.5 font-bold">
+                                  <AlertCircle className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+                                  <span>Check Math: Bill ₹{rawBillTotal} vs Calc ₹{calcExpected}</span>
+                                </div>
+                                <span className="text-[10px] text-amber-700 font-medium hidden sm:inline">
+                                  Printed bill line total differs from Total Incl. Tax (₹{totalInclTax})
+                                </span>
+                              </div>
+                            )}
+
+                            {/* Row 1: Item Name, HSN Code, Barcode, Cut/Short & Delete */}
+                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                              <div className="sm:col-span-1 text-[11px] font-bold text-slate-400 font-mono">
+                                #{index + 1}
+                              </div>
+
+                              <div className="sm:col-span-5">
+                                <input
+                                  type="text"
+                                  value={item.item_name || item.name}
+                                  onChange={(e) =>
+                                    updateItem(item.id || '', 'item_name', e.target.value)
+                                  }
+                                  placeholder="Product Name & Specification (e.g. Fortune Oil 1L)"
+                                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#0F172A] focus:bg-white focus:outline-none focus:border-[#4338CA]"
+                                />
+                              </div>
+
+                              <div className="sm:col-span-2">
+                                <div className="relative">
+                                  <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" />
+                                  <input
+                                    type="text"
+                                    value={item.hsn_code || ''}
+                                    onChange={(e) =>
+                                      updateItem(item.id || '', 'hsn_code', e.target.value)
+                                    }
+                                    placeholder="HSN/SAC"
+                                    maxLength={8}
+                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-7 pr-2 py-1.5 text-xs font-mono text-slate-700 focus:bg-white focus:outline-none focus:border-[#4338CA]"
+                                    title="4–8 digit HSN/SAC code"
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="sm:col-span-2">
+                                <div className="relative">
+                                  <Barcode className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" />
+                                  <input
+                                    type="text"
+                                    value={item.barcode || ''}
+                                    onChange={(e) =>
+                                      updateItem(item.id || '', 'barcode', e.target.value)
+                                    }
+                                    placeholder="Barcode"
+                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-7 pr-2 py-1.5 text-xs font-mono text-slate-700 focus:bg-white focus:outline-none focus:border-[#4338CA]"
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="sm:col-span-2 text-right flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateItem(item.id || '', 'is_cut_short', !item.is_cut_short)
+                                  }
+                                  className={`px-2 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${item.is_cut_short
+                                    ? 'bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs'
+                                    : 'bg-slate-100 hover:bg-amber-50 text-slate-600 hover:text-amber-800 border border-slate-200'
+                                    }`}
+                                  title={
+                                    item.is_cut_short
+                                      ? 'Marked as Cut / Short (Click to unmark)'
+                                      : 'Mark as Cut / Short Delivered (Auto Debit Note on Save)'
+                                  }
+                                >
+                                  <Scissors className="w-3 h-3" />
+                                  <span>{item.is_cut_short ? 'Cut' : 'Cut / Short'}</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteItem(item.id || '')}
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                  title="Delete Item"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Row 2: Category, Sub-Category & Unit Selection (+ Box/Case Unit Conversion if non-pcs) */}
+                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-1 border-t border-slate-100">
+                              <div className={isNonPcs ? "sm:col-span-4" : "sm:col-span-5"}>
+                                <label className="block text-[9px] font-bold uppercase text-slate-900 mb-0.5">
+                                  Category
+                                </label>
+                                <select
+                                  value={item.category || ''}
+                                  onChange={(e) =>
+                                    updateItem(item.id || '', 'category', e.target.value)
+                                  }
+                                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-800 font-medium focus:outline-none focus:border-[#4338CA]"
+                                >
+                                  <option value="">Select Category</option>
+                                  {storeCategories.map((cat) => (
+                                    <option key={cat} value={cat}>
+                                      {cat}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              <div className={isNonPcs ? "sm:col-span-4" : "sm:col-span-5"}>
+                                <label className="block text-[9px] font-bold uppercase text-slate-900 mb-0.5">
+                                  Sub-Category
+                                </label>
+                                <select
+                                  value={item.sub_category || ''}
+                                  onChange={(e) =>
+                                    updateItem(item.id || '', 'sub_category', e.target.value)
+                                  }
+                                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-800 font-medium focus:outline-none focus:border-[#4338CA]"
+                                >
+                                  <option value="">Select Sub-Category</option>
+                                  {availableSubCats.map((sub) => (
+                                    <option key={sub} value={sub}>
+                                      {sub}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              <div className={isNonPcs ? "sm:col-span-2" : "sm:col-span-2"}>
+                                <label className="block text-[9px] font-bold uppercase text-slate-900 mb-0.5">
+                                  Unit
+                                </label>
+                                <select
+                                  value={item.unit || 'pcs'}
+                                  onChange={(e) => updateItem(item.id || '', 'unit', e.target.value)}
+                                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-700 text-center focus:outline-none font-semibold"
+                                >
+                                  <option value="pcs">pcs</option>
+                                  <option value="box">box</option>
+                                  <option value="case">case</option>
+                                  <option value="pack">pack</option>
+                                  <option value="jar">jar</option>
+                                  <option value="dozen">dozen</option>
+                                  <option value="ctn">ctn</option>
+                                  <option value="kg">kg</option>
+                                  <option value="ltr">ltr</option>
+                                  <option value="gm">gm</option>
+                                </select>
+                              </div>
+
+                              {/* PCS / BOX & Sell in Pcs toggle when unit is non-pcs */}
+                              {isNonPcs && (
+                                <div className="sm:col-span-2 flex items-center gap-2">
+                                  <div className="flex-1">
+                                    <label className="block text-[9px] font-bold uppercase text-slate-900 mb-0.5" title="Number of individual pieces inside 1 box/case/pack">
+                                      Pcs / {item.unit || 'Box'}
+                                    </label>
+                                    <input
+                                      type="text"
+                                      inputMode="numeric"
+                                      value={
+                                        item.pcs_per_box !== undefined && item.pcs_per_box !== null
+                                          ? String(item.pcs_per_box)
+                                          : ''
+                                      }
+                                      onChange={(e) => updateItem(item.id || '', 'pcs_per_box', e.target.value)}
+                                      placeholder="1"
+                                      className="w-full text-center bg-indigo-50/50 border border-indigo-200 rounded-lg py-1 text-xs text-[#4338CA] font-bold focus:bg-white focus:outline-none focus:border-[#4338CA]"
+                                      title="Pieces per box"
+                                    />
+                                  </div>
+                                  <div className="pt-3">
+                                    <label
+                                      className="flex items-center gap-1 cursor-pointer select-none text-[10px] font-bold text-slate-900 hover:text-slate-950"
+                                      title="Inward and sell in individual pieces (pcs)"
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={item.sell_in_pcs ?? (Number(item.pcs_per_box) > 1)}
+                                        onChange={(e) => updateItem(item.id || '', 'sell_in_pcs', e.target.checked)}
+                                        className="rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA] w-3.5 h-3.5 cursor-pointer"
+                                      />
+                                      <span>Sell Pcs</span>
+                                    </label>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Row 3: Pricing, GST & Auto-Sync Commercials */}
+                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-12 gap-2 items-end pt-1 border-t border-slate-100 font-mono">
+                              {/* Qty */}
+                              <div>
+                                <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
+                                  Qty
+                                </label>
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={
+                                    item.quantity !== undefined && item.quantity !== null
+                                      ? item.quantity
+                                      : (item.qty !== undefined && item.qty !== null ? item.qty : '')
+                                  }
+                                  onChange={(e) =>
+                                    updateItem(item.id || '', 'quantity', e.target.value)
+                                  }
+                                  placeholder=""
+                                  className="w-full text-center bg-slate-50 border border-slate-200 rounded-lg py-1 text-xs text-slate-900 font-bold focus:bg-white focus:outline-none focus:border-[#4338CA]"
+                                />
+                              </div>
+
+                              {/* Free Qty */}
+                              <div>
+                                <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
+                                  Free Qty
+                                </label>
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={
+                                    item.free_qty !== undefined && item.free_qty !== null
+                                      ? item.free_qty
+                                      : ''
+                                  }
+                                  onChange={(e) =>
+                                    updateItem(item.id || '', 'free_qty', e.target.value)
+                                  }
+                                  placeholder="0"
+                                  title={freeQtyNum > 0 ? `Free Scheme Quantity: +${freeQtyNum} free units` : 'Free Scheme Quantity (e.g. 108+12)'}
+                                  className="w-full text-center bg-slate-50 border border-slate-200 rounded-lg py-1 text-xs text-[#0D9488] font-bold focus:bg-white focus:outline-none focus:border-[#0D9488]"
+                                />
+                              </div>
+
+                              {/* Buy Rate (Excl Tax) */}
+                              <div>
+                                <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
+                                  Buy Excl. Tax (₹)
+                                </label>
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={
+                                    item.price_without_tax !== undefined && item.price_without_tax !== null
+                                      ? item.price_without_tax
+                                      : (item.purchase_price !== undefined && item.purchase_price !== null
+                                        ? item.purchase_price
+                                        : '')
+                                  }
+                                  onChange={(e) =>
+                                    updateItem(item.id || '', 'price_without_tax', e.target.value)
+                                  }
+                                  placeholder=""
+                                  className="w-full text-right bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-[#4338CA]"
+                                />
+                              </div>
+
+                              {/* Discount (₹) */}
+                              <div>
+                                <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
+                                  Disc (₹)
+                                </label>
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={
+                                    item.discount !== undefined && item.discount !== null
+                                      ? item.discount
+                                      : ''
+                                  }
+                                  onChange={(e) =>
+                                    updateItem(item.id || '', 'discount', e.target.value)
+                                  }
+                                  placeholder=""
+                                  className="w-full text-right bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-[#4338CA]"
+                                />
+                              </div>
+
+                              {/* Discount % */}
+                              <div>
+                                <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
+                                  Disc %
+                                </label>
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={
+                                    item.discount_percent !== undefined && item.discount_percent !== null
+                                      ? item.discount_percent
+                                      : ''
+                                  }
+                                  onChange={(e) =>
+                                    updateItem(item.id || '', 'discount_percent', e.target.value)
+                                  }
+                                  placeholder=""
+                                  className="w-full text-right bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-[#4338CA]"
+                                />
+                              </div>
+
+                              {/* GST % */}
+                              <div>
+                                <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
+                                  GST %
+                                </label>
+                                <select
+                                  value={item.gst_rate}
+                                  onChange={(e) =>
+                                    updateItem(
+                                      item.id || '',
+                                      'gst_rate',
+                                      parseInt(e.target.value) || 0
+                                    )
+                                  }
+                                  className="w-full text-center bg-slate-50 border border-slate-200 rounded-lg py-1 text-xs text-slate-800 font-semibold focus:outline-none"
+                                >
+                                  <option value={0}>0%</option>
+                                  <option value={5}>5%</option>
+                                  <option value={12}>12%</option>
+                                  <option value={18}>18%</option>
+                                  <option value={28}>28%</option>
+                                </select>
+                              </div>
+
+                              {/* GST Amt (₹) Readout & CGST/SGST Split */}
+                              <div>
+                                <label
+                                  className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5"
+                                  title="GST Rupee Amount and Tax Split"
+                                >
+                                  GST Amt (₹)
+                                </label>
+                                <div
+                                  className="w-full text-right bg-slate-50 border border-slate-200 rounded-lg px-2 py-0.5 font-mono"
+                                  title={
+                                    isInterState
+                                      ? `IGST ${gstNum}%: ₹${lineTaxAmt.toFixed(2)}`
+                                      : `CGST ${halfGstRate}%: ₹${halfTaxAmt.toFixed(2)} | SGST ${halfGstRate}%: ₹${halfTaxAmt.toFixed(2)}`
+                                  }
+                                >
+                                  <div className="font-bold text-slate-900 text-xs">
+                                    ₹{lineTaxAmt.toFixed(2)}
+                                  </div>
+                                  <div className="text-[9px] font-sans font-semibold text-slate-700 truncate leading-none mt-0.5">
+                                    {isInterState
+                                      ? `IGST ${gstNum}%`
+                                      : `C:${halfGstRate}% S:${halfGstRate}%`}
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Buy Rate (Incl Tax) */}
+                              <div>
+                                <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
+                                  Buy Incl. Tax (₹)
+                                </label>
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={
+                                    item.price_after_tax !== undefined && item.price_after_tax !== null && item.price_after_tax !== ''
+                                      ? String(item.price_after_tax)
+                                      : (effectiveUnitInclTax > 0 ? String(effectiveUnitInclTax) : '')
+                                  }
+                                  onChange={(e) =>
+                                    updateItem(item.id || '', 'price_after_tax', e.target.value)
+                                  }
+                                  placeholder=""
+                                  title={
+                                    freeQtyNum > 0
+                                      ? `Effective Landing Cost: ₹${effectiveUnitInclTax} (factoring in ${freeQtyNum} free units)`
+                                      : `Buy Rate Incl. Tax: ₹${effectiveUnitInclTax}`
+                                  }
+                                  className="w-full text-right bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-[#0D9488] font-bold focus:bg-white focus:outline-none focus:border-[#0D9488]"
+                                />
+                              </div>
+
+                              {/* MRP / Sell */}
+                              <div>
+                                <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
+                                  MRP / Sell (₹)
+                                </label>
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={item.mrp !== null && item.mrp !== undefined ? item.mrp : ''}
+                                  onChange={(e) =>
+                                    updateItem(item.id || '', 'mrp', e.target.value)
+                                  }
+                                  placeholder=""
+                                  className="w-full text-right bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-[#4338CA] font-bold focus:bg-white focus:outline-none focus:border-[#4338CA]"
+                                />
+                              </div>
+
+                              {/* Total Excl. Tax (₹) */}
+                              <div>
+                                <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
+                                  Total Excl. (₹)
+                                </label>
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={
+                                    item.amount !== undefined && item.amount !== null
+                                      ? item.amount
+                                      : (item.total_amount !== undefined && item.total_amount !== null
+                                        ? item.total_amount
+                                        : '')
+                                  }
+                                  onChange={(e) =>
+                                    updateItem(item.id || '', 'amount', e.target.value)
+                                  }
+                                  placeholder=""
+                                  className="w-full text-right bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-900 font-bold focus:bg-white focus:outline-none focus:border-[#4338CA]"
+                                />
+                              </div>
+
+                              {/* Total Incl. Tax (₹) */}
+                              <div>
+                                <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
+                                  Total Incl. (₹)
+                                </label>
+                                <input
+                                  type="text"
+                                  readOnly
+                                  value={totalInclTax > 0 ? totalInclTax.toFixed(2) : ''}
+                                  placeholder="—"
+                                  className="w-full text-right bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 text-xs text-[#0D9488] font-bold focus:outline-none cursor-default"
+                                />
+                              </div>
+
+                              {/* Margin % */}
+                              <div>
+                                <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
+                                  Margin %
+                                </label>
+                                <input
+                                  type="text"
+                                  readOnly
+                                  value={marginPct !== null ? `${marginPct}%` : ''}
+                                  placeholder="—"
+                                  className={`w-full text-center border rounded-lg px-2 py-1 text-xs font-bold focus:outline-none cursor-default ${marginPct === null
+                                    ? 'bg-slate-50 border-slate-200 text-slate-400'
+                                    : marginPct >= 0
+                                      ? 'bg-teal-50/60 border-teal-200 text-[#0D9488]'
+                                      : 'bg-rose-50 border-rose-200 text-rose-600'
+                                    }`}
+                                  title={
+                                    marginPct !== null
+                                      ? `Margin: ${marginPct}% (Net Landing Cost: ₹${effectiveUnitInclTax.toFixed(2)}, MRP: ₹${mrpNum.toFixed(2)})`
+                                      : 'Enter MRP to calculate margin %'
+                                  }
+                                />
+                              </div>
+                            </div>
+
+                            {/* Box-to-Pieces Conversion Live Preview Strip */}
+                            {isSellingInPcs && pcsPerBox > 1 && (
+                              <div className="mt-2.5 px-3 py-2 rounded-xl bg-indigo-50/50 border border-indigo-100 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="px-1.5 py-0.5 rounded-md bg-[#4338CA] text-white text-[10px] font-bold font-sans tracking-wide">
+                                    1 {String(item.unit || 'BOX').toUpperCase()} = {pcsPerBox} PCS
+                                  </span>
+                                  <span className="text-slate-600 font-medium font-sans">
+                                    Stock Inward: <strong className="text-slate-900 font-mono font-bold">{totalInwardPieces} pcs</strong>
+                                    {freeQtyNum > 0 && (
+                                      <span className="text-[#0D9488] font-semibold text-[11px] ml-1">
+                                        ({qNum * pcsPerBox} paid + {freeQtyNum * pcsPerBox} free)
+                                      </span>
+                                    )}
+                                  </span>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <div className="text-slate-600 font-sans">
+                                    Cost/Pc: <strong className="text-[#0D9488] font-mono font-bold">₹{landingCostPerPiece.toFixed(2)}</strong>
+                                  </div>
+
+                                  <div className="flex items-center gap-1.5 font-sans">
+                                    <span className="text-slate-600 text-[11px] font-semibold">Sell/Pc:</span>
+                                    <div className="relative">
+                                      <span className="absolute left-1.5 top-1 text-[10px] text-slate-400 font-mono">₹</span>
+                                      <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={
+                                          item.piece_selling_price !== undefined && item.piece_selling_price !== null
+                                            ? String(item.piece_selling_price)
+                                            : (defaultSellPerPiece > 0 ? defaultSellPerPiece.toFixed(2) : '')
+                                        }
+                                        onChange={(e) => updateItem(item.id || '', 'piece_selling_price', e.target.value)}
+                                        placeholder={defaultSellPerPiece > 0 ? defaultSellPerPiece.toFixed(2) : '0.00'}
+                                        className="w-20 text-right bg-white border border-indigo-200 rounded-lg pl-4 pr-1.5 py-0.5 text-xs text-[#4338CA] font-mono font-bold focus:outline-none focus:border-[#4338CA]"
+                                        title="Override retail selling price per piece"
+                                      />
+                                    </div>
+                                    {pieceMarginPct !== null && (
+                                      <span
+                                        className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${pieceMarginPct >= 0
+                                          ? 'bg-teal-50 border border-teal-200 text-[#0D9488]'
+                                          : 'bg-rose-50 border border-rose-200 text-rose-600'
+                                          }`}
+                                        title={`Per-piece margin: ${pieceMarginPct}% (Cost: ₹${landingCostPerPiece.toFixed(2)}, Sell: ₹${effectiveSellPerPiece.toFixed(2)})`}
+                                      >
+                                        {pieceMarginPct}% margin
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Live Totals & GST Slabs Summary Breakdown */}
+                {items.length > 0 && (
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 font-mono text-xs">
+                    {/* GST Slab Badges Breakdown */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200">
+                      <div className="flex items-center gap-1.5 font-sans font-bold text-slate-900">
+                        <Receipt className="w-3.5 h-3.5 text-[#0D9488]" />
+                        <span>GST % Breakdown:</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {gstBreakdown.map((slab) => {
+                          const halfTax = Math.round((slab.tax / 2) * 100) / 100;
+                          const halfRate = slab.rate / 2;
+                          return (
+                            <span
+                              key={slab.rate}
+                              className={`px-2.5 py-1 rounded-lg border text-xs font-bold ${slab.tax > 0
+                                ? 'bg-teal-50 border-teal-200 text-slate-900'
+                                : 'bg-white border-slate-200 text-slate-400'
+                                }`}
+                            >
+                              <span className="text-[#0D9488] font-black">{slab.rate}%:</span>{' '}
+                              <span>₹{slab.tax.toFixed(2)}</span>
+                              {slab.tax > 0 && (
+                                <span className="text-[10px] text-slate-700 font-semibold ml-1.5">
+                                  {isInterState ? (
+                                    `(IGST: ₹${slab.tax.toFixed(2)})`
+                                  ) : (
+                                    `(CGST ${halfRate}%: ₹${halfTax.toFixed(2)} + SGST ${halfRate}%: ₹${halfTax.toFixed(2)})`
+                                  )}
+                                </span>
+                              )}
+                              {slab.taxable > 0 && (
+                                <span className="text-[10px] text-slate-500 font-normal ml-1">
+                                  (on ₹{slab.taxable})
+                                </span>
+                              )}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Whole-Bill Cash Discount & Round Off Controls Strip */}
+                    <div className="p-3.5 bg-slate-50/80 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+                      {/* Cash Discount */}
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-bold text-slate-900 uppercase tracking-wider">
+                          Cash Discount:
+                        </span>
+                        <div className="flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCashDiscountMode('%');
+                              if (cashDiscountAmount) {
+                                const gross = totalAmountWithTax;
+                                if (gross > 0) {
+                                  setCashDiscountPercent(((Number(cashDiscountAmount) / gross) * 100).toFixed(2));
+                                }
+                              }
+                            }}
+                            className={`px-2.5 py-1 text-xs font-bold transition-colors ${cashDiscountMode === '%'
+                              ? 'bg-[#4338CA] text-white'
+                              : 'bg-slate-100 text-slate-600 hover:text-slate-900'
+                              }`}
+                          >
+                            %
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCashDiscountMode('₹');
+                              if (cashDiscountPercent) {
+                                const gross = totalAmountWithTax;
+                                setCashDiscountAmount(((gross * Number(cashDiscountPercent)) / 100).toFixed(2));
+                              }
+                            }}
+                            className={`px-2.5 py-1 text-xs font-bold transition-colors ${cashDiscountMode === '₹'
+                              ? 'bg-[#4338CA] text-white'
+                              : 'bg-slate-100 text-slate-600 hover:text-slate-900'
+                              }`}
+                          >
+                            ₹
+                          </button>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={cashDiscountMode === '%' ? cashDiscountPercent : cashDiscountAmount}
+                            onChange={(e) => {
+                              const val = sanitizeDecimalInput(e.target.value);
+                              if (cashDiscountMode === '%') {
+                                setCashDiscountPercent(val);
+                                const gross = totalAmountWithTax;
+                                const amt = val ? (gross * Number(val)) / 100 : 0;
+                                setCashDiscountAmount(amt > 0 ? amt.toFixed(2) : '');
+                              } else {
+                                setCashDiscountAmount(val);
+                                const gross = totalAmountWithTax;
+                                const pct = val && gross > 0 ? (Number(val) / gross) * 100 : 0;
+                                setCashDiscountPercent(pct > 0 ? pct.toFixed(2) : '');
+                              }
+                            }}
+                            placeholder="0.00"
+                            className="w-20 px-2 py-1 text-xs font-mono font-bold text-slate-900 focus:outline-none text-right"
+                          />
+                        </div>
+                        {computedCashDiscountAmount > 0 && (
+                          <span className="text-xs font-mono font-bold text-[#0D9488]">
+                            -₹{computedCashDiscountAmount.toFixed(2)}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Round Off */}
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-bold text-slate-900 uppercase tracking-wider">
+                          Round Off (₹):
+                        </span>
+                        <div className="flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={roundOff}
+                            onChange={(e) => {
+                              const val = e.target.value.replace(/[^0-9.-]/g, '');
+                              setRoundOff(val);
+                            }}
+                            placeholder="0.00"
+                            className="w-20 px-2 py-1 text-xs font-mono font-bold text-slate-900 focus:outline-none text-right"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const autoRo = Math.round(rawAfterCashDiscount) - rawAfterCashDiscount;
+                              setRoundOff(autoRo.toFixed(2));
+                            }}
+                            className="px-2.5 py-1 text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border-l border-slate-200 transition-colors"
+                            title="Auto round off to nearest integer ₹"
+                          >
+                            Auto
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Primary Financial Totals Strip */}
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-center sm:text-left">
+                      <div>
+                        <span className="text-[10px] uppercase font-sans text-slate-900 font-semibold block">
+                          Total Units
+                        </span>
+                        <span className="font-bold text-slate-900 text-sm">
+                          {totalUnits} units
+                        </span>
+                      </div>
+
+                      <div>
+                        <span className="text-[10px] uppercase font-sans text-slate-900 font-semibold block">
+                          Total Without Tax
+                        </span>
+                        <span className="font-bold text-slate-900 text-sm">
+                          ₹{totalAmountWithoutTax.toFixed(2)}
+                        </span>
+                      </div>
+
+                      <div>
+                        <span className="text-[10px] uppercase font-sans text-slate-900 font-semibold block">
+                          Total Tax (GST)
+                        </span>
+                        <span className="font-bold text-[#0D9488] text-sm block">
+                          +₹{totalTaxAmount.toFixed(2)}
+                        </span>
+                        {totalTaxAmount > 0 && (
+                          <span className="text-[10px] font-mono text-slate-800 font-semibold block mt-0.5">
+                            {isInterState
+                              ? `IGST: ₹${totalTaxAmount.toFixed(2)}`
+                              : `CGST: ₹${(totalTaxAmount / 2).toFixed(2)} | SGST: ₹${(totalTaxAmount / 2).toFixed(2)}`}
+                          </span>
+                        )}
+                      </div>
+
+                      <div>
+                        <span className="text-[10px] uppercase font-sans text-slate-900 font-semibold block">
+                          Adjustments
+                        </span>
+                        <span className="font-bold text-slate-700 text-xs font-mono">
+                          {computedCashDiscountAmount > 0 && <span className="text-[#0D9488] block">-₹{computedCashDiscountAmount.toFixed(2)} CD</span>}
+                          {roundOffAmount !== 0 && (
+                            <span className="text-slate-500 block">
+                              {roundOffAmount > 0 ? `+₹${roundOffAmount.toFixed(2)}` : `-₹${Math.abs(roundOffAmount).toFixed(2)}`} RO
+                            </span>
+                          )}
+                          {computedCashDiscountAmount === 0 && roundOffAmount === 0 && <span className="text-slate-400">₹0.00</span>}
+                        </span>
+                      </div>
+
+                      <div>
+                        <span className="text-[10px] uppercase font-sans text-slate-900 font-semibold block">
+                          Grand Total
+                        </span>
+                        <span className="font-black text-[#4338CA] text-base">
+                          ₹{finalGrandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Invoice Comment & Auto-Debit Note Preview Card (Whenever >= 1 item is marked Cut / Short) */}
+                {cutSummary && (
+                  <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-300 space-y-3 font-sans text-xs shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-amber-200">
+                      <div className="flex items-center gap-2">
+                        <div className="w-8 h-8 rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center text-amber-900 shrink-0">
+                          <Scissors className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <h4 className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                            <span>⚡ Cut / Short Delivery Detected — Instant Auto-Debit Note Workflow</span>
+                          </h4>
+                          <p className="text-[11px] text-slate-600">
+                            {cutSummary.count} item{cutSummary.count > 1 ? 's' : ''} marked as Cut / Short. Full purchase will be saved, followed by an immediate debit note stock deduction.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="px-2.5 py-1 rounded-xl bg-white border border-amber-200 text-slate-700 text-xs font-mono">
+                          Taxable: <strong className="text-slate-900">₹{cutSummary.taxable.toFixed(2)}</strong>
+                        </div>
+                        <div className="px-2.5 py-1 rounded-xl bg-white border border-amber-200 text-slate-700 text-xs font-mono">
+                          GST: <strong className="text-[#0D9488]">₹{cutSummary.gst.toFixed(2)}</strong>
+                        </div>
+                        <div className="px-2.5 py-1 rounded-xl bg-white border border-amber-200 text-slate-700 text-xs font-mono font-bold">
+                          Debit Note Total: <strong className="text-rose-600">-₹{cutSummary.total.toFixed(2)}</strong>
+                        </div>
+                        <div className="px-2.5 py-1 rounded-xl bg-indigo-50 border border-indigo-200 text-[#4338CA] text-xs font-mono font-bold">
+                          Stock Deducted: {cutSummary.unitsDeducted} units
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Editable Bill Comment / Remark */}
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-900 mb-1">
+                        Invoice Comment / Claim Remark (Stored on Bill & Printed on Debit Note):
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={billRemarks}
+                        onChange={(e) => {
+                          setBillRemarks(e.target.value);
+                          setIsAutoRemarkEdited(true);
+                        }}
+                        placeholder="e.g. Cut / short delivered on invoice: Amul Cheese (2 Pcs) — ₹266.22 incl. GST"
+                        className="w-full bg-white border border-amber-300 rounded-xl p-2.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA]"
+                      />
+                      <p className="text-[10px] text-slate-500 mt-1">
+                        Full inward stock is booked for GSTR-2B compliance, and {cutSummary.unitsDeducted} cut units are immediately deducted to keep physical stock and vendor balance 100% accurate.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Commit Stock Action Button: Primary #4338CA */}
+                <div className="flex flex-col sm:flex-row items-center gap-3">
+                  {editingBillId && (
+                    <button
+                      type="button"
+                      onClick={handleCancelEditBill}
+                      className="w-full sm:w-auto py-3.5 px-5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs uppercase tracking-wider transition-colors border border-slate-200 shrink-0"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleSaveToStoreStock}
+                    disabled={isSavingStock || items.length === 0}
+                    className="w-full flex-1 py-3.5 px-4 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-md hover:shadow-lg disabled:opacity-50"
+                  >
+                    {isSavingStock ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Synchronizing Suppliers & Product Master...</span>
+                      </>
+                    ) : (
+                      <>
+                        <PackageCheck className="w-4 h-4" />
+                        <span>
+                          {editingBillId
+                            ? `Update Purchase Bill #${billNumber || editingBillId} (${items.length} Items)`
+                            : `+ Inward to Product Master & Save Bill (${items.length} Items)`}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                Track outgoing settlements, cash/UPI vouchers, and balance clearances to wholesale distributors
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 self-start sm:self-auto">
-              <button
-                type="button"
-                onClick={openNewPaymentModal}
-                className="px-3 py-1.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>+ Record Payment</span>
-              </button>
-              <button
-                type="button"
-                onClick={fetchPayments}
-                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors"
-                title="Refresh payments"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${loadingPayments ? 'animate-spin' : ''}`} />
-              </button>
             </div>
           </div>
+        )}
 
-          {/* Top KPI Cards */}
-          {(() => {
-            const totalOutstandingPayables = savedBills.reduce((acc, b) => {
-              const grandTotal = Number(b.grand_total || 0);
-              const paid = Number(b.paid_amount || 0);
-              const linkedDn = debitNotes.find(
-                (dn) =>
-                  dn.purchase_bill_id === b.id ||
-                  (b.linked_debit_note_id && dn.id === b.linked_debit_note_id) ||
-                  (dn.invoiceNumber && dn.invoiceNumber === b.bill_number)
-              );
-              const dnAmt = Number(linkedDn?.total_amount ?? linkedDn?.amount ?? b.short_claim_amount ?? 0);
-              return acc + Math.max(0, grandTotal - paid - dnAmt);
-            }, 0);
-            const totalSettledPayments = payments.reduce((acc, p) => acc + Number(p.amount || 0), 0);
-            const pendingBillsCount = savedBills.filter((b) => {
-              const linkedDn = debitNotes.find(
-                (dn) =>
-                  dn.purchase_bill_id === b.id ||
-                  (b.linked_debit_note_id && dn.id === b.linked_debit_note_id) ||
-                  (dn.invoiceNumber && dn.invoiceNumber === b.bill_number)
-              );
-              const dnAmt = Number(linkedDn?.total_amount ?? linkedDn?.amount ?? b.short_claim_amount ?? 0);
-              return Number(b.grand_total || 0) - Number(b.paid_amount || 0) - dnAmt > 0.01;
-            }).length;
-
-            return (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="p-4 rounded-2xl bg-[#F4F6F9] border border-slate-200 space-y-1">
-                  <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold">
-                    <span>Total Payables Outstanding</span>
-                    <Landmark className="w-4 h-4 text-rose-600" />
-                  </div>
-                  <div className="text-xl font-black font-mono text-nivo-rose">
-                    ₹{totalOutstandingPayables.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </div>
-                  <div className="text-[10px] text-slate-500">
-                    Across {pendingBillsCount} pending purchase {pendingBillsCount === 1 ? 'bill' : 'bills'}
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-[#F4F6F9] border border-slate-200 space-y-1">
-                  <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold">
-                    <span>Total Settled / Paid</span>
-                    <CheckCircle2 className="w-4 h-4 text-[#0D9488]" />
-                  </div>
-                  <div className="text-xl font-black font-mono text-[#0D9488]">
-                    ₹{totalSettledPayments.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </div>
-                  <div className="text-[10px] text-slate-500">
-                    Logged across {payments.length} payment {payments.length === 1 ? 'voucher' : 'vouchers'}
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-[#F4F6F9] border border-slate-200 space-y-1">
-                  <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold">
-                    <span>Registered Vendors</span>
-                    <Building2 className="w-4 h-4 text-[#4338CA]" />
-                  </div>
-                  <div className="text-xl font-black font-mono text-[#0F172A]">
-                    {suppliersList.length}
-                  </div>
-                  <div className="text-[10px] text-slate-500">
-                    Active wholesale distributors & stockists
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* 1. DUE & UPCOMING VENDOR BILLS ALERT & MULTI-BILL CHEQUE SELECTOR */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3.5">
+        {/* HUB TAB 2: INVOICES LEDGER */}
+        {hubTab === 'ledger' && (
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700">
-                  <Calendar className="w-4 h-4" />
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
+                    <FileText className="w-4 h-4 text-[#4338CA]" />
+                    <span>Invoices Ledger</span>
+                  </h3>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold bg-indigo-50 text-[#4338CA] border border-indigo-200">
+                    {savedBills.length} {savedBills.length === 1 ? 'invoice' : 'invoices'}
+                  </span>
                 </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h4 className="text-xs font-bold text-[#0F172A]">
-                      Due & Upcoming Vendor Bills
-                    </h4>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                      {dueAndUpcomingBills.length} unpaid / partial
-                    </span>
-                    {dueAndUpcomingBills.filter((item) => item.statusTag === 'overdue').length > 0 && (
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold bg-rose-50 text-rose-600 border border-rose-200 flex items-center gap-1">
-                        <AlertCircle className="w-3 h-3" />
-                        {dueAndUpcomingBills.filter((item) => item.statusTag === 'overdue').length} Overdue
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[10px] text-slate-500">
-                    Sorted by urgency (overdue first) • Select single or multiple bills to print CTS-2010 bank cheques
-                  </p>
-                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Audit trail of inward wholesale invoices, attached documents, and verified stock entries
+                </p>
               </div>
 
-              {/* Vendor Filter Dropdown */}
               <div className="flex items-center gap-2 self-start sm:self-auto">
-                <label className="text-[11px] font-bold text-slate-600">Filter Vendor:</label>
-                <select
-                  value={dueVendorFilter}
-                  onChange={(e) => {
-                    setDueVendorFilter(e.target.value);
-                    setSelectedDueBillIds([]);
-                  }}
-                  className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                <button
+                  type="button"
+                  onClick={() => setHubTab('new-purchase')}
+                  className="px-3 py-1.5 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors"
                 >
-                  <option value="">All Vendors ({dueAndUpcomingBills.length})</option>
-                  {suppliersList.map((s) => (
-                    <option key={s.id || s.name} value={s.id || s.name}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>+ Inward New Bill</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={fetchSavedBills}
+                  className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors"
+                  title="Refresh invoices"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingSavedBills ? 'animate-spin' : ''}`} />
+                </button>
               </div>
             </div>
 
-            {/* Selection Action Bar (Appears when >= 1 bill selected) */}
-            {selectedDueBillIds.length > 0 && (
-              <div className="px-4 py-2.5 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#4338CA]">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>
-                    <strong>{selectedDueBillIds.length}</strong> bill{selectedDueBillIds.length > 1 ? 's' : ''} selected
-                  </span>
-                  <span>•</span>
-                  <span>
-                    Total Due: <strong className="font-mono text-slate-900">₹{totalSelectedDueBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
-                  </span>
-                </div>
+            {/* Search Filter Strip */}
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={ledgerSearchQuery}
+                  onChange={(e) => setLedgerSearchQuery(e.target.value)}
+                  placeholder="Search ledger by supplier name, invoice #, or GSTIN..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                />
+              </div>
+              {ledgerSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setLedgerSearchQuery('')}
+                  className="px-2 py-1 text-[11px] text-slate-500 hover:text-slate-900 font-semibold"
+                >
+                  Clear filter
+                </button>
+              )}
+            </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedDueBillIds([])}
-                    className="px-2.5 py-1 text-[11px] font-bold text-slate-500 hover:text-slate-800 transition-colors"
-                  >
-                    Clear Selection
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setChequePrinterOpen(true)}
-                    className="px-3 py-1.5 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
-                  >
-                    <Printer className="w-3.5 h-3.5" />
-                    <span>Print Cheque for Selected ({selectedDueBillIds.length})</span>
-                  </button>
+            {/* Table or Empty State */}
+            {savedBills.length === 0 ? (
+              <div className="py-12 text-center space-y-3">
+                <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA] mx-auto">
+                  <FileText className="w-6 h-6" />
                 </div>
+                <div>
+                  <h4 className="text-xs font-bold text-[#0F172A]">No Inward Invoices Recorded Yet</h4>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Scan or upload your first distributor invoice to create an entry in the ledger.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setHubTab('new-purchase')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#4338CA] text-white text-xs font-bold shadow-2xs hover:bg-[#3730A3]"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Inward First Bill</span>
+                </button>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 text-[10px] uppercase font-bold text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th className="py-3 px-3">Date</th>
+                      <th className="py-3 px-3">Invoice #</th>
+                      <th className="py-3 px-3">Supplier / Vendor</th>
+                      <th className="py-3 px-3">GSTIN</th>
+                      <th className="py-3 px-3 text-center">Items</th>
+                      <th className="py-3 px-3 text-right">Taxable</th>
+                      <th className="py-3 px-3 text-right">GST</th>
+                      <th className="py-3 px-3 text-right">Grand Total</th>
+                      <th className="py-3 px-3 text-center">Payment Status</th>
+                      <th className="py-3 px-3 text-center">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {savedBills
+                      .filter((bill) => {
+                        if (!ledgerSearchQuery.trim()) return true;
+                        const q = ledgerSearchQuery.toLowerCase();
+                        return (
+                          (bill.supplier_name || '').toLowerCase().includes(q) ||
+                          (bill.bill_number || (bill as any).invoice_number || '').toLowerCase().includes(q) ||
+                          (bill.supplier_gstin || (bill as any).gstin || '').toLowerCase().includes(q)
+                        );
+                      })
+                      .map((bill) => {
+                        const invoiceNum = bill.bill_number || (bill as any).invoice_number || '—';
+                        const vendorName = bill.supplier_name || (bill as any).seller_name || 'Vendor';
+                        const gstinVal = bill.supplier_gstin || (bill as any).gstin || '';
+                        const itemsCount = bill.total_items || (bill.items_json || []).length || 0;
+                        const grandTotalVal = Number(bill.grand_total ?? (bill as any).total_amount ?? 0);
+                        const gstVal = Number(bill.total_gst ?? (bill as any).tax_amount ?? 0);
+                        const taxableVal = Number(bill.subtotal ?? (grandTotalVal - gstVal));
+
+                        // Calculate live payment status from vendor_payments or bill.paid_amount
+                        const billPayments = payments.filter((p) => p.purchase_bill_id === bill.id);
+                        const sumPayments = billPayments.reduce((acc, p) => acc + Number(p.amount || 0), 0);
+                        const paidAmt = Number(bill.paid_amount || 0) || sumPayments;
+                        const linkedDn = debitNotes.find(
+                          (dn) =>
+                            dn.purchase_bill_id === bill.id ||
+                            (bill.linked_debit_note_id && dn.id === bill.linked_debit_note_id) ||
+                            (dn.invoiceNumber && dn.invoiceNumber === bill.bill_number)
+                        );
+                        const dnAmt = Number(linkedDn?.total_amount ?? linkedDn?.amount ?? bill.short_claim_amount ?? 0);
+                        const balanceDue = Math.max(0, grandTotalVal - paidAmt - dnAmt);
+                        const isPaid =
+                          (paidAmt + dnAmt >= grandTotalVal && grandTotalVal > 0) ||
+                          bill.payment_status === 'paid';
+                        const isPartial = !isPaid && (paidAmt > 0 || bill.payment_status === 'partial');
+
+                        return (
+                          <tr
+                            key={bill.id || bill.created_at}
+                            onClick={() => handleOpenBillDetails(bill)}
+                            className="hover:bg-indigo-50/30 cursor-pointer transition-colors group"
+                          >
+                            <td className="py-3 px-3 font-mono text-slate-700 text-[11px] whitespace-nowrap">
+                              {bill.bill_date || (bill as any).invoice_date || bill.created_at?.slice(0, 10)}
+                            </td>
+                            <td className="py-3 px-3 font-mono text-[11px] whitespace-nowrap">
+                              <span className="font-bold text-[#4338CA] block">{invoiceNum}</span>
+                              {(Number(bill.short_claim_amount || 0) > 0 ||
+                                bill.linked_debit_note_id ||
+                                (bill.remarks && bill.remarks.toLowerCase().includes('cut'))) && (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-300 text-[9px] font-bold mt-0.5">
+                                    <Scissors className="w-2.5 h-2.5 text-amber-700" />
+                                    <span>Short Claim • DN</span>
+                                    {Number(bill.short_claim_amount || 0) > 0 && (
+                                      <span className="font-mono text-rose-600 font-bold">
+                                        (-₹{Number(bill.short_claim_amount).toFixed(2)})
+                                      </span>
+                                    )}
+                                  </span>
+                                )}
+                            </td>
+                            <td className="py-3 px-3">
+                              <span className="font-bold text-[#0F172A] block">
+                                {vendorName}
+                              </span>
+                              {bill.supplier_address && (
+                                <span className="text-[10px] text-slate-400 truncate max-w-[200px] block">
+                                  {bill.supplier_address}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 font-mono text-slate-600 text-[11px]">
+                              {gstinVal ? (
+                                <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold border border-slate-200">
+                                  {gstinVal}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400 italic text-[11px]">—</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              <span className="inline-block font-mono font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px]">
+                                {itemsCount} items
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono text-slate-700">
+                              ₹{taxableVal.toFixed(2)}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono font-semibold text-[#0D9488]">
+                              +₹{gstVal.toFixed(2)}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono font-black text-[#0F172A] text-[13px]">
+                              ₹{grandTotalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </td>
+                            {/* Payment Status Column */}
+                            <td className="py-3 px-3 text-center whitespace-nowrap">
+                              {isPaid ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-[#0D9488] border border-teal-200 font-mono">
+                                  <CheckCircle2 className="w-3 h-3 text-[#0D9488]" />
+                                  <span>Paid{bill.paid_date ? ` on ${bill.paid_date}` : ''}</span>
+                                </span>
+                              ) : isPartial ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 font-mono">
+                                  <span>Paid ₹{paidAmt.toFixed(0)} • Bal ₹{balanceDue.toFixed(0)}</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 font-mono">
+                                  <span>Unpaid (₹{grandTotalVal.toFixed(0)})</span>
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              <div className="flex items-center justify-center gap-1.5">
+                                {!isPaid && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openRecordPaymentModalForBill(bill);
+                                    }}
+                                    className="px-2.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#0D9488] font-bold text-xs inline-flex items-center gap-1 transition-colors border border-teal-200"
+                                    title="Record Payment for this Bill"
+                                  >
+                                    <CreditCard className="w-3.5 h-3.5" />
+                                    <span>Pay</span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleOpenBillDetails(bill);
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs inline-flex items-center gap-1 transition-colors border border-slate-200"
+                                  title="View Bill Details"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>View</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleEditBill(bill);
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] font-bold text-xs inline-flex items-center gap-1 transition-colors border border-indigo-200"
+                                  title="Edit Inward Bill"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                  <span>Edit</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteBill(bill);
+                                  }}
+                                  className="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-nivo-rose font-bold text-xs inline-flex items-center transition-colors border border-rose-200"
+                                  title="Delete Bill"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
               </div>
             )}
+          </div>
+        )}
 
-            {/* Full-Length List of Due & Upcoming Bills (No inner scroll) */}
-            {dueAndUpcomingBills.length === 0 ? (
-              <div className="py-6 text-center text-xs text-slate-400">
-                All purchase bills are settled! No pending dues found.
+        {/* HUB TAB 3: VENDORS DIRECTORY */}
+        {hubTab === 'vendors' && (
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
+                    <Building2 className="w-4 h-4 text-[#4338CA]" />
+                    <span>Vendors Directory</span>
+                  </h3>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold bg-teal-50 text-[#0D9488] border border-teal-200">
+                    {suppliersList.length} verified
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Distributors, FMCG companies, and local stockists synchronized from your inward bills
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => setHubTab('new-purchase')}
+                  className="px-3 py-1.5 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>+ Inward Bill from Vendor</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={fetchSuppliers}
+                  className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors"
+                  title="Refresh vendors"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingSuppliers ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+            </div>
+
+            {/* Search Filter Strip */}
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={vendorSearchQuery}
+                  onChange={(e) => setVendorSearchQuery(e.target.value)}
+                  placeholder="Search vendors by name, GSTIN, phone, or address..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                />
+              </div>
+              {vendorSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setVendorSearchQuery('')}
+                  className="px-2 py-1 text-[11px] text-slate-500 hover:text-slate-900 font-semibold"
+                >
+                  Clear filter
+                </button>
+              )}
+            </div>
+
+            {/* Vendors Table or Empty State */}
+            {suppliersList.length === 0 ? (
+              <div className="py-12 text-center space-y-3">
+                <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-[#0D9488] mx-auto">
+                  <Building2 className="w-6 h-6" />
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold text-[#0F172A]">No Vendors Registered Yet</h4>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Vendors are automatically created and updated whenever you scan or inward a wholesale bill.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setHubTab('new-purchase')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#4338CA] text-white text-xs font-bold shadow-2xs hover:bg-[#3730A3]"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Inward First Bill</span>
+                </button>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-600 border-b border-slate-200">
                     <tr>
-                      <th className="py-2.5 px-3 w-8 text-center">
-                        <input
-                          type="checkbox"
-                          checked={
-                            dueAndUpcomingBills.length > 0 &&
-                            selectedDueBillIds.length === dueAndUpcomingBills.length
-                          }
-                          onChange={() => {
-                            if (selectedDueBillIds.length === dueAndUpcomingBills.length) {
-                              setSelectedDueBillIds([]);
-                            } else {
-                              setSelectedDueBillIds(
-                                dueAndUpcomingBills.map((item) => item.bill.id!).filter(Boolean)
-                              );
-                            }
-                          }}
-                          className="w-3.5 h-3.5 rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA] cursor-pointer"
-                          title="Select all due bills"
-                        />
-                      </th>
-                      <th className="py-2.5 px-3">Due Status</th>
-                      <th className="py-2.5 px-3">Bill # & Date</th>
-                      <th className="py-2.5 px-3">Wholesaler / Vendor</th>
-                      <th className="py-2.5 px-3">Due Date</th>
-                      <th className="py-2.5 px-3 text-right">Total Bill (₹)</th>
-                      <th className="py-2.5 px-3 text-right">Paid (₹)</th>
-                      <th className="py-2.5 px-3 text-right">Balance Due (₹)</th>
+                      <th className="py-2.5 px-3">Vendor / Wholesaler</th>
+                      <th className="py-2.5 px-3">GSTIN & Licensing</th>
+                      <th className="py-2.5 px-3">Bank Details</th>
+                      <th className="py-2.5 px-3">Contact & Address</th>
+                      <th className="py-2.5 px-3">Outstanding Balance</th>
                       <th className="py-2.5 px-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {dueAndUpcomingBills.map((item) => {
-                      const b = item.bill;
-                      const isSelected = b.id ? selectedDueBillIds.includes(b.id) : false;
+                    {suppliersList
+                      .filter((s) => {
+                        if (!vendorSearchQuery.trim()) return true;
+                        const q = vendorSearchQuery.toLowerCase();
+                        return (
+                          (s.name || '').toLowerCase().includes(q) ||
+                          (s.gstin || '').toLowerCase().includes(q) ||
+                          (s.phone || s.contact || '').toLowerCase().includes(q) ||
+                          (s.email || '').toLowerCase().includes(q) ||
+                          (s.address || '').toLowerCase().includes(q) ||
+                          (s.bank_name || '').toLowerCase().includes(q) ||
+                          (s.account_number || '').toLowerCase().includes(q)
+                        );
+                      })
+                      .map((supplier) => {
+                        const vendorBills = savedBills.filter(
+                          (b) =>
+                            (supplier.id && b.supplier_id === supplier.id) ||
+                            b.supplier_name?.toLowerCase() === supplier.name?.toLowerCase()
+                        );
+                        const totalBilled = vendorBills.reduce(
+                          (acc, b) => acc + Number(b.grand_total || 0),
+                          0
+                        );
+                        const vendorPaymentsList = payments.filter(
+                          (p) =>
+                            (supplier.id && p.supplier_id === supplier.id) ||
+                            p.supplier_name?.toLowerCase() === supplier.name?.toLowerCase()
+                        );
+                        const totalPaidFromPayments = vendorPaymentsList.reduce(
+                          (acc, p) => acc + Number(p.amount || 0),
+                          0
+                        );
+                        const totalPaidFromBills = vendorBills.reduce(
+                          (acc, b) => acc + Number(b.paid_amount || 0),
+                          0
+                        );
+                        const totalPaid = Math.max(totalPaidFromPayments, totalPaidFromBills);
+                        const vendorDebitNotesList = debitNotes.filter(
+                          (dn) =>
+                            (supplier.id && dn.supplier_id === supplier.id) ||
+                            (dn.supplierName && dn.supplierName.toLowerCase() === supplier.name.toLowerCase()) ||
+                            (dn.supplier_name && dn.supplier_name.toLowerCase() === supplier.name.toLowerCase())
+                        );
+                        const totalDebitNotesAmt = vendorDebitNotesList.reduce(
+                          (acc, dn) => acc + Number(dn.total_amount || dn.amount || 0),
+                          0
+                        );
+                        const outstandingDue = Math.max(
+                          0,
+                          Math.round((totalBilled - totalPaid - totalDebitNotesAmt) * 100) / 100
+                        );
 
-                      return (
-                        <tr
-                          key={b.id || b.bill_number}
-                          className={`transition-colors ${
-                            isSelected
-                              ? 'bg-indigo-50/40'
-                              : item.statusTag === 'overdue'
-                              ? 'bg-rose-50/20 hover:bg-rose-50/40'
-                              : 'hover:bg-slate-50/60'
-                          }`}
-                        >
-                          <td className="py-2.5 px-3 text-center">
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              onChange={() => {
-                                if (!b.id) return;
-                                setSelectedDueBillIds((prev) =>
-                                  prev.includes(b.id!)
-                                    ? prev.filter((id) => id !== b.id)
-                                    : [...prev, b.id!]
-                                );
-                              }}
-                              className="w-3.5 h-3.5 rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA] cursor-pointer"
-                            />
-                          </td>
-                          <td className="py-2.5 px-3 whitespace-nowrap">
-                            {item.statusTag === 'overdue' ? (
-                              <span className="px-2 py-0.5 rounded-full font-bold text-[10px] bg-rose-50 border border-rose-200 text-rose-600 inline-flex items-center gap-1">
-                                <span className="w-1.5 h-1.5 rounded-full bg-rose-600 animate-pulse" />
-                                Overdue by {Math.abs(item.daysDiff)} {Math.abs(item.daysDiff) === 1 ? 'day' : 'days'}
+                        return (
+                          <tr key={supplier.id || supplier.name} className="hover:bg-slate-50/60">
+                            <td className="py-2.5 px-3">
+                              <span className="font-bold text-[#0F172A] block">
+                                {supplier.name}
                               </span>
-                            ) : item.statusTag === 'today' ? (
-                              <span className="px-2 py-0.5 rounded-full font-bold text-[10px] bg-amber-50 border border-amber-200 text-amber-700">
-                                Due Today
-                              </span>
-                            ) : item.statusTag === 'upcoming' ? (
-                              <span className="px-2 py-0.5 rounded-full font-bold text-[10px] bg-indigo-50 border border-indigo-200 text-[#4338CA]">
-                                Due in {item.daysDiff} {item.daysDiff === 1 ? 'day' : 'days'}
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-full font-medium text-[10px] bg-slate-100 border border-slate-200 text-slate-600">
-                                Unpaid
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <div className="font-mono font-bold text-slate-900">
-                              #{b.bill_number}
-                            </div>
-                            <div className="text-[10px] text-slate-400 font-mono">
-                              {b.bill_date || b.created_at?.slice(0, 10)}
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <span className="font-bold text-[#0F172A] block">{b.supplier_name}</span>
-                            {b.supplier_gstin && (
-                              <span className="text-[10px] font-mono text-slate-400 block">
-                                {b.supplier_gstin}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
-                            {b.due_date ? (
-                              <span className="font-semibold text-slate-800">{b.due_date}</span>
-                            ) : (
-                              <span className="text-slate-400 text-[10px]">Not set</span>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900">
-                            ₹{Number(b.grand_total || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-mono text-slate-500">
-                            ₹{Number(b.paid_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-600 text-xs">
-                            ₹{item.remaining.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                          </td>
-                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (b.id) setSelectedDueBillIds([b.id]);
-                                setChequePrinterOpen(true);
-                              }}
-                              className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200 text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
-                            >
-                              <Printer className="w-3 h-3" />
-                              <span>Print Cheque</span>
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                              {supplier.email && (
+                                <span className="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5">
+                                  <Mail className="w-2.5 h-2.5" />
+                                  {supplier.email}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {supplier.gstin ? (
+                                <span className="px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200 text-[#0D9488] font-mono font-semibold text-[11px] block w-fit">
+                                  {supplier.gstin}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400 text-[10px] block">Unregistered</span>
+                              )}
+                              {supplier.fssai && (
+                                <span className="text-[10px] font-mono text-slate-500 mt-1 block">
+                                  FSSAI: {supplier.fssai}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {supplier.bank_name || supplier.account_number || supplier.ifsc_code ? (
+                                <div className="space-y-0.5">
+                                  {supplier.bank_name && (
+                                    <span className="font-semibold text-slate-800 block text-xs">
+                                      {supplier.bank_name}
+                                    </span>
+                                  )}
+                                  {supplier.account_number && (
+                                    <span className="font-mono text-[10px] text-slate-600 block">
+                                      A/C: {supplier.account_number}
+                                    </span>
+                                  )}
+                                  {supplier.ifsc_code && (
+                                    <span className="font-mono text-[10px] text-[#0D9488] font-bold block">
+                                      IFSC: {supplier.ifsc_code}
+                                    </span>
+                                  )}
+                                  {supplier.bank_branch && (
+                                    <span className="text-[9px] text-slate-400 block">
+                                      {supplier.bank_branch}
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-slate-400 text-[10px]">No bank saved</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="font-mono text-slate-700 text-xs">
+                                {supplier.phone || supplier.contact || '—'}
+                              </div>
+                              {supplier.address && (
+                                <div className="text-[11px] text-slate-500 max-w-xs truncate mt-0.5">
+                                  {supplier.address}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {totalBilled === 0 ? (
+                                <span className="text-slate-400 text-[11px] font-mono">No bills</span>
+                              ) : outstandingDue > 0 ? (
+                                <div>
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold font-mono bg-rose-50 border border-rose-200 text-nivo-rose">
+                                    ₹{outstandingDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })} Due
+                                  </span>
+                                  <span className="block text-[10px] text-slate-400 font-mono mt-0.5">
+                                    Billed: ₹{totalBilled.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                                  </span>
+                                </div>
+                              ) : (
+                                <div>
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold font-mono bg-teal-50 border border-teal-200 text-[#0D9488]">
+                                    ₹0 Settled
+                                  </span>
+                                  <span className="block text-[10px] text-slate-400 font-mono mt-0.5">
+                                    All {vendorBills.length} bills cleared
+                                  </span>
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-right">
+                              <div className="flex items-center justify-end gap-1.5">
+                                {outstandingDue > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setPaySupplierId(supplier.id || '');
+                                      setPayBillId('');
+                                      setPayAmount(outstandingDue.toFixed(2));
+                                      setPayDate(new Date().toISOString().slice(0, 10));
+                                      setPayMode('Cash');
+                                      setPayRef('');
+                                      setPayNotes('');
+                                      setPaymentModalOpen(true);
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#0D9488] border border-teal-200 text-[11px] font-bold transition-colors"
+                                    title="Record Payment to this vendor"
+                                  >
+                                    Pay
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => openEditSupplierModal(supplier)}
+                                  className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors"
+                                  title="Edit Vendor"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteSupplier(supplier)}
+                                  className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-nivo-rose border border-rose-200 transition-colors"
+                                  title="Delete Vendor"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setLedgerSearchQuery(supplier.name);
+                                    setHubTab('ledger');
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition-colors border border-slate-200"
+                                  title="View invoices from this supplier"
+                                >
+                                  Invoices
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSupplierName(supplier.name);
+                                    if (supplier.gstin) setSupplierGstin(supplier.gstin);
+                                    if (supplier.address) setSupplierAddress(supplier.address);
+                                    if (supplier.phone || supplier.contact)
+                                      setSupplierContact(supplier.phone || supplier.contact || '');
+                                    if (supplier.email) setSupplierEmail(supplier.email);
+                                    if (supplier.fssai) setSupplierFssai(supplier.fssai);
+                                    if (supplier.bank_name) setSupplierBankName(supplier.bank_name);
+                                    if (supplier.account_number) setSupplierAccountNumber(supplier.account_number);
+                                    if (supplier.ifsc_code) setSupplierIfscCode(supplier.ifsc_code);
+                                    if (supplier.bank_branch) setSupplierBankBranch(supplier.bank_branch);
+                                    setHubTab('new-purchase');
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200 text-[11px] font-bold transition-colors"
+                                  title="Inward new bill from this supplier"
+                                >
+                                  + Inward Bill
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                   </tbody>
                 </table>
               </div>
             )}
           </div>
+        )}
 
-          {/* 2. SUB-VIEW NAVIGATION: ALL PAYMENTS VS CHEQUE REGISTER */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
-            <div className="flex items-center gap-2 border-b border-slate-200 sm:border-0 pb-2 sm:pb-0">
-              <button
-                type="button"
-                onClick={() => setPaymentsSubView('all')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                  paymentsSubView === 'all'
-                    ? 'bg-[#4338CA] text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
-              >
-                All Payment Vouchers ({payments.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setPaymentsSubView('cheque-register')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
-                  paymentsSubView === 'cheque-register'
-                    ? 'bg-[#4338CA] text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Cheque Register ({chequePaymentsList.length})</span>
-              </button>
+        {/* HUB TAB: VENDOR PAYMENTS */}
+        {hubTab === 'payments' && (
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-5 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
+                    <CreditCard className="w-4 h-4 text-[#4338CA]" />
+                    <span>Vendor Payments & Settlements</span>
+                  </h3>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold bg-teal-50 text-[#0D9488] border border-teal-200">
+                    {payments.length} vouchers
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Track outgoing settlements, cash/UPI vouchers, and balance clearances to wholesale distributors
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={openNewPaymentModal}
+                  className="px-3 py-1.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>+ Record Payment</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={fetchPayments}
+                  className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors"
+                  title="Refresh payments"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingPayments ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
             </div>
 
-            {/* Quick Filter Search */}
-            <div className="relative flex-1 sm:max-w-md">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                value={paymentsSubView === 'all' ? paymentSearchQuery : chequeSearchQuery}
-                onChange={(e) => {
-                  if (paymentsSubView === 'all') {
-                    setPaymentSearchQuery(e.target.value);
-                  } else {
-                    setChequeSearchQuery(e.target.value);
-                  }
-                }}
-                placeholder={
-                  paymentsSubView === 'all'
-                    ? 'Search vouchers by vendor, bill #, mode, UTR…'
-                    : 'Search cheque register by Cheque #, Payee, Vendor, Bill #…'
-                }
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-              />
-            </div>
-          </div>
+            {/* Top KPI Cards */}
+            {(() => {
+              const totalOutstandingPayables = savedBills.reduce((acc, b) => {
+                const grandTotal = Number(b.grand_total || 0);
+                const paid = Number(b.paid_amount || 0);
+                const linkedDn = debitNotes.find(
+                  (dn) =>
+                    dn.purchase_bill_id === b.id ||
+                    (b.linked_debit_note_id && dn.id === b.linked_debit_note_id) ||
+                    (dn.invoiceNumber && dn.invoiceNumber === b.bill_number)
+                );
+                const dnAmt = Number(linkedDn?.total_amount ?? linkedDn?.amount ?? b.short_claim_amount ?? 0);
+                return acc + Math.max(0, grandTotal - paid - dnAmt);
+              }, 0);
+              const totalSettledPayments = payments.reduce((acc, p) => acc + Number(p.amount || 0), 0);
+              const pendingBillsCount = savedBills.filter((b) => {
+                const linkedDn = debitNotes.find(
+                  (dn) =>
+                    dn.purchase_bill_id === b.id ||
+                    (b.linked_debit_note_id && dn.id === b.linked_debit_note_id) ||
+                    (dn.invoiceNumber && dn.invoiceNumber === b.bill_number)
+                );
+                const dnAmt = Number(linkedDn?.total_amount ?? linkedDn?.amount ?? b.short_claim_amount ?? 0);
+                return Number(b.grand_total || 0) - Number(b.paid_amount || 0) - dnAmt > 0.01;
+              }).length;
 
-          {/* VIEW A: CHEQUE REGISTER (FULL-LENGTH TABLE, NO INNER SCROLL) */}
-          {paymentsSubView === 'cheque-register' ? (
-            <div>
-              {chequePaymentsList.length === 0 ? (
-                <div className="py-12 text-center space-y-2 border border-dashed border-slate-200 rounded-2xl">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA] mx-auto">
-                    <Printer className="w-5 h-5" />
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="p-4 rounded-2xl bg-[#F4F6F9] border border-slate-200 space-y-1">
+                    <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold">
+                      <span>Total Payables Outstanding</span>
+                      <Landmark className="w-4 h-4 text-rose-600" />
+                    </div>
+                    <div className="text-xl font-black font-mono text-nivo-rose">
+                      ₹{totalOutstandingPayables.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      Across {pendingBillsCount} pending purchase {pendingBillsCount === 1 ? 'bill' : 'bills'}
+                    </div>
                   </div>
-                  <h4 className="text-xs font-bold text-slate-800">No Cheques Issued Yet</h4>
-                  <p className="text-[11px] text-slate-500 max-w-sm mx-auto">
-                    Select an unpaid bill in the Due Bills list above and click "Print Cheque" to issue CTS-2010 bank cheques and maintain an audit trail.
-                  </p>
+
+                  <div className="p-4 rounded-2xl bg-[#F4F6F9] border border-slate-200 space-y-1">
+                    <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold">
+                      <span>Total Settled / Paid</span>
+                      <CheckCircle2 className="w-4 h-4 text-[#0D9488]" />
+                    </div>
+                    <div className="text-xl font-black font-mono text-[#0D9488]">
+                      ₹{totalSettledPayments.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      Logged across {payments.length} payment {payments.length === 1 ? 'voucher' : 'vouchers'}
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-[#F4F6F9] border border-slate-200 space-y-1">
+                    <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold">
+                      <span>Registered Vendors</span>
+                      <Building2 className="w-4 h-4 text-[#4338CA]" />
+                    </div>
+                    <div className="text-xl font-black font-mono text-[#0F172A]">
+                      {suppliersList.length}
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      Active wholesale distributors & stockists
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* 1. DUE & UPCOMING VENDOR BILLS ALERT & MULTI-BILL CHEQUE SELECTOR */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700">
+                    <Calendar className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h4 className="text-xs font-bold text-[#0F172A]">
+                        Due & Upcoming Vendor Bills
+                      </h4>
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                        {dueAndUpcomingBills.length} unpaid / partial
+                      </span>
+                      {dueAndUpcomingBills.filter((item) => item.statusTag === 'overdue').length > 0 && (
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold bg-rose-50 text-rose-600 border border-rose-200 flex items-center gap-1">
+                          <AlertCircle className="w-3 h-3" />
+                          {dueAndUpcomingBills.filter((item) => item.statusTag === 'overdue').length} Overdue
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[10px] text-slate-500">
+                      Sorted by urgency (overdue first) • Select single or multiple bills to print CTS-2010 bank cheques
+                    </p>
+                  </div>
+                </div>
+
+                {/* Vendor Filter Dropdown */}
+                <div className="flex items-center gap-2 self-start sm:self-auto">
+                  <label className="text-[11px] font-bold text-slate-600">Filter Vendor:</label>
+                  <select
+                    value={dueVendorFilter}
+                    onChange={(e) => {
+                      setDueVendorFilter(e.target.value);
+                      setSelectedDueBillIds([]);
+                    }}
+                    className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                  >
+                    <option value="">All Vendors ({dueAndUpcomingBills.length})</option>
+                    {suppliersList.map((s) => (
+                      <option key={s.id || s.name} value={s.id || s.name}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Selection Action Bar (Appears when >= 1 bill selected) */}
+              {selectedDueBillIds.length > 0 && (
+                <div className="px-4 py-2.5 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#4338CA]">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>
+                      <strong>{selectedDueBillIds.length}</strong> bill{selectedDueBillIds.length > 1 ? 's' : ''} selected
+                    </span>
+                    <span>•</span>
+                    <span>
+                      Total Due: <strong className="font-mono text-slate-900">₹{totalSelectedDueBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDueBillIds([])}
+                      className="px-2.5 py-1 text-[11px] font-bold text-slate-500 hover:text-slate-800 transition-colors"
+                    >
+                      Clear Selection
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setChequePrinterOpen(true)}
+                      className="px-3 py-1.5 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>Print Cheque for Selected ({selectedDueBillIds.length})</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Full-Length List of Due & Upcoming Bills (No inner scroll) */}
+              {dueAndUpcomingBills.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-400">
+                  All purchase bills are settled! No pending dues found.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left">
                     <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-600 border-b border-slate-200">
                       <tr>
-                        <th className="py-2.5 px-3">Cheque # & Bank</th>
-                        <th className="py-2.5 px-3">Payee / Vendor</th>
-                        <th className="py-2.5 px-3">Printed On</th>
-                        <th className="py-2.5 px-3">Cheque Date</th>
-                        <th className="py-2.5 px-3">Settled Bill(s)</th>
-                        <th className="py-2.5 px-3 text-right">Amount (₹)</th>
-                        <th className="py-2.5 px-3 text-center">Status</th>
+                        <th className="py-2.5 px-3 w-8 text-center">
+                          <input
+                            type="checkbox"
+                            checked={
+                              dueAndUpcomingBills.length > 0 &&
+                              selectedDueBillIds.length === dueAndUpcomingBills.length
+                            }
+                            onChange={() => {
+                              if (selectedDueBillIds.length === dueAndUpcomingBills.length) {
+                                setSelectedDueBillIds([]);
+                              } else {
+                                setSelectedDueBillIds(
+                                  dueAndUpcomingBills.map((item) => item.bill.id!).filter(Boolean)
+                                );
+                              }
+                            }}
+                            className="w-3.5 h-3.5 rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA] cursor-pointer"
+                            title="Select all due bills"
+                          />
+                        </th>
+                        <th className="py-2.5 px-3">Due Status</th>
+                        <th className="py-2.5 px-3">Bill # & Date</th>
+                        <th className="py-2.5 px-3">Wholesaler / Vendor</th>
+                        <th className="py-2.5 px-3">Due Date</th>
+                        <th className="py-2.5 px-3 text-right">Total Bill (₹)</th>
+                        <th className="py-2.5 px-3 text-right">Paid (₹)</th>
+                        <th className="py-2.5 px-3 text-right">Balance Due (₹)</th>
                         <th className="py-2.5 px-3 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {chequePaymentsList
-                        .filter((p) => {
-                          if (!chequeSearchQuery.trim()) return true;
-                          const q = chequeSearchQuery.toLowerCase();
-                          return (
-                            (p.cheque_number || '').toLowerCase().includes(q) ||
-                            (p.payee_name || '').toLowerCase().includes(q) ||
-                            (p.supplier_name || '').toLowerCase().includes(q) ||
-                            (p.bill_number || '').toLowerCase().includes(q) ||
-                            (p.bank_account_label || '').toLowerCase().includes(q) ||
-                            (p.reference_number || '').toLowerCase().includes(q)
-                          );
-                        })
-                        .map((p) => {
-                          const status = p.cheque_status || 'issued';
+                      {dueAndUpcomingBills.map((item) => {
+                        const b = item.bill;
+                        const isSelected = b.id ? selectedDueBillIds.includes(b.id) : false;
 
-                          return (
-                            <tr key={p.id} className="hover:bg-slate-50/60">
-                              {/* 1. Cheque # & Bank */}
-                              <td className="py-2.5 px-3">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-mono font-bold text-slate-900 text-xs">
-                                    {p.cheque_number ? `#${p.cheque_number}` : p.reference_number || 'CHQ-—'}
-                                  </span>
-                                  {p.is_ac_payee !== false && (
-                                    <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-50 border border-indigo-200 text-[#4338CA]">
-                                      A/C Payee
-                                    </span>
-                                  )}
-                                </div>
-                                {p.bank_account_label && (
-                                  <div className="text-[10px] font-mono text-slate-500 mt-0.5">
-                                    {p.bank_account_label}
-                                  </div>
-                                )}
-                              </td>
-
-                              {/* 2. Payee / Vendor */}
-                              <td className="py-2.5 px-3">
-                                <span className="font-bold text-[#0F172A] block uppercase">
-                                  {p.payee_name || p.supplier_name}
+                        return (
+                          <tr
+                            key={b.id || b.bill_number}
+                            className={`transition-colors ${isSelected
+                              ? 'bg-indigo-50/40'
+                              : item.statusTag === 'overdue'
+                                ? 'bg-rose-50/20 hover:bg-rose-50/40'
+                                : 'hover:bg-slate-50/60'
+                              }`}
+                          >
+                            <td className="py-2.5 px-3 text-center">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => {
+                                  if (!b.id) return;
+                                  setSelectedDueBillIds((prev) =>
+                                    prev.includes(b.id!)
+                                      ? prev.filter((id) => id !== b.id)
+                                      : [...prev, b.id!]
+                                  );
+                                }}
+                                className="w-3.5 h-3.5 rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA] cursor-pointer"
+                              />
+                            </td>
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              {item.statusTag === 'overdue' ? (
+                                <span className="px-2 py-0.5 rounded-full font-bold text-[10px] bg-rose-50 border border-rose-200 text-rose-600 inline-flex items-center gap-1">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-rose-600 animate-pulse" />
+                                  Overdue by {Math.abs(item.daysDiff)} {Math.abs(item.daysDiff) === 1 ? 'day' : 'days'}
                                 </span>
-                                {p.payee_name && p.payee_name !== p.supplier_name && (
-                                  <span className="text-[10px] text-slate-500 block">
-                                    Vendor: {p.supplier_name}
-                                  </span>
-                                )}
-                              </td>
-
-                              {/* 3. Printed On (IST Date & Time) */}
-                              <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
-                                <span className="block font-semibold">
-                                  {formatISTDateTime(p.printed_at || p.created_at)}
+                              ) : item.statusTag === 'today' ? (
+                                <span className="px-2 py-0.5 rounded-full font-bold text-[10px] bg-amber-50 border border-amber-200 text-amber-700">
+                                  Due Today
                                 </span>
-                              </td>
-
-                              {/* 4. Cheque Date */}
-                              <td className="py-2.5 px-3 font-mono text-slate-800 whitespace-nowrap">
-                                {p.cheque_date || p.payment_date || '—'}
-                              </td>
-
-                              {/* 5. Settled Bill(s) */}
-                              <td className="py-2.5 px-3">
-                                <div className="flex flex-wrap gap-1 max-w-xs">
-                                  {p.settled_bills && Array.isArray(p.settled_bills) && p.settled_bills.length > 0 ? (
-                                    p.settled_bills.map((sb: any, idx: number) => (
-                                      <span
-                                        key={idx}
-                                        className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-mono"
-                                        title={`Settled: ₹${sb.settled_amount}`}
-                                      >
-                                        #{sb.invoice_number} (₹{sb.settled_amount})
-                                      </span>
-                                    ))
-                                  ) : p.bill_number ? (
-                                    p.bill_number.split(',').map((bn: string, idx: number) => (
-                                      <span
-                                        key={idx}
-                                        className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-mono"
-                                      >
-                                        #{bn.trim()}
-                                      </span>
-                                    ))
-                                  ) : (
-                                    <span className="text-[10px] text-slate-400">On-Account</span>
-                                  )}
-                                </div>
-                              </td>
-
-                              {/* 6. Amount (₹) */}
-                              <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900 text-sm whitespace-nowrap">
-                                ₹{Number(p.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                              </td>
-
-                              {/* 7. Status Selector */}
-                              <td className="py-2.5 px-3 text-center">
-                                <select
-                                  value={status}
-                                  disabled={updatingChequeStatusId === p.id}
-                                  onChange={(e) => handleUpdateChequeStatus(p.id, e.target.value)}
-                                  className={`px-2 py-1 rounded-lg text-xs font-bold border focus:outline-none transition-colors cursor-pointer ${
-                                    status === 'cleared'
-                                      ? 'bg-teal-50 border-teal-200 text-[#0D9488]'
-                                      : status === 'cancelled'
-                                      ? 'bg-rose-50 border-rose-200 text-rose-600'
-                                      : 'bg-indigo-50 border-indigo-200 text-[#4338CA]'
-                                  }`}
-                                >
-                                  <option value="issued">Issued</option>
-                                  <option value="cleared">Cleared</option>
-                                  <option value="cancelled">Cancelled</option>
-                                </select>
-                              </td>
-
-                              {/* 8. Actions */}
-                              <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeletePayment(p)}
-                                  className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-nivo-rose border border-rose-200 transition-colors"
-                                  title="Delete & Reverse Cheque Payment"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
+                              ) : item.statusTag === 'upcoming' ? (
+                                <span className="px-2 py-0.5 rounded-full font-bold text-[10px] bg-indigo-50 border border-indigo-200 text-[#4338CA]">
+                                  Due in {item.daysDiff} {item.daysDiff === 1 ? 'day' : 'days'}
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full font-medium text-[10px] bg-slate-100 border border-slate-200 text-slate-600">
+                                  Unpaid
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="font-mono font-bold text-slate-900">
+                                #{b.bill_number}
+                              </div>
+                              <div className="text-[10px] text-slate-400 font-mono">
+                                {b.bill_date || b.created_at?.slice(0, 10)}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <span className="font-bold text-[#0F172A] block">{b.supplier_name}</span>
+                              {b.supplier_gstin && (
+                                <span className="text-[10px] font-mono text-slate-400 block">
+                                  {b.supplier_gstin}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
+                              {b.due_date ? (
+                                <span className="font-semibold text-slate-800">{b.due_date}</span>
+                              ) : (
+                                <span className="text-slate-400 text-[10px]">Not set</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900">
+                              ₹{Number(b.grand_total || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-mono text-slate-500">
+                              ₹{Number(b.paid_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-600 text-xs">
+                              ₹{item.remaining.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </td>
+                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (b.id) setSelectedDueBillIds([b.id]);
+                                  setChequePrinterOpen(true);
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200 text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
+                              >
+                                <Printer className="w-3 h-3" />
+                                <span>Print Cheque</span>
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
               )}
             </div>
-          ) : (
-            /* VIEW B: ALL PAYMENT VOUCHERS TABLE */
-            payments.length === 0 ? (
+
+            {/* 2. SUB-VIEW NAVIGATION: ALL PAYMENTS VS CHEQUE REGISTER */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+              <div className="flex items-center gap-2 border-b border-slate-200 sm:border-0 pb-2 sm:pb-0">
+                <button
+                  type="button"
+                  onClick={() => setPaymentsSubView('all')}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${paymentsSubView === 'all'
+                    ? 'bg-[#4338CA] text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                >
+                  All Payment Vouchers ({payments.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentsSubView('cheque-register')}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${paymentsSubView === 'cheque-register'
+                    ? 'bg-[#4338CA] text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Cheque Register ({chequePaymentsList.length})</span>
+                </button>
+              </div>
+
+              {/* Quick Filter Search */}
+              <div className="relative flex-1 sm:max-w-md">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={paymentsSubView === 'all' ? paymentSearchQuery : chequeSearchQuery}
+                  onChange={(e) => {
+                    if (paymentsSubView === 'all') {
+                      setPaymentSearchQuery(e.target.value);
+                    } else {
+                      setChequeSearchQuery(e.target.value);
+                    }
+                  }}
+                  placeholder={
+                    paymentsSubView === 'all'
+                      ? 'Search vouchers by vendor, bill #, mode, UTR…'
+                      : 'Search cheque register by Cheque #, Payee, Vendor, Bill #…'
+                  }
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                />
+              </div>
+            </div>
+
+            {/* VIEW A: CHEQUE REGISTER (FULL-LENGTH TABLE, NO INNER SCROLL) */}
+            {paymentsSubView === 'cheque-register' ? (
+              <div>
+                {chequePaymentsList.length === 0 ? (
+                  <div className="py-12 text-center space-y-2 border border-dashed border-slate-200 rounded-2xl">
+                    <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA] mx-auto">
+                      <Printer className="w-5 h-5" />
+                    </div>
+                    <h4 className="text-xs font-bold text-slate-800">No Cheques Issued Yet</h4>
+                    <p className="text-[11px] text-slate-500 max-w-sm mx-auto">
+                      Select an unpaid bill in the Due Bills list above and click "Print Cheque" to issue CTS-2010 bank cheques and maintain an audit trail.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-600 border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 px-3">Cheque # & Bank</th>
+                          <th className="py-2.5 px-3">Payee / Vendor</th>
+                          <th className="py-2.5 px-3">Printed On</th>
+                          <th className="py-2.5 px-3">Cheque Date</th>
+                          <th className="py-2.5 px-3">Settled Bill(s)</th>
+                          <th className="py-2.5 px-3 text-right">Amount (₹)</th>
+                          <th className="py-2.5 px-3 text-center">Status</th>
+                          <th className="py-2.5 px-3 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {chequePaymentsList
+                          .filter((p) => {
+                            if (!chequeSearchQuery.trim()) return true;
+                            const q = chequeSearchQuery.toLowerCase();
+                            return (
+                              (p.cheque_number || '').toLowerCase().includes(q) ||
+                              (p.payee_name || '').toLowerCase().includes(q) ||
+                              (p.supplier_name || '').toLowerCase().includes(q) ||
+                              (p.bill_number || '').toLowerCase().includes(q) ||
+                              (p.bank_account_label || '').toLowerCase().includes(q) ||
+                              (p.reference_number || '').toLowerCase().includes(q)
+                            );
+                          })
+                          .map((p) => {
+                            const status = p.cheque_status || 'issued';
+
+                            return (
+                              <tr key={p.id} className="hover:bg-slate-50/60">
+                                {/* 1. Cheque # & Bank */}
+                                <td className="py-2.5 px-3">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-mono font-bold text-slate-900 text-xs">
+                                      {p.cheque_number ? `#${p.cheque_number}` : p.reference_number || 'CHQ-—'}
+                                    </span>
+                                    {p.is_ac_payee !== false && (
+                                      <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-50 border border-indigo-200 text-[#4338CA]">
+                                        A/C Payee
+                                      </span>
+                                    )}
+                                  </div>
+                                  {p.bank_account_label && (
+                                    <div className="text-[10px] font-mono text-slate-500 mt-0.5">
+                                      {p.bank_account_label}
+                                    </div>
+                                  )}
+                                </td>
+
+                                {/* 2. Payee / Vendor */}
+                                <td className="py-2.5 px-3">
+                                  <span className="font-bold text-[#0F172A] block uppercase">
+                                    {p.payee_name || p.supplier_name}
+                                  </span>
+                                  {p.payee_name && p.payee_name !== p.supplier_name && (
+                                    <span className="text-[10px] text-slate-500 block">
+                                      Vendor: {p.supplier_name}
+                                    </span>
+                                  )}
+                                </td>
+
+                                {/* 3. Printed On (IST Date & Time) */}
+                                <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
+                                  <span className="block font-semibold">
+                                    {formatISTDateTime(p.printed_at || p.created_at)}
+                                  </span>
+                                </td>
+
+                                {/* 4. Cheque Date */}
+                                <td className="py-2.5 px-3 font-mono text-slate-800 whitespace-nowrap">
+                                  {p.cheque_date || p.payment_date || '—'}
+                                </td>
+
+                                {/* 5. Settled Bill(s) */}
+                                <td className="py-2.5 px-3">
+                                  <div className="flex flex-wrap gap-1 max-w-xs">
+                                    {p.settled_bills && Array.isArray(p.settled_bills) && p.settled_bills.length > 0 ? (
+                                      p.settled_bills.map((sb: any, idx: number) => (
+                                        <span
+                                          key={idx}
+                                          className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-mono"
+                                          title={`Settled: ₹${sb.settled_amount}`}
+                                        >
+                                          #{sb.invoice_number} (₹{sb.settled_amount})
+                                        </span>
+                                      ))
+                                    ) : p.bill_number ? (
+                                      p.bill_number.split(',').map((bn: string, idx: number) => (
+                                        <span
+                                          key={idx}
+                                          className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-mono"
+                                        >
+                                          #{bn.trim()}
+                                        </span>
+                                      ))
+                                    ) : (
+                                      <span className="text-[10px] text-slate-400">On-Account</span>
+                                    )}
+                                  </div>
+                                </td>
+
+                                {/* 6. Amount (₹) */}
+                                <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900 text-sm whitespace-nowrap">
+                                  ₹{Number(p.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                </td>
+
+                                {/* 7. Status Selector */}
+                                <td className="py-2.5 px-3 text-center">
+                                  <select
+                                    value={status}
+                                    disabled={updatingChequeStatusId === p.id}
+                                    onChange={(e) => handleUpdateChequeStatus(p.id, e.target.value)}
+                                    className={`px-2 py-1 rounded-lg text-xs font-bold border focus:outline-none transition-colors cursor-pointer ${status === 'cleared'
+                                      ? 'bg-teal-50 border-teal-200 text-[#0D9488]'
+                                      : status === 'cancelled'
+                                        ? 'bg-rose-50 border-rose-200 text-rose-600'
+                                        : 'bg-indigo-50 border-indigo-200 text-[#4338CA]'
+                                      }`}
+                                  >
+                                    <option value="issued">Issued</option>
+                                    <option value="cleared">Cleared</option>
+                                    <option value="cancelled">Cancelled</option>
+                                  </select>
+                                </td>
+
+                                {/* 8. Actions */}
+                                <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeletePayment(p)}
+                                    className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-nivo-rose border border-rose-200 transition-colors"
+                                    title="Delete & Reverse Cheque Payment"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            ) : (
+              /* VIEW B: ALL PAYMENT VOUCHERS TABLE */
+              payments.length === 0 ? (
+                <div className="py-12 text-center space-y-3">
+                  <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-[#0D9488] mx-auto">
+                    <CreditCard className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-[#0F172A]">No Payments Recorded Yet</h4>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Record payments to distributors to clear bill dues and keep outstanding balances accurate.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={openNewPaymentModal}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0D9488] text-white text-xs font-bold shadow-2xs hover:bg-[#0F766E]"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>+ Record First Payment</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-600 border-b border-slate-200">
+                      <tr>
+                        <th className="py-2.5 px-3">Date</th>
+                        <th className="py-2.5 px-3">Vendor / Payee</th>
+                        <th className="py-2.5 px-3">Linked Invoice</th>
+                        <th className="py-2.5 px-3">Payment Mode</th>
+                        <th className="py-2.5 px-3">Ref / UTR #</th>
+                        <th className="py-2.5 px-3">Notes / Remarks</th>
+                        <th className="py-2.5 px-3 text-right">Amount (₹)</th>
+                        <th className="py-2.5 px-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {payments
+                        .filter((p) => {
+                          if (!paymentSearchQuery.trim()) return true;
+                          const q = paymentSearchQuery.toLowerCase();
+                          return (
+                            (p.supplier_name || '').toLowerCase().includes(q) ||
+                            (p.bill_number || '').toLowerCase().includes(q) ||
+                            (p.payment_mode || '').toLowerCase().includes(q) ||
+                            (p.reference_number || '').toLowerCase().includes(q) ||
+                            (p.notes || '').toLowerCase().includes(q)
+                          );
+                        })
+                        .map((p) => (
+                          <tr key={p.id} className="hover:bg-slate-50/60">
+                            <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
+                              {p.payment_date || p.created_at?.slice(0, 10) || '—'}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <span className="font-bold text-[#0F172A] block">{p.supplier_name}</span>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {p.bill_number ? (
+                                <span className="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[#4338CA] font-mono font-bold text-[11px]">
+                                  Bill #{p.bill_number}
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-medium text-[10px]">
+                                  On-Account / Advance
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="flex flex-col gap-1 items-start">
+                                <span
+                                  className={`px-2 py-0.5 rounded-md font-semibold text-[11px] ${p.payment_mode === 'Cash'
+                                    ? 'bg-amber-50 border border-amber-200 text-amber-800'
+                                    : p.payment_mode === 'UPI'
+                                      ? 'bg-teal-50 border border-teal-200 text-[#0D9488]'
+                                      : 'bg-slate-100 border border-slate-200 text-slate-700'
+                                    }`}
+                                >
+                                  {p.payment_mode}
+                                </span>
+                                {p.bank_account_label && (
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-mono text-slate-600 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200">
+                                    <Landmark className="w-2.5 h-2.5 text-[#4338CA]" />
+                                    {p.bank_account_label}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-slate-600">
+                              {p.reference_number || '—'}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-500 max-w-xs truncate">
+                              {p.notes || '—'}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-mono font-bold text-[#0D9488] text-sm">
+                              ₹{Number(p.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </td>
+                            <td className="py-2.5 px-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => handleDeletePayment(p)}
+                                className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-nivo-rose border border-rose-200 transition-colors"
+                                title="Delete Payment (Reverses Bill Paid Amount)"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              )
+            )}
+          </div>
+        )}
+
+        {/* HUB TAB 4: SALE RETURN / DEBIT NOTE */}
+        {hubTab === 'debit-note' && (
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-5 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
+                    <RotateCcw className="w-4 h-4 text-[#4338CA]" />
+                    <span>Sale Return / Debit Note (Purchase Return)</span>
+                  </h3>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-teal-50 text-[#0D9488] border border-teal-200 font-mono">
+                    Audit Tracked
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Issue debit notes to distributors for expired stock, damaged packages, or rate adjustments
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => openIssueDebitNoteModal()}
+                className="px-3 py-1.5 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors self-start sm:self-auto"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ Issue Debit Note</span>
+              </button>
+            </div>
+
+            {/* Quick Metrics Strip */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                <span className="text-[10px] uppercase font-bold text-slate-700">
+                  Total Debit Notes
+                </span>
+                <p className="text-base font-bold text-[#0F172A] font-mono">
+                  {debitNotes.length}
+                </p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                <span className="text-[10px] uppercase font-bold text-slate-700">
+                  Total Claimed Value
+                </span>
+                <p className="text-base font-bold text-[#4338CA] font-mono">
+                  ₹{debitNotes.reduce((sum, d) => sum + (Number(d.total_amount ?? d.amount ?? 0)), 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                <span className="text-[10px] uppercase font-bold text-slate-700">
+                  Suppliers Impacted
+                </span>
+                <p className="text-base font-bold text-[#0D9488] font-mono">
+                  {new Set(debitNotes.map((d) => d.supplier_name || d.supplierName)).size}
+                </p>
+              </div>
+            </div>
+
+            {/* Debit Notes Table or Empty State */}
+            {debitNotes.length === 0 ? (
               <div className="py-12 text-center space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-[#0D9488] mx-auto">
-                  <CreditCard className="w-6 h-6" />
+                <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA] mx-auto">
+                  <RotateCcw className="w-6 h-6" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-[#0F172A]">No Payments Recorded Yet</h4>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Record payments to distributors to clear bill dues and keep outstanding balances accurate.
+                  <h4 className="text-xs font-bold text-[#0F172A]">No Debit Notes Issued Yet</h4>
+                  <p className="text-[11px] text-slate-600 mt-0.5">
+                    Issue debit notes against distributor invoices for short delivery, damaged goods, or price discrepancies.
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={openNewPaymentModal}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0D9488] text-white text-xs font-bold shadow-2xs hover:bg-[#0F766E]"
+                  onClick={() => openIssueDebitNoteModal()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#4338CA] text-white text-xs font-bold shadow-2xs hover:bg-[#3730A3]"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>+ Record First Payment</span>
+                  <span>Issue First Debit Note</span>
                 </button>
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-600 border-b border-slate-200">
+                  <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-700 border-b border-slate-200">
                     <tr>
                       <th className="py-2.5 px-3">Date</th>
-                      <th className="py-2.5 px-3">Vendor / Payee</th>
-                      <th className="py-2.5 px-3">Linked Invoice</th>
-                      <th className="py-2.5 px-3">Payment Mode</th>
-                      <th className="py-2.5 px-3">Ref / UTR #</th>
-                      <th className="py-2.5 px-3">Notes / Remarks</th>
-                      <th className="py-2.5 px-3 text-right">Amount (₹)</th>
+                      <th className="py-2.5 px-3">Note #</th>
+                      <th className="py-2.5 px-3">Supplier</th>
+                      <th className="py-2.5 px-3">Ref Invoice #</th>
+                      <th className="py-2.5 px-3">Reason</th>
+                      <th className="py-2.5 px-3 text-right">Debit Amount</th>
+                      <th className="py-2.5 px-3 text-center">Stock Status</th>
                       <th className="py-2.5 px-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {payments
-                      .filter((p) => {
-                        if (!paymentSearchQuery.trim()) return true;
-                        const q = paymentSearchQuery.toLowerCase();
-                        return (
-                          (p.supplier_name || '').toLowerCase().includes(q) ||
-                          (p.bill_number || '').toLowerCase().includes(q) ||
-                          (p.payment_mode || '').toLowerCase().includes(q) ||
-                          (p.reference_number || '').toLowerCase().includes(q) ||
-                          (p.notes || '').toLowerCase().includes(q)
-                        );
-                      })
-                      .map((p) => (
-                        <tr key={p.id} className="hover:bg-slate-50/60">
-                          <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
-                            {p.payment_date || p.created_at?.slice(0, 10) || '—'}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <span className="font-bold text-[#0F172A] block">{p.supplier_name}</span>
-                          </td>
-                          <td className="py-2.5 px-3">
-                            {p.bill_number ? (
-                              <span className="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[#4338CA] font-mono font-bold text-[11px]">
-                                Bill #{p.bill_number}
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-medium text-[10px]">
-                                On-Account / Advance
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <div className="flex flex-col gap-1 items-start">
-                              <span
-                                className={`px-2 py-0.5 rounded-md font-semibold text-[11px] ${
-                                  p.payment_mode === 'Cash'
-                                    ? 'bg-amber-50 border border-amber-200 text-amber-800'
-                                    : p.payment_mode === 'UPI'
-                                    ? 'bg-teal-50 border border-teal-200 text-[#0D9488]'
-                                    : 'bg-slate-100 border border-slate-200 text-slate-700'
-                                }`}
-                              >
-                                {p.payment_mode}
-                              </span>
-                              {p.bank_account_label && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-mono text-slate-600 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200">
-                                  <Landmark className="w-2.5 h-2.5 text-[#4338CA]" />
-                                  {p.bank_account_label}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-3 font-mono text-slate-600">
-                            {p.reference_number || '—'}
-                          </td>
-                          <td className="py-2.5 px-3 text-slate-500 max-w-xs truncate">
-                            {p.notes || '—'}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-mono font-bold text-[#0D9488] text-sm">
-                            ₹{Number(p.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                          </td>
-                          <td className="py-2.5 px-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleDeletePayment(p)}
-                              className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-nivo-rose border border-rose-200 transition-colors"
-                              title="Delete Payment (Reverses Bill Paid Amount)"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-            )
-          )}
-        </div>
-      )}
+                    {debitNotes.map((dn) => {
+                      const isSelected = selectedDebitNoteId === dn.id;
+                      const isExpanded = Boolean(expandedDebitNoteIds[dn.id]);
+                      const hasItems = Array.isArray(dn.items_json) && dn.items_json.length > 0;
+                      const matchingBill = savedBills.find(
+                        (b) =>
+                          (dn.purchase_bill_id && b.id === dn.purchase_bill_id) ||
+                          (dn.invoice_number && (b.bill_number === dn.invoice_number || (b as any).invoice_number === dn.invoice_number)) ||
+                          (dn.invoiceNumber && (b.bill_number === dn.invoiceNumber || (b as any).invoice_number === dn.invoiceNumber))
+                      );
 
-      {/* HUB TAB 4: SALE RETURN / DEBIT NOTE */}
-      {hubTab === 'debit-note' && (
-        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs p-5 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
-                  <RotateCcw className="w-4 h-4 text-[#4338CA]" />
-                  <span>Sale Return / Debit Note (Purchase Return)</span>
-                </h3>
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-teal-50 text-[#0D9488] border border-teal-200 font-mono">
-                  Audit Tracked
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                Issue debit notes to distributors for expired stock, damaged packages, or rate adjustments
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => openIssueDebitNoteModal()}
-              className="px-3 py-1.5 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors self-start sm:self-auto"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>+ Issue Debit Note</span>
-            </button>
-          </div>
-
-          {/* Quick Metrics Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-              <span className="text-[10px] uppercase font-bold text-slate-700">
-                Total Debit Notes
-              </span>
-              <p className="text-base font-bold text-[#0F172A] font-mono">
-                {debitNotes.length}
-              </p>
-            </div>
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-              <span className="text-[10px] uppercase font-bold text-slate-700">
-                Total Claimed Value
-              </span>
-              <p className="text-base font-bold text-[#4338CA] font-mono">
-                ₹{debitNotes.reduce((sum, d) => sum + (Number(d.total_amount ?? d.amount ?? 0)), 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </p>
-            </div>
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-              <span className="text-[10px] uppercase font-bold text-slate-700">
-                Suppliers Impacted
-              </span>
-              <p className="text-base font-bold text-[#0D9488] font-mono">
-                {new Set(debitNotes.map((d) => d.supplier_name || d.supplierName)).size}
-              </p>
-            </div>
-          </div>
-
-          {/* Debit Notes Table or Empty State */}
-          {debitNotes.length === 0 ? (
-            <div className="py-12 text-center space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA] mx-auto">
-                <RotateCcw className="w-6 h-6" />
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-[#0F172A]">No Debit Notes Issued Yet</h4>
-                <p className="text-[11px] text-slate-600 mt-0.5">
-                  Issue debit notes against distributor invoices for short delivery, damaged goods, or price discrepancies.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => openIssueDebitNoteModal()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#4338CA] text-white text-xs font-bold shadow-2xs hover:bg-[#3730A3]"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Issue First Debit Note</span>
-              </button>
-            </div>
-          ) : (
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-700 border-b border-slate-200">
-                  <tr>
-                    <th className="py-2.5 px-3">Date</th>
-                    <th className="py-2.5 px-3">Note #</th>
-                    <th className="py-2.5 px-3">Supplier</th>
-                    <th className="py-2.5 px-3">Ref Invoice #</th>
-                    <th className="py-2.5 px-3">Reason</th>
-                    <th className="py-2.5 px-3 text-right">Debit Amount</th>
-                    <th className="py-2.5 px-3 text-center">Stock Status</th>
-                    <th className="py-2.5 px-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {debitNotes.map((dn) => {
-                    const isSelected = selectedDebitNoteId === dn.id;
-                    const isExpanded = Boolean(expandedDebitNoteIds[dn.id]);
-                    const hasItems = Array.isArray(dn.items_json) && dn.items_json.length > 0;
-                    const matchingBill = savedBills.find(
-                      (b) =>
-                        (dn.purchase_bill_id && b.id === dn.purchase_bill_id) ||
-                        (dn.invoice_number && (b.bill_number === dn.invoice_number || (b as any).invoice_number === dn.invoice_number)) ||
-                        (dn.invoiceNumber && (b.bill_number === dn.invoiceNumber || (b as any).invoice_number === dn.invoiceNumber))
-                    );
-
-                    return (
-                      <React.Fragment key={dn.id}>
-                        <tr
-                          className={`transition-colors ${
-                            isSelected
+                      return (
+                        <React.Fragment key={dn.id}>
+                          <tr
+                            className={`transition-colors ${isSelected
                               ? 'bg-indigo-50/70 ring-1 ring-inset ring-indigo-200'
                               : 'hover:bg-slate-50/80'
-                          }`}
-                        >
-                          <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
-                            <div className="flex items-center gap-1.5">
-                              {hasItems && (
+                              }`}
+                          >
+                            <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
+                              <div className="flex items-center gap-1.5">
+                                {hasItems && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedDebitNoteIds((prev) => ({
+                                        ...prev,
+                                        [dn.id]: !prev[dn.id],
+                                      }))
+                                    }
+                                    className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+                                    title={isExpanded ? 'Collapse line items' : 'Expand line items'}
+                                  >
+                                    {isExpanded ? (
+                                      <ChevronUp className="w-3.5 h-3.5" />
+                                    ) : (
+                                      <ChevronDown className="w-3.5 h-3.5" />
+                                    )}
+                                  </button>
+                                )}
+                                <span>{dn.note_date || dn.date || '—'}</span>
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 font-mono font-bold text-[#4338CA] whitespace-nowrap">
+                              {dn.note_number || 'DN-—'}
+                            </td>
+                            <td className="py-2.5 px-3 font-semibold text-[#0F172A]">
+                              <div>{dn.supplier_name || dn.supplierName || '—'}</div>
+                              {dn.supplier_gstin && (
+                                <div className="text-[10px] font-mono text-slate-500 font-normal">
+                                  {dn.supplier_gstin}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono">
+                              {matchingBill ? (
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    setExpandedDebitNoteIds((prev) => ({
-                                      ...prev,
-                                      [dn.id]: !prev[dn.id],
-                                    }))
-                                  }
-                                  className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors"
-                                  title={isExpanded ? 'Collapse line items' : 'Expand line items'}
+                                  onClick={() => setDetailsModalBill(matchingBill)}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200 font-bold text-xs transition-colors"
+                                  title="Click to view purchase bill details"
                                 >
-                                  {isExpanded ? (
-                                    <ChevronUp className="w-3.5 h-3.5" />
-                                  ) : (
-                                    <ChevronDown className="w-3.5 h-3.5" />
-                                  )}
+                                  <span>{dn.invoice_number || dn.invoiceNumber || matchingBill.bill_number}</span>
+                                  <ExternalLink className="w-3 h-3" />
                                 </button>
+                              ) : (
+                                <span className="text-slate-600">
+                                  {dn.invoice_number || dn.invoiceNumber || '—'}
+                                </span>
                               )}
-                              <span>{dn.note_date || dn.date || '—'}</span>
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-3 font-mono font-bold text-[#4338CA] whitespace-nowrap">
-                            {dn.note_number || 'DN-—'}
-                          </td>
-                          <td className="py-2.5 px-3 font-semibold text-[#0F172A]">
-                            <div>{dn.supplier_name || dn.supplierName || '—'}</div>
-                            {dn.supplier_gstin && (
-                              <div className="text-[10px] font-mono text-slate-500 font-normal">
-                                {dn.supplier_gstin}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-3 font-mono">
-                            {matchingBill ? (
-                              <button
-                                type="button"
-                                onClick={() => setDetailsModalBill(matchingBill)}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200 font-bold text-xs transition-colors"
-                                title="Click to view purchase bill details"
-                              >
-                                <span>{dn.invoice_number || dn.invoiceNumber || matchingBill.bill_number}</span>
-                                <ExternalLink className="w-3 h-3" />
-                              </button>
-                            ) : (
-                              <span className="text-slate-600">
-                                {dn.invoice_number || dn.invoiceNumber || '—'}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-3 text-slate-700">
-                            <div>{dn.reason}</div>
-                            {dn.remarks && (
-                              <div className="text-[10px] text-slate-500 italic truncate max-w-xs">
-                                {dn.remarks}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-bold text-rose-600 font-mono whitespace-nowrap">
-                            -₹{Number(dn.total_amount ?? dn.amount ?? 0).toLocaleString('en-IN', {
-                              minimumFractionDigits: 2,
-                              maximumFractionDigits: 2,
-                            })}
-                          </td>
-                          <td className="py-2.5 px-3 text-center whitespace-nowrap">
-                            {dn.deduct_stock ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
-                                <Scissors className="w-3 h-3" />
-                                <span>Stock Deducted</span>
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                                No Stock Change
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                            <div className="flex items-center justify-end gap-1">
-                              {hasItems && (
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-700">
+                              <div>{dn.reason}</div>
+                              {dn.remarks && (
+                                <div className="text-[10px] text-slate-500 italic truncate max-w-xs">
+                                  {dn.remarks}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-bold text-rose-600 font-mono whitespace-nowrap">
+                              -₹{Number(dn.total_amount ?? dn.amount ?? 0).toLocaleString('en-IN', {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              })}
+                            </td>
+                            <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                              {dn.deduct_stock ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
+                                  <Scissors className="w-3 h-3" />
+                                  <span>Stock Deducted</span>
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                                  No Stock Change
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                              <div className="flex items-center justify-end gap-1">
+                                {hasItems && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedDebitNoteIds((prev) => ({
+                                        ...prev,
+                                        [dn.id]: !prev[dn.id],
+                                      }))
+                                    }
+                                    className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1"
+                                  >
+                                    <span>{isExpanded ? 'Hide Items' : `View (${dn.items_json!.length})`}</span>
+                                    {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                                  </button>
+                                )}
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    setExpandedDebitNoteIds((prev) => ({
-                                      ...prev,
-                                      [dn.id]: !prev[dn.id],
-                                    }))
-                                  }
-                                  className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1"
+                                  onClick={() => handleDeleteDebitNote(dn)}
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                  title="Delete debit note (restores deducted stock)"
                                 >
-                                  <span>{isExpanded ? 'Hide Items' : `View (${dn.items_json!.length})`}</span>
-                                  {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                                  <Trash2 className="w-3.5 h-3.5" />
                                 </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteDebitNote(dn)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                                title="Delete debit note (restores deducted stock)"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-
-                        {/* Expandable Itemized Products View */}
-                        {isExpanded && hasItems && (
-                          <tr className="bg-slate-50/90 border-b border-slate-200">
-                            <td colSpan={8} className="p-3">
-                              <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
-                                <div className="px-3 py-2 bg-slate-100/70 border-b border-slate-200 flex items-center justify-between text-[11px]">
-                                  <span className="font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                                    <PackageCheck className="w-3.5 h-3.5 text-[#4338CA]" />
-                                    <span>Itemized Claim Breakdown ({dn.items_json!.length} items)</span>
-                                  </span>
-                                  <span className="text-slate-600 font-mono">
-                                    Deducted from store stock: {dn.items_json!.reduce((sum, it) => sum + (it.stock_units_deducted || 0), 0)} units
-                                  </span>
-                                </div>
-                                <div className="overflow-x-auto">
-                                  <table className="w-full text-[11px] text-left">
-                                    <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-700 border-b border-slate-200">
-                                      <tr>
-                                        <th className="py-2 px-3">Item / Product Name</th>
-                                        <th className="py-2 px-3">Barcode / HSN</th>
-                                        <th className="py-2 px-3 text-center">Qty & Unit</th>
-                                        <th className="py-2 px-3 text-right">Rate (₹)</th>
-                                        <th className="py-2 px-3 text-center">GST %</th>
-                                        <th className="py-2 px-3 text-right">Taxable (₹)</th>
-                                        <th className="py-2 px-3 text-right">GST (₹)</th>
-                                        <th className="py-2 px-3 text-right">Total (₹)</th>
-                                        <th className="py-2 px-3 text-center">Stock Deducted</th>
-                                      </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100">
-                                      {dn.items_json!.map((it, idx) => (
-                                        <tr key={idx} className="hover:bg-slate-50/50">
-                                          <td className="py-2 px-3 font-semibold text-[#0F172A]">
-                                            {it.name}
-                                          </td>
-                                          <td className="py-2 px-3 font-mono text-slate-500 text-[10px]">
-                                            {it.barcode ? `BC: ${it.barcode}` : it.hsn_code ? `HSN: ${it.hsn_code}` : '—'}
-                                          </td>
-                                          <td className="py-2 px-3 text-center font-mono text-slate-700">
-                                            {it.qty} {it.unit || 'pcs'}
-                                            {it.pcs_per_box && it.pcs_per_box > 1 ? ` (${it.pcs_per_box} pcs/box)` : ''}
-                                          </td>
-                                          <td className="py-2 px-3 text-right font-mono text-slate-700">
-                                            ₹{Number(it.rate || 0).toFixed(2)}
-                                          </td>
-                                          <td className="py-2 px-3 text-center font-mono text-slate-600">
-                                            {it.gst_rate}%
-                                          </td>
-                                          <td className="py-2 px-3 text-right font-mono text-slate-700">
-                                            ₹{Number(it.taxable || 0).toFixed(2)}
-                                          </td>
-                                          <td className="py-2 px-3 text-right font-mono text-slate-700">
-                                            ₹{Number(it.gst_amount || 0).toFixed(2)}
-                                          </td>
-                                          <td className="py-2 px-3 text-right font-mono font-bold text-rose-600">
-                                            -₹{Number(it.total || 0).toFixed(2)}
-                                          </td>
-                                          <td className="py-2 px-3 text-center">
-                                            {it.stock_units_deducted > 0 ? (
-                                              <span className="px-1.5 py-0.5 rounded font-mono font-bold text-[10px] bg-amber-50 text-amber-800 border border-amber-200">
-                                                -{it.stock_units_deducted} units
-                                              </span>
-                                            ) : (
-                                              <span className="text-slate-400 font-mono text-[10px]">0</span>
-                                            )}
-                                          </td>
-                                        </tr>
-                                      ))}
-                                    </tbody>
-                                  </table>
-                                </div>
                               </div>
                             </td>
                           </tr>
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
 
-  {/* ================= ISSUE DEBIT NOTE MODAL ================= */}
-  {debitNoteModalOpen && (() => {
-    const selectedProd = storeCatalogProducts.find((p) => p.id === debitNoteProductId);
-    const parsedQty = parseFloat(debitNoteQty) || 0;
-    const parsedRate = parseFloat(debitNoteRate) || 0;
-    const computedTaxable = Math.round(parsedQty * parsedRate * 100) / 100;
-    const computedGst = Math.round((computedTaxable * (debitNoteGstRate / 100)) * 100) / 100;
-    const computedTotal = Math.round((computedTaxable + computedGst) * 100) / 100;
-
-    const handleProductSelect = (prodId: string) => {
-      setDebitNoteProductId(prodId);
-      if (!prodId) return;
-      const prod = storeCatalogProducts.find((p) => p.id === prodId);
-      if (prod) {
-        const rateVal = prod.purchase_price || (prod as any).cost_price || (prod as any).price || '';
-        const gstVal = Number(prod.gst_rate || (prod as any).tax_rate || 0);
-        const qVal = debitNoteQty && parseFloat(debitNoteQty) > 0 ? debitNoteQty : '1';
-        setDebitNoteRate(rateVal ? String(rateVal) : '');
-        setDebitNoteGstRate(gstVal);
-        setDebitNoteQty(qVal);
-
-        const parsedQ = parseFloat(qVal) || 1;
-        const parsedR = parseFloat(String(rateVal)) || 0;
-        if (parsedR > 0) {
-          const tax = parsedQ * parsedR;
-          const tot = tax * (1 + gstVal / 100);
-          setDebitNoteAmount(tot.toFixed(2));
-        }
-      }
-    };
-
-    const updateAmountFromInputs = (qStr: string, rStr: string, gVal: number) => {
-      const q = parseFloat(qStr);
-      const r = parseFloat(rStr);
-      if (!isNaN(q) && q > 0 && !isNaN(r) && r >= 0) {
-        const tax = q * r;
-        const tot = tax * (1 + (gVal || 0) / 100);
-        setDebitNoteAmount(tot.toFixed(2));
-      }
-    };
-
-    const handleSaveManualDebitNote = async () => {
-      if (!debitNoteSupplier.trim()) {
-        setFeedback({ type: 'error', message: 'Please specify supplier name.' });
-        return;
-      }
-      const amt = parseFloat(debitNoteAmount);
-      if (isNaN(amt) || amt <= 0) {
-        setFeedback({ type: 'error', message: 'Please enter a valid debit amount.' });
-        return;
-      }
-      const verifiedStoreId = currentUser?.id;
-      if (!verifiedStoreId) return;
-
-      const currentYear = new Date().getFullYear();
-      const yearDns = debitNotes.filter((d) => (d.note_number || '').includes(String(currentYear)));
-      const nextSeq = yearDns.length + 1;
-      const noteNumber = `DN-${currentYear}-${String(nextSeq).padStart(3, '0')}`;
-      const invDate = new Date().toISOString().slice(0, 10);
-
-      const finalQty = parsedQty > 0 ? parsedQty : 1;
-      const finalRate = parsedRate > 0 ? parsedRate : (amt / (1 + (debitNoteGstRate || 0) / 100));
-      const taxableVal = Math.round(finalQty * finalRate * 100) / 100;
-      const gstVal = Math.round((taxableVal * (debitNoteGstRate / 100)) * 100) / 100;
-      const totalVal = Math.round((taxableVal + gstVal) * 100) / 100 || amt;
-
-      const items_json: PurchaseDebitNoteItem[] = selectedProd
-        ? [
-            {
-              product_id: selectedProd.id,
-              name: selectedProd.name,
-              barcode: selectedProd.barcode || undefined,
-              hsn_code: selectedProd.hsn_code || undefined,
-              qty: finalQty,
-              unit: selectedProd.unit || 'pcs',
-              pcs_per_box: 1,
-              stock_units_deducted: debitNoteDeductStock ? finalQty : 0,
-              rate: finalRate,
-              gst_rate: debitNoteGstRate,
-              taxable: taxableVal,
-              gst_amount: gstVal,
-              total: totalVal,
-            },
-          ]
-        : [];
-
-      // 1. If deduct_stock is true and a catalog product was chosen, deduct from products.stock_qty
-      if (debitNoteDeductStock && selectedProd) {
-        const curStock = Number(selectedProd.stock_qty || 0);
-        const newStock = Math.max(0, curStock - finalQty);
-        try {
-          await supabase
-            .from('products')
-            .update({ stock_qty: newStock })
-            .eq('id', selectedProd.id)
-            .eq('store_id', verifiedStoreId);
-
-          setStoreCatalogProducts((prev) =>
-            prev.map((p) => (p.id === selectedProd.id ? { ...p, stock_qty: newStock } : p))
-          );
-        } catch (e: any) {
-          console.warn('[PurchaseBills] Stock deduction error on manual debit note:', e?.message);
-        }
-      }
-
-      // Find supplier ID and GSTIN if available in suppliersList
-      const matchedSupp = suppliersList.find(
-        (s) => s.name.trim().toLowerCase() === debitNoteSupplier.trim().toLowerCase()
-      );
-
-      // Find linked purchase bill if invoice number matches
-      const matchedBill = savedBills.find(
-        (b) =>
-          debitNoteInvoiceNo &&
-          (b.bill_number === debitNoteInvoiceNo.trim() || (b as any).invoice_number === debitNoteInvoiceNo.trim())
-      );
-
-      const newDebitNoteId = crypto.randomUUID();
-      const dbPayload: any = {
-        id: newDebitNoteId,
-        store_id: verifiedStoreId,
-        note_number: noteNumber,
-        note_date: invDate,
-        purchase_bill_id: matchedBill?.id || null,
-        invoice_number: debitNoteInvoiceNo.trim() || null,
-        supplier_id: matchedSupp?.id || null,
-        supplier_name: debitNoteSupplier.trim(),
-        supplier_gstin: matchedSupp?.gstin || null,
-        reason: debitNoteReason,
-        taxable_amount: taxableVal,
-        gst_amount: gstVal,
-        total_amount: amt,
-        deduct_stock: debitNoteDeductStock,
-        remarks: debitNoteRemarks.trim() || undefined,
-        items_json,
-        status: 'Issued',
-        created_at: new Date().toISOString(),
-      };
-
-      try {
-        const { error: insErr } = await supabase.from('purchase_debit_notes').insert(dbPayload);
-        if (insErr) {
-          console.warn('[PurchaseBills] purchase_debit_notes insert retry:', insErr.message);
-          const fallbackDn = { ...dbPayload };
-          delete fallbackDn.items_json;
-          await supabase.from('purchase_debit_notes').insert(fallbackDn);
-        }
-      } catch (err: any) {
-        console.warn('[PurchaseBills] purchase_debit_notes insert error:', err?.message);
-      }
-
-      // If matched bill, update its linked_debit_note_id
-      if (matchedBill?.id) {
-        try {
-          await supabase
-            .from('purchase_bills')
-            .update({
-              linked_debit_note_id: newDebitNoteId,
-              short_claim_amount: amt,
-            })
-            .eq('id', matchedBill.id)
-            .eq('store_id', verifiedStoreId);
-
-          setSavedBills((prev) =>
-            prev.map((b) =>
-              b.id === matchedBill.id
-                ? { ...b, linked_debit_note_id: newDebitNoteId, short_claim_amount: amt }
-                : b
-            )
-          );
-        } catch (_) {}
-      }
-
-      const normalized: PurchaseDebitNote = {
-        ...dbPayload,
-        date: invDate,
-        amount: amt,
-        supplierName: debitNoteSupplier.trim(),
-        invoiceNumber: debitNoteInvoiceNo.trim(),
-      };
-
-      const updatedNotes = [normalized, ...debitNotes];
-      setDebitNotes(updatedNotes);
-      try {
-        localStorage.setItem(`nivopos_debit_notes_${verifiedStoreId}`, JSON.stringify(updatedNotes));
-      } catch (_) {}
-
-      setDebitNoteModalOpen(false);
-      setFeedback({
-        type: 'success',
-        message: `Debit note #${noteNumber} for ₹${amt.toLocaleString('en-IN')} issued to ${debitNoteSupplier}!${
-          debitNoteDeductStock && selectedProd ? ` (${finalQty} units deducted from stock)` : ''
-        }`,
-      });
-    };
-
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-800/40 backdrop-blur-sm overflow-y-auto">
-        <div className="relative w-full max-w-xl bg-white border border-slate-200 rounded-3xl p-6 shadow-2xl my-auto space-y-4 text-slate-900">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA]">
-                <RotateCcw className="w-4 h-4" />
+                          {/* Expandable Itemized Products View */}
+                          {isExpanded && hasItems && (
+                            <tr className="bg-slate-50/90 border-b border-slate-200">
+                              <td colSpan={8} className="p-3">
+                                <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
+                                  <div className="px-3 py-2 bg-slate-100/70 border-b border-slate-200 flex items-center justify-between text-[11px]">
+                                    <span className="font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                                      <PackageCheck className="w-3.5 h-3.5 text-[#4338CA]" />
+                                      <span>Itemized Claim Breakdown ({dn.items_json!.length} items)</span>
+                                    </span>
+                                    <span className="text-slate-600 font-mono">
+                                      Deducted from store stock: {dn.items_json!.reduce((sum, it) => sum + (it.stock_units_deducted || 0), 0)} units
+                                    </span>
+                                  </div>
+                                  <div className="overflow-x-auto">
+                                    <table className="w-full text-[11px] text-left">
+                                      <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-700 border-b border-slate-200">
+                                        <tr>
+                                          <th className="py-2 px-3">Item / Product Name</th>
+                                          <th className="py-2 px-3">Barcode / HSN</th>
+                                          <th className="py-2 px-3 text-center">Qty & Unit</th>
+                                          <th className="py-2 px-3 text-right">Rate (₹)</th>
+                                          <th className="py-2 px-3 text-center">GST %</th>
+                                          <th className="py-2 px-3 text-right">Taxable (₹)</th>
+                                          <th className="py-2 px-3 text-right">GST (₹)</th>
+                                          <th className="py-2 px-3 text-right">Total (₹)</th>
+                                          <th className="py-2 px-3 text-center">Stock Deducted</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-slate-100">
+                                        {dn.items_json!.map((it, idx) => (
+                                          <tr key={idx} className="hover:bg-slate-50/50">
+                                            <td className="py-2 px-3 font-semibold text-[#0F172A]">
+                                              {it.name}
+                                            </td>
+                                            <td className="py-2 px-3 font-mono text-slate-500 text-[10px]">
+                                              {it.barcode ? `BC: ${it.barcode}` : it.hsn_code ? `HSN: ${it.hsn_code}` : '—'}
+                                            </td>
+                                            <td className="py-2 px-3 text-center font-mono text-slate-700">
+                                              {it.qty} {it.unit || 'pcs'}
+                                              {it.pcs_per_box && it.pcs_per_box > 1 ? ` (${it.pcs_per_box} pcs/box)` : ''}
+                                            </td>
+                                            <td className="py-2 px-3 text-right font-mono text-slate-700">
+                                              ₹{Number(it.rate || 0).toFixed(2)}
+                                            </td>
+                                            <td className="py-2 px-3 text-center font-mono text-slate-600">
+                                              {it.gst_rate}%
+                                            </td>
+                                            <td className="py-2 px-3 text-right font-mono text-slate-700">
+                                              ₹{Number(it.taxable || 0).toFixed(2)}
+                                            </td>
+                                            <td className="py-2 px-3 text-right font-mono text-slate-700">
+                                              ₹{Number(it.gst_amount || 0).toFixed(2)}
+                                            </td>
+                                            <td className="py-2 px-3 text-right font-mono font-bold text-rose-600">
+                                              -₹{Number(it.total || 0).toFixed(2)}
+                                            </td>
+                                            <td className="py-2 px-3 text-center">
+                                              {it.stock_units_deducted > 0 ? (
+                                                <span className="px-1.5 py-0.5 rounded font-mono font-bold text-[10px] bg-amber-50 text-amber-800 border border-amber-200">
+                                                  -{it.stock_units_deducted} units
+                                                </span>
+                                              ) : (
+                                                <span className="text-slate-400 font-mono text-[10px]">0</span>
+                                              )}
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-              <div>
-                <h3 className="text-sm font-bold text-[#0F172A]">Issue Purchase Debit Note</h3>
-                <p className="text-[11px] text-slate-500">
-                  Debit wholesaler for short deliveries, damaged goods, or price adjustments
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setDebitNoteModalOpen(false)}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            )}
           </div>
+        )}
+      </div>
 
-          <div className="space-y-3.5 text-xs">
-            {/* Supplier Selection */}
-            <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
-                Supplier / Wholesaler *
-              </label>
-              {suppliersList.length > 0 ? (
-                <select
-                  value={debitNoteSupplier}
-                  onChange={(e) => setDebitNoteSupplier(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+      {/* ================= ISSUE DEBIT NOTE MODAL ================= */}
+      {debitNoteModalOpen && (() => {
+        const selectedProd = storeCatalogProducts.find((p) => p.id === debitNoteProductId);
+        const parsedQty = parseFloat(debitNoteQty) || 0;
+        const parsedRate = parseFloat(debitNoteRate) || 0;
+        const computedTaxable = Math.round(parsedQty * parsedRate * 100) / 100;
+        const computedGst = Math.round((computedTaxable * (debitNoteGstRate / 100)) * 100) / 100;
+        const computedTotal = Math.round((computedTaxable + computedGst) * 100) / 100;
+
+        const handleProductSelect = (prodId: string) => {
+          setDebitNoteProductId(prodId);
+          if (!prodId) return;
+          const prod = storeCatalogProducts.find((p) => p.id === prodId);
+          if (prod) {
+            const rateVal = prod.purchase_price || (prod as any).cost_price || (prod as any).price || '';
+            const gstVal = Number(prod.gst_rate || (prod as any).tax_rate || 0);
+            const qVal = debitNoteQty && parseFloat(debitNoteQty) > 0 ? debitNoteQty : '1';
+            setDebitNoteRate(rateVal ? String(rateVal) : '');
+            setDebitNoteGstRate(gstVal);
+            setDebitNoteQty(qVal);
+
+            const parsedQ = parseFloat(qVal) || 1;
+            const parsedR = parseFloat(String(rateVal)) || 0;
+            if (parsedR > 0) {
+              const tax = parsedQ * parsedR;
+              const tot = tax * (1 + gstVal / 100);
+              setDebitNoteAmount(tot.toFixed(2));
+            }
+          }
+        };
+
+        const updateAmountFromInputs = (qStr: string, rStr: string, gVal: number) => {
+          const q = parseFloat(qStr);
+          const r = parseFloat(rStr);
+          if (!isNaN(q) && q > 0 && !isNaN(r) && r >= 0) {
+            const tax = q * r;
+            const tot = tax * (1 + (gVal || 0) / 100);
+            setDebitNoteAmount(tot.toFixed(2));
+          }
+        };
+
+        const handleSaveManualDebitNote = async () => {
+          if (!debitNoteSupplier.trim()) {
+            setFeedback({ type: 'error', message: 'Please specify supplier name.' });
+            return;
+          }
+          const amt = parseFloat(debitNoteAmount);
+          if (isNaN(amt) || amt <= 0) {
+            setFeedback({ type: 'error', message: 'Please enter a valid debit amount.' });
+            return;
+          }
+          const verifiedStoreId = currentUser?.id;
+          if (!verifiedStoreId) return;
+
+          const currentYear = new Date().getFullYear();
+          const yearDns = debitNotes.filter((d) => (d.note_number || '').includes(String(currentYear)));
+          const nextSeq = yearDns.length + 1;
+          const noteNumber = `DN-${currentYear}-${String(nextSeq).padStart(3, '0')}`;
+          const invDate = new Date().toISOString().slice(0, 10);
+
+          const finalQty = parsedQty > 0 ? parsedQty : 1;
+          const finalRate = parsedRate > 0 ? parsedRate : (amt / (1 + (debitNoteGstRate || 0) / 100));
+          const taxableVal = Math.round(finalQty * finalRate * 100) / 100;
+          const gstVal = Math.round((taxableVal * (debitNoteGstRate / 100)) * 100) / 100;
+          const totalVal = Math.round((taxableVal + gstVal) * 100) / 100 || amt;
+
+          const items_json: PurchaseDebitNoteItem[] = selectedProd
+            ? [
+              {
+                product_id: selectedProd.id,
+                name: selectedProd.name,
+                barcode: selectedProd.barcode || undefined,
+                hsn_code: selectedProd.hsn_code || undefined,
+                qty: finalQty,
+                unit: selectedProd.unit || 'pcs',
+                pcs_per_box: 1,
+                stock_units_deducted: debitNoteDeductStock ? finalQty : 0,
+                rate: finalRate,
+                gst_rate: debitNoteGstRate,
+                taxable: taxableVal,
+                gst_amount: gstVal,
+                total: totalVal,
+              },
+            ]
+            : [];
+
+          // 1. If deduct_stock is true and a catalog product was chosen, deduct from products.stock_qty
+          if (debitNoteDeductStock && selectedProd) {
+            const curStock = Number(selectedProd.stock_qty || 0);
+            const newStock = Math.max(0, curStock - finalQty);
+            try {
+              await supabase
+                .from('products')
+                .update({ stock_qty: newStock })
+                .eq('id', selectedProd.id)
+                .eq('store_id', verifiedStoreId);
+
+              setStoreCatalogProducts((prev) =>
+                prev.map((p) => (p.id === selectedProd.id ? { ...p, stock_qty: newStock } : p))
+              );
+            } catch (e: any) {
+              console.warn('[PurchaseBills] Stock deduction error on manual debit note:', e?.message);
+            }
+          }
+
+          // Find supplier ID and GSTIN if available in suppliersList
+          const matchedSupp = suppliersList.find(
+            (s) => s.name.trim().toLowerCase() === debitNoteSupplier.trim().toLowerCase()
+          );
+
+          // Find linked purchase bill if invoice number matches
+          const matchedBill = savedBills.find(
+            (b) =>
+              debitNoteInvoiceNo &&
+              (b.bill_number === debitNoteInvoiceNo.trim() || (b as any).invoice_number === debitNoteInvoiceNo.trim())
+          );
+
+          const newDebitNoteId = crypto.randomUUID();
+          const dbPayload: any = {
+            id: newDebitNoteId,
+            store_id: verifiedStoreId,
+            note_number: noteNumber,
+            note_date: invDate,
+            purchase_bill_id: matchedBill?.id || null,
+            invoice_number: debitNoteInvoiceNo.trim() || null,
+            supplier_id: matchedSupp?.id || null,
+            supplier_name: debitNoteSupplier.trim(),
+            supplier_gstin: matchedSupp?.gstin || null,
+            reason: debitNoteReason,
+            taxable_amount: taxableVal,
+            gst_amount: gstVal,
+            total_amount: amt,
+            deduct_stock: debitNoteDeductStock,
+            remarks: debitNoteRemarks.trim() || undefined,
+            items_json,
+            status: 'Issued',
+            created_at: new Date().toISOString(),
+          };
+
+          try {
+            const { error: insErr } = await supabase.from('purchase_debit_notes').insert(dbPayload);
+            if (insErr) {
+              console.warn('[PurchaseBills] purchase_debit_notes insert retry:', insErr.message);
+              const fallbackDn = { ...dbPayload };
+              delete fallbackDn.items_json;
+              await supabase.from('purchase_debit_notes').insert(fallbackDn);
+            }
+          } catch (err: any) {
+            console.warn('[PurchaseBills] purchase_debit_notes insert error:', err?.message);
+          }
+
+          // If matched bill, update its linked_debit_note_id
+          if (matchedBill?.id) {
+            try {
+              await supabase
+                .from('purchase_bills')
+                .update({
+                  linked_debit_note_id: newDebitNoteId,
+                  short_claim_amount: amt,
+                })
+                .eq('id', matchedBill.id)
+                .eq('store_id', verifiedStoreId);
+
+              setSavedBills((prev) =>
+                prev.map((b) =>
+                  b.id === matchedBill.id
+                    ? { ...b, linked_debit_note_id: newDebitNoteId, short_claim_amount: amt }
+                    : b
+                )
+              );
+            } catch (_) { }
+          }
+
+          const normalized: PurchaseDebitNote = {
+            ...dbPayload,
+            date: invDate,
+            amount: amt,
+            supplierName: debitNoteSupplier.trim(),
+            invoiceNumber: debitNoteInvoiceNo.trim(),
+          };
+
+          const updatedNotes = [normalized, ...debitNotes];
+          setDebitNotes(updatedNotes);
+          try {
+            localStorage.setItem(`nivopos_debit_notes_${verifiedStoreId}`, JSON.stringify(updatedNotes));
+          } catch (_) { }
+
+          setDebitNoteModalOpen(false);
+          setFeedback({
+            type: 'success',
+            message: `Debit note #${noteNumber} for ₹${amt.toLocaleString('en-IN')} issued to ${debitNoteSupplier}!${debitNoteDeductStock && selectedProd ? ` (${finalQty} units deducted from stock)` : ''
+              }`,
+          });
+        };
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-800/40 backdrop-blur-sm overflow-y-auto">
+            <div className="relative w-full max-w-xl bg-white border border-slate-200 rounded-3xl p-6 shadow-2xl my-auto space-y-4 text-slate-900">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA]">
+                    <RotateCcw className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-[#0F172A]">Issue Purchase Debit Note</h3>
+                    <p className="text-[11px] text-slate-500">
+                      Debit wholesaler for short deliveries, damaged goods, or price adjustments
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDebitNoteModalOpen(false)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
                 >
-                  <option value="">-- Select Wholesaler --</option>
-                  {suppliersList.map((s) => (
-                    <option key={s.id || s.name} value={s.name}>
-                      {s.name} {s.gstin ? `(${s.gstin})` : ''}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  type="text"
-                  value={debitNoteSupplier}
-                  onChange={(e) => setDebitNoteSupplier(e.target.value)}
-                  placeholder="Enter supplier name"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
-                />
-              )}
-            </div>
-
-            {/* Ref Invoice & Product Link */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
-                  Invoice # Ref (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={debitNoteInvoiceNo}
-                  onChange={(e) => setDebitNoteInvoiceNo(e.target.value)}
-                  placeholder="e.g. INV-98421"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono focus:outline-none focus:border-[#4338CA]"
-                />
+                  <X className="w-4 h-4" />
+                </button>
               </div>
 
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
-                  Reason for Debit *
-                </label>
-                <select
-                  value={debitNoteReason}
-                  onChange={(e) => setDebitNoteReason(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
-                >
-                  <option value="Short Quantity Delivery">Short Quantity Delivery</option>
-                  <option value="Damaged Goods / Expiry">Damaged Goods / Expiry</option>
-                  <option value="Rate Difference / Overcharge">Rate Difference / Overcharge</option>
-                  <option value="Product Return to Stockist">Product Return to Stockist</option>
-                  <option value="Other Commercial Adjustment">Other Commercial Adjustment</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Link Catalog Product */}
-            <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
-                Link Product from Store Catalog (Optional)
-              </label>
-              <select
-                value={debitNoteProductId}
-                onChange={(e) => handleProductSelect(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
-              >
-                <option value="">-- No Catalog Product (Lump Sum Adjustment) --</option>
-                {storeCatalogProducts.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} {p.barcode ? `[${p.barcode}]` : ''} • Stock: {p.stock_qty || 0} {p.unit || 'pcs'} • Buy: ₹{p.purchase_price || (p as any).cost_price || (p as any).price || 0}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Item Details (Qty, Rate, GST Rate, Total Amount) */}
-            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">
-                Item Valuation & Calculation
-              </span>
-
-              <div className="grid grid-cols-3 gap-2">
+              <div className="space-y-3.5 text-xs">
+                {/* Supplier Selection */}
                 <div>
                   <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
-                    Quantity
+                    Supplier / Wholesaler *
                   </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={debitNoteQty}
-                    onChange={(e) => {
-                      const val = sanitizeDecimalInput(e.target.value);
-                      setDebitNoteQty(val);
-                      updateAmountFromInputs(val, debitNoteRate, debitNoteGstRate);
-                    }}
-                    placeholder="1"
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono font-bold focus:outline-none focus:border-[#4338CA]"
-                  />
+                  {suppliersList.length > 0 ? (
+                    <select
+                      value={debitNoteSupplier}
+                      onChange={(e) => setDebitNoteSupplier(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+                    >
+                      <option value="">-- Select Wholesaler --</option>
+                      {suppliersList.map((s) => (
+                        <option key={s.id || s.name} value={s.name}>
+                          {s.name} {s.gstin ? `(${s.gstin})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      value={debitNoteSupplier}
+                      onChange={(e) => setDebitNoteSupplier(e.target.value)}
+                      placeholder="Enter supplier name"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+                    />
+                  )}
                 </div>
 
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
-                    Rate (₹)
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={debitNoteRate}
-                    onChange={(e) => {
-                      const val = sanitizeDecimalInput(e.target.value);
-                      setDebitNoteRate(val);
-                      updateAmountFromInputs(debitNoteQty, val, debitNoteGstRate);
-                    }}
-                    placeholder="0.00"
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono font-bold focus:outline-none focus:border-[#4338CA]"
-                  />
+                {/* Ref Invoice & Product Link */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                      Invoice # Ref (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={debitNoteInvoiceNo}
+                      onChange={(e) => setDebitNoteInvoiceNo(e.target.value)}
+                      placeholder="e.g. INV-98421"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono focus:outline-none focus:border-[#4338CA]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                      Reason for Debit *
+                    </label>
+                    <select
+                      value={debitNoteReason}
+                      onChange={(e) => setDebitNoteReason(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+                    >
+                      <option value="Short Quantity Delivery">Short Quantity Delivery</option>
+                      <option value="Damaged Goods / Expiry">Damaged Goods / Expiry</option>
+                      <option value="Rate Difference / Overcharge">Rate Difference / Overcharge</option>
+                      <option value="Product Return to Stockist">Product Return to Stockist</option>
+                      <option value="Other Commercial Adjustment">Other Commercial Adjustment</option>
+                    </select>
+                  </div>
                 </div>
 
+                {/* Link Catalog Product */}
                 <div>
                   <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
-                    GST Rate
+                    Link Product from Store Catalog (Optional)
                   </label>
                   <select
-                    value={debitNoteGstRate}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      setDebitNoteGstRate(val);
-                      updateAmountFromInputs(debitNoteQty, debitNoteRate, val);
-                    }}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-2 py-2 text-xs text-slate-900 font-mono font-bold focus:outline-none focus:border-[#4338CA]"
+                    value={debitNoteProductId}
+                    onChange={(e) => handleProductSelect(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
                   >
-                    <option value={0}>0%</option>
-                    <option value={5}>5%</option>
-                    <option value={12}>12%</option>
-                    <option value={18}>18%</option>
-                    <option value={28}>28%</option>
+                    <option value="">-- No Catalog Product (Lump Sum Adjustment) --</option>
+                    {storeCatalogProducts.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} {p.barcode ? `[${p.barcode}]` : ''} • Stock: {p.stock_qty || 0} {p.unit || 'pcs'} • Buy: ₹{p.purchase_price || (p as any).cost_price || (p as any).price || 0}
+                      </option>
+                    ))}
                   </select>
                 </div>
-              </div>
 
-              {parsedQty > 0 && parsedRate > 0 && (
-                <div className="flex items-center justify-between text-[11px] px-2 py-1 bg-white rounded-lg border border-slate-200 font-mono">
-                  <span className="text-slate-600">Taxable: ₹{computedTaxable.toFixed(2)}</span>
-                  <span className="text-slate-600">GST: +₹{computedGst.toFixed(2)}</span>
-                  <span className="font-bold text-[#4338CA]">Total: ₹{computedTotal.toFixed(2)}</span>
-                </div>
-              )}
+                {/* Item Details (Qty, Rate, GST Rate, Total Amount) */}
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">
+                    Item Valuation & Calculation
+                  </span>
 
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
-                  Debit Amount (₹) *
-                </label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={debitNoteAmount}
-                  onChange={(e) => setDebitNoteAmount(sanitizeDecimalInput(e.target.value))}
-                  placeholder="0.00"
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono font-bold focus:outline-none focus:border-[#4338CA]"
-                />
-              </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                        Quantity
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={debitNoteQty}
+                        onChange={(e) => {
+                          const val = sanitizeDecimalInput(e.target.value);
+                          setDebitNoteQty(val);
+                          updateAmountFromInputs(val, debitNoteRate, debitNoteGstRate);
+                        }}
+                        placeholder="1"
+                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono font-bold focus:outline-none focus:border-[#4338CA]"
+                      />
+                    </div>
 
-              {/* Deduct Stock Option */}
-              <div className="pt-1 border-t border-slate-200">
-                <label className="flex items-start gap-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={debitNoteDeductStock}
-                    onChange={(e) => setDebitNoteDeductStock(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA]"
-                  />
-                  <div>
-                    <span className="text-xs font-bold text-slate-900 block">
-                      Deduct from Store Stock Immediately
-                    </span>
-                    <span className="text-[11px] text-slate-500 block">
-                      {selectedProd ? (
-                        <>
-                          Current stock: <strong>{selectedProd.stock_qty || 0} {selectedProd.unit || 'pcs'}</strong>
-                          {debitNoteDeductStock && parsedQty > 0 && (
-                            <> → After deduction: <strong>{Math.max(0, Number(selectedProd.stock_qty || 0) - parsedQty)} {selectedProd.unit || 'pcs'}</strong></>
-                          )}
-                        </>
-                      ) : (
-                        'Subtracts returned quantity from inventory and creates an audit record.'
-                      )}
-                    </span>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                        Rate (₹)
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={debitNoteRate}
+                        onChange={(e) => {
+                          const val = sanitizeDecimalInput(e.target.value);
+                          setDebitNoteRate(val);
+                          updateAmountFromInputs(debitNoteQty, val, debitNoteGstRate);
+                        }}
+                        placeholder="0.00"
+                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono font-bold focus:outline-none focus:border-[#4338CA]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                        GST Rate
+                      </label>
+                      <select
+                        value={debitNoteGstRate}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          setDebitNoteGstRate(val);
+                          updateAmountFromInputs(debitNoteQty, debitNoteRate, val);
+                        }}
+                        className="w-full bg-white border border-slate-200 rounded-xl px-2 py-2 text-xs text-slate-900 font-mono font-bold focus:outline-none focus:border-[#4338CA]"
+                      >
+                        <option value={0}>0%</option>
+                        <option value={5}>5%</option>
+                        <option value={12}>12%</option>
+                        <option value={18}>18%</option>
+                        <option value={28}>28%</option>
+                      </select>
+                    </div>
                   </div>
-                </label>
+
+                  {parsedQty > 0 && parsedRate > 0 && (
+                    <div className="flex items-center justify-between text-[11px] px-2 py-1 bg-white rounded-lg border border-slate-200 font-mono">
+                      <span className="text-slate-600">Taxable: ₹{computedTaxable.toFixed(2)}</span>
+                      <span className="text-slate-600">GST: +₹{computedGst.toFixed(2)}</span>
+                      <span className="font-bold text-[#4338CA]">Total: ₹{computedTotal.toFixed(2)}</span>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                      Debit Amount (₹) *
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={debitNoteAmount}
+                      onChange={(e) => setDebitNoteAmount(sanitizeDecimalInput(e.target.value))}
+                      placeholder="0.00"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono font-bold focus:outline-none focus:border-[#4338CA]"
+                    />
+                  </div>
+
+                  {/* Deduct Stock Option */}
+                  <div className="pt-1 border-t border-slate-200">
+                    <label className="flex items-start gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={debitNoteDeductStock}
+                        onChange={(e) => setDebitNoteDeductStock(e.target.checked)}
+                        className="mt-0.5 rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA]"
+                      />
+                      <div>
+                        <span className="text-xs font-bold text-slate-900 block">
+                          Deduct from Store Stock Immediately
+                        </span>
+                        <span className="text-[11px] text-slate-500 block">
+                          {selectedProd ? (
+                            <>
+                              Current stock: <strong>{selectedProd.stock_qty || 0} {selectedProd.unit || 'pcs'}</strong>
+                              {debitNoteDeductStock && parsedQty > 0 && (
+                                <> → After deduction: <strong>{Math.max(0, Number(selectedProd.stock_qty || 0) - parsedQty)} {selectedProd.unit || 'pcs'}</strong></>
+                              )}
+                            </>
+                          ) : (
+                            'Subtracts returned quantity from inventory and creates an audit record.'
+                          )}
+                        </span>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                    Remarks / Description
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={debitNoteRemarks}
+                    onChange={(e) => setDebitNoteRemarks(e.target.value)}
+                    placeholder="e.g. 5 packets leaked during transit, deducted from wholesaler payment"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setDebitNoteModalOpen(false)}
+                  className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveManualDebitNote}
+                  className="px-4 py-2 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold shadow-xs transition-colors"
+                >
+                  Save & Record Debit Note
+                </button>
               </div>
             </div>
-
-            <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
-                Remarks / Description
-              </label>
-              <textarea
-                rows={2}
-                value={debitNoteRemarks}
-                onChange={(e) => setDebitNoteRemarks(e.target.value)}
-                placeholder="e.g. 5 packets leaked during transit, deducted from wholesaler payment"
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
-              />
-            </div>
           </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={() => setDebitNoteModalOpen(false)}
-              className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleSaveManualDebitNote}
-              className="px-4 py-2 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold shadow-xs transition-colors"
-            >
-              Save & Record Debit Note
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  })()}
+        );
+      })()}
 
       {/* ================= PURCHASE BILL DETAILS SPLIT-SCREEN MODAL (JAL JEEVAN HUB VIEWER) ================= */}
       {detailsModalBill && (() => {
@@ -7568,11 +7553,10 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                                 setViewerZoom(1);
                                 setViewerRotation(0);
                               }}
-                              className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold transition-colors ${
-                                activeViewerDocIndex === dIdx
-                                  ? 'bg-[#4338CA] text-white'
-                                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                              }`}
+                              className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold transition-colors ${activeViewerDocIndex === dIdx
+                                ? 'bg-[#4338CA] text-white'
+                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                }`}
                             >
                               Page {dIdx + 1}
                             </button>
@@ -8059,17 +8043,15 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
               <button
                 type="button"
                 onClick={handleClosePhoneQrModal}
-                className={`w-full py-2.5 rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-1.5 ${
-                  receivedPhoneCount > 0
-                    ? 'bg-[#4338CA] hover:bg-[#3730A3] text-white shadow-xs'
-                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                }`}
+                className={`w-full py-2.5 rounded-xl font-bold text-xs transition-colors flex items-center justify-center gap-1.5 ${receivedPhoneCount > 0
+                  ? 'bg-[#4338CA] hover:bg-[#3730A3] text-white shadow-xs'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                  }`}
               >
                 <span>
                   {receivedPhoneCount > 0
-                    ? `Done / Organize & Extract (${receivedPhoneCount} ${
-                        receivedPhoneCount === 1 ? 'snap' : 'snaps'
-                      } received)`
+                    ? `Done / Organize & Extract (${receivedPhoneCount} ${receivedPhoneCount === 1 ? 'snap' : 'snaps'
+                    } received)`
                     : 'Done / Close'}
                 </span>
               </button>
