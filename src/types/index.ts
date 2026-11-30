@@ -200,6 +200,8 @@ export interface PurchaseBillItem {
   pcs_per_box?: number | string;
   sell_in_pcs?: boolean;
   piece_selling_price?: number | string | null;
+  is_struck_through?: boolean;
+  is_cut_short?: boolean;
 }
 
 export interface PurchaseBillData {
@@ -259,7 +261,52 @@ export interface PurchaseBillRecord {
   total_units?: number;
   bill_photo_urls?: string[];
   items_json?: PurchaseBillItem[];
+  remarks?: string | null;
+  short_claim_amount?: number;
+  linked_debit_note_id?: string | null;
   created_at: string;
+}
+
+export interface PurchaseDebitNoteItem {
+  product_id?: string | null;
+  name: string;
+  barcode?: string;
+  hsn_code?: string;
+  qty: number;
+  unit: string;
+  pcs_per_box?: number;
+  stock_units_deducted: number;
+  rate: number;
+  gst_rate: number;
+  taxable: number;
+  gst_amount: number;
+  total: number;
+}
+
+export interface PurchaseDebitNote {
+  id: string;
+  store_id: string;
+  note_number: string;
+  note_date: string;
+  purchase_bill_id?: string | null;
+  invoice_number?: string | null;
+  supplier_id?: string | null;
+  supplier_name: string;
+  supplier_gstin?: string | null;
+  reason: string;
+  taxable_amount: number;
+  gst_amount: number;
+  total_amount: number;
+  deduct_stock: boolean;
+  remarks?: string;
+  items_json?: PurchaseDebitNoteItem[];
+  status: 'Issued' | 'Settled' | 'Cancelled' | string;
+  created_at?: string;
+  // UI aliases for backward compatibility
+  date?: string;
+  amount?: number;
+  supplierName?: string;
+  invoiceNumber?: string;
 }
 
 export interface VendorPayment {
