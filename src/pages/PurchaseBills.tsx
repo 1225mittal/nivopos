@@ -38,6 +38,9 @@ import {
   RotateCcw,
   FileSpreadsheet,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
+  Scissors,
   RotateCw,
   ZoomIn,
   ZoomOut,
@@ -61,6 +64,8 @@ import {
   Supplier,
   VendorPayment,
   StoreBankAccount,
+  PurchaseDebitNote,
+  PurchaseDebitNoteItem,
 } from '../types';
 
 // Configure pdfjs-dist worker using Vite's new URL
@@ -360,7 +365,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
   const [parsingStatusText, setParsingStatusText] = useState('');
   const [isSavingStock, setIsSavingStock] = useState(false);
   const [feedback, setFeedback] = useState<{
-    type: 'success' | 'error' | 'info';
+    type: 'success' | 'error' | 'info' | 'warning';
     message: string;
   } | null>(null);
 
@@ -515,24 +520,26 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
   const [ledgerSearchQuery, setLedgerSearchQuery] = useState('');
 
   // Sale Return / Debit Note State
-  const [debitNotes, setDebitNotes] = useState<
-    Array<{
-      id: string;
-      date: string;
-      supplierName: string;
-      invoiceNumber: string;
-      reason: string;
-      amount: number;
-      remarks: string;
-      status: string;
-    }>
-  >([]);
+  const [debitNotes, setDebitNotes] = useState<PurchaseDebitNote[]>([]);
+  const [loadingDebitNotes, setLoadingDebitNotes] = useState(false);
+  const [selectedDebitNoteId, setSelectedDebitNoteId] = useState<string | null>(null);
+  const [expandedDebitNoteIds, setExpandedDebitNoteIds] = useState<Record<string, boolean>>({});
+
   const [debitNoteModalOpen, setDebitNoteModalOpen] = useState(false);
   const [debitNoteSupplier, setDebitNoteSupplier] = useState('');
   const [debitNoteInvoiceNo, setDebitNoteInvoiceNo] = useState('');
   const [debitNoteReason, setDebitNoteReason] = useState('Damaged Goods / Expiry');
   const [debitNoteAmount, setDebitNoteAmount] = useState('');
   const [debitNoteRemarks, setDebitNoteRemarks] = useState('');
+  const [debitNoteDeductStock, setDebitNoteDeductStock] = useState(true);
+  const [debitNoteProductId, setDebitNoteProductId] = useState('');
+  const [debitNoteQty, setDebitNoteQty] = useState('');
+  const [debitNoteRate, setDebitNoteRate] = useState('');
+  const [debitNoteGstRate, setDebitNoteGstRate] = useState(0);
+
+  // Inward Bill Remarks & Auto-Debit Note State
+  const [billRemarks, setBillRemarks] = useState('');
+  const [isAutoRemarkEdited, setIsAutoRemarkEdited] = useState(false);
 
   const moveSelectedFile = (index: number, direction: 'up' | 'down') => {
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
@@ -774,6 +781,46 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     } catch (e: any) {
       console.warn('[PurchaseBills] fetchStoreBankAccounts note:', e.message);
     }
+  }, [currentUser?.id]);
+
+  // Fetch purchase debit notes from Supabase (with localStorage offline fallback)
+  const fetchDebitNotes = useCallback(async () => {
+    if (!currentUser?.id) return;
+    try {
+      setLoadingDebitNotes(true);
+      const { data, error } = await supabase
+        .from('purchase_debit_notes')
+        .select('*')
+        .eq('store_id', currentUser.id)
+        .order('created_at', { ascending: false });
+
+      if (!error && data) {
+        const normalized: PurchaseDebitNote[] = data.map((d: any) => ({
+          ...d,
+          date: d.note_date || d.date || (d.created_at ? d.created_at.slice(0, 10) : ''),
+          amount: Number(d.total_amount ?? d.amount ?? 0),
+          supplierName: d.supplier_name || d.supplierName || '',
+          invoiceNumber: d.invoice_number || d.invoiceNumber || '',
+          items_json: Array.isArray(d.items_json) ? d.items_json : [],
+        }));
+        setDebitNotes(normalized);
+        try {
+          localStorage.setItem(`nivopos_debit_notes_${currentUser.id}`, JSON.stringify(normalized));
+        } catch (_) {}
+        return;
+      }
+    } catch (err: any) {
+      console.warn('[PurchaseBills] fetchDebitNotes note:', err.message);
+    } finally {
+      setLoadingDebitNotes(false);
+    }
+
+    try {
+      const cached = localStorage.getItem(`nivopos_debit_notes_${currentUser.id}`);
+      if (cached) {
+        setDebitNotes(JSON.parse(cached));
+      }
+    } catch (_) {}
   }, [currentUser?.id]);
 
   // Sync storeBankAccounts if userProfile prop updates
@@ -1155,7 +1202,14 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     const unpaidList = savedBills.filter((b) => {
       const grandTotal = Number(b.grand_total || 0);
       const paid = Number(b.paid_amount || 0);
-      return grandTotal - paid > 0.01;
+      const linkedDn = debitNotes.find(
+        (dn) =>
+          dn.purchase_bill_id === b.id ||
+          (b.linked_debit_note_id && dn.id === b.linked_debit_note_id) ||
+          (dn.invoiceNumber && dn.invoiceNumber === b.bill_number)
+      );
+      const dnAmt = Number(linkedDn?.total_amount ?? linkedDn?.amount ?? b.short_claim_amount ?? 0);
+      return grandTotal - paid - dnAmt > 0.01;
     });
 
     const filtered = dueVendorFilter
@@ -1168,7 +1222,17 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
     return filtered
       .map((b) => {
-        const remaining = Math.max(0, Number(b.grand_total || 0) - Number(b.paid_amount || 0));
+        const linkedDn = debitNotes.find(
+          (dn) =>
+            dn.purchase_bill_id === b.id ||
+            (b.linked_debit_note_id && dn.id === b.linked_debit_note_id) ||
+            (dn.invoiceNumber && dn.invoiceNumber === b.bill_number)
+        );
+        const dnAmt = Number(linkedDn?.total_amount ?? linkedDn?.amount ?? b.short_claim_amount ?? 0);
+        const remaining = Math.max(
+          0,
+          Math.round((Number(b.grand_total || 0) - Number(b.paid_amount || 0) - dnAmt) * 100) / 100
+        );
         let statusTag: 'overdue' | 'today' | 'upcoming' | 'unpaid' = 'unpaid';
         let daysDiff = 0;
 
@@ -1210,13 +1274,22 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         }
         return 0;
       });
-  }, [savedBills, dueVendorFilter]);
+  }, [savedBills, dueVendorFilter, debitNotes]);
 
   const totalSelectedDueBalance = useMemo(() => {
     return savedBills
       .filter((b) => b.id && selectedDueBillIds.includes(b.id))
-      .reduce((acc, b) => acc + Math.max(0, Number(b.grand_total || 0) - Number(b.paid_amount || 0)), 0);
-  }, [savedBills, selectedDueBillIds]);
+      .reduce((acc, b) => {
+        const linkedDn = debitNotes.find(
+          (dn) =>
+            dn.purchase_bill_id === b.id ||
+            (b.linked_debit_note_id && dn.id === b.linked_debit_note_id) ||
+            (dn.invoiceNumber && dn.invoiceNumber === b.bill_number)
+        );
+        const dnAmt = Number(linkedDn?.total_amount ?? linkedDn?.amount ?? b.short_claim_amount ?? 0);
+        return acc + Math.max(0, Number(b.grand_total || 0) - Number(b.paid_amount || 0) - dnAmt);
+      }, 0);
+  }, [savedBills, selectedDueBillIds, debitNotes]);
 
   const selectedChequeBills = useMemo(() => {
     return savedBills.filter((b) => b.id && selectedDueBillIds.includes(b.id));
@@ -1281,6 +1354,14 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         setRoundOff(String(bill.round_off));
       } else {
         setRoundOff('');
+      }
+
+      if (bill.remarks) {
+        setBillRemarks(bill.remarks);
+        setIsAutoRemarkEdited(true);
+      } else {
+        setBillRemarks('');
+        setIsAutoRemarkEdited(false);
       }
 
       // Fetch items from purchase_bill_items scoped strictly by store_id
@@ -1356,6 +1437,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     setCashDiscountPercent('');
     setCashDiscountAmount('');
     setRoundOff('');
+    setBillRemarks('');
+    setIsAutoRemarkEdited(false);
   };
 
   const handleDeleteBill = async (bill: PurchaseBillRecord) => {
@@ -1394,13 +1477,109 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     }
   };
 
+  const handleDeleteDebitNote = async (dn: PurchaseDebitNote) => {
+    if (!dn.id || !currentUser?.id) return;
+    const noteNum = dn.note_number || (dn as any).id?.slice(0, 8) || 'this debit note';
+    if (!window.confirm(`Are you sure you want to delete debit note "${noteNum}"? If stock was deducted, it will be restored to inventory.`)) {
+      return;
+    }
+    try {
+      // 1. If stock was deducted, restore items back into products.stock_qty
+      if (dn.deduct_stock && dn.items_json && dn.items_json.length > 0) {
+        for (const it of dn.items_json) {
+          const restoreUnits = Number(it.stock_units_deducted || it.qty || 0);
+          if (restoreUnits > 0) {
+            let matchedProd = storeCatalogProducts.find((p) => it.product_id && p.id === it.product_id);
+            if (!matchedProd && it.barcode) {
+              matchedProd = storeCatalogProducts.find((p) => p.barcode && p.barcode.trim() === it.barcode!.trim());
+            }
+            if (!matchedProd && it.name) {
+              matchedProd = storeCatalogProducts.find((p) => p.name.trim().toLowerCase() === it.name.trim().toLowerCase());
+            }
+
+            if (matchedProd) {
+              const newStock = (Number(matchedProd.stock_qty) || 0) + restoreUnits;
+              await supabase
+                .from('products')
+                .update({ stock_qty: newStock })
+                .eq('id', matchedProd.id)
+                .eq('store_id', currentUser.id);
+
+              setStoreCatalogProducts((prev) =>
+                prev.map((p) => (p.id === matchedProd!.id ? { ...p, stock_qty: newStock } : p))
+              );
+            }
+          }
+        }
+      }
+
+      // 2. Delete debit note from Supabase strictly scoped by store_id
+      const { error } = await supabase
+        .from('purchase_debit_notes')
+        .delete()
+        .eq('id', dn.id)
+        .eq('store_id', currentUser.id);
+
+      if (error) {
+        console.warn('[PurchaseBills] Supabase delete debit note error:', error.message);
+      }
+
+      // 3. If linked to a purchase bill, clear linked_debit_note_id in purchase_bills
+      if (dn.purchase_bill_id) {
+        await supabase
+          .from('purchase_bills')
+          .update({ linked_debit_note_id: null, short_claim_amount: 0 })
+          .eq('id', dn.purchase_bill_id)
+          .eq('store_id', currentUser.id);
+
+        setSavedBills((prev) =>
+          prev.map((b) =>
+            b.id === dn.purchase_bill_id
+              ? { ...b, linked_debit_note_id: null, short_claim_amount: 0 }
+              : b
+          )
+        );
+      }
+
+      // 4. Update local state and cache
+      const updatedNotes = debitNotes.filter((d) => d.id !== dn.id);
+      setDebitNotes(updatedNotes);
+      try {
+        localStorage.setItem(`nivopos_debit_notes_${currentUser.id}`, JSON.stringify(updatedNotes));
+      } catch (_) {}
+
+      setFeedback({
+        type: 'success',
+        message: `Debit note "${noteNum}" deleted successfully (stock restored if deducted).`,
+      });
+    } catch (err: any) {
+      console.error('[PurchaseBills] Error deleting debit note:', err);
+      setFeedback({ type: 'error', message: `Error deleting debit note: ${err.message}` });
+    }
+  };
+
+  const openIssueDebitNoteModal = (prefillSupplier?: string, prefillInv?: string) => {
+    setDebitNoteSupplier(prefillSupplier || (suppliersList[0]?.name || ''));
+    setDebitNoteInvoiceNo(prefillInv || '');
+    setDebitNoteReason('Damaged Goods / Expiry');
+    setDebitNoteAmount('');
+    setDebitNoteRemarks('');
+    setDebitNoteProductId('');
+    setDebitNoteQty('1');
+    setDebitNoteRate('');
+    setDebitNoteGstRate(0);
+    setDebitNoteDeductStock(true);
+    setDebitNoteModalOpen(true);
+  };
+
   useEffect(() => {
     fetchSavedBills();
     loadExistingStoreCatalogCategories();
     fetchSuppliers();
     fetchPayments();
     fetchStoreBankAccounts();
-  }, [fetchSavedBills, loadExistingStoreCatalogCategories, fetchSuppliers, fetchPayments, fetchStoreBankAccounts]);
+    fetchDebitNotes();
+  }, [fetchSavedBills, loadExistingStoreCatalogCategories, fetchSuppliers, fetchPayments, fetchStoreBankAccounts, fetchDebitNotes]);
 
   // Handle File Selection (multiple PDFs or images)
   const handleFiles = (filesList: FileList | null) => {
@@ -1689,10 +1868,21 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
       setParsingStatusText('Analyzing invoice layout with Groq AI Vision OCR...');
 
+      const buyerStoreGstin = String(userProfile?.gstin || '').trim();
+      const buyerStoreName = String(userProfile?.store_name || userProfile?.business_name || '').trim();
+
       const payload =
         inputMode === 'upload'
-          ? { images: pageDataUrls.slice(0, 4) }
-          : { text: rawText };
+          ? {
+              images: pageDataUrls.slice(0, 4),
+              store_gstin: buyerStoreGstin,
+              store_name: buyerStoreName,
+            }
+          : {
+              text: rawText,
+              store_gstin: buyerStoreGstin,
+              store_name: buyerStoreName,
+            };
 
       const res = await fetch('/api/extract-bill', {
         method: 'POST',
@@ -1714,7 +1904,15 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
       const data: any = result.data;
       const seller = data.seller_name || data.supplier_name || '';
-      const gstin = data.gstin || data.supplier_gstin || '';
+      let gstin = String(data.gstin || data.supplier_gstin || '').trim();
+
+      // Check if extracted supplier GSTIN matches the buyer's store GSTIN
+      let isBuyerGstinDetected = false;
+      if (buyerStoreGstin && gstin && gstin.toLowerCase() === buyerStoreGstin.toLowerCase()) {
+        gstin = '';
+        isBuyerGstinDetected = true;
+      }
+
       const address = data.address || data.supplier_address || '';
       const phone = data.phone || data.supplier_contact || '';
       const email = data.email || data.supplier_email || '';
@@ -1728,6 +1926,13 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       setSupplierContact(phone);
       setSupplierEmail(email);
       setSupplierFssai(fssai);
+
+      if (isBuyerGstinDetected) {
+        setFeedback({
+          type: 'warning',
+          message: 'Buyer GSTIN detected and ignored — please verify Supplier GSTIN.',
+        });
+      }
       setSupplierBankName(data.bank_name || '');
       setSupplierAccountNumber(data.account_number || '');
       setSupplierIfscCode(data.ifsc_code || '');
@@ -1844,6 +2049,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
             pcs_per_box: isNonPcs ? (pcsPerBox > 1 ? pcsPerBox : 1) : 1,
             sell_in_pcs: sellInPcs,
             piece_selling_price: defaultPerPieceSell,
+            is_cut_short: Boolean(it.is_struck_through === true || it.is_cut_short === true),
             purchase_rate: buyRate,
             purchase_price: buyRate,
             price_without_tax: buyRate,
@@ -2239,6 +2445,67 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       (parseFloat(String(i.free_qty ?? 0)) || 0),
     0
   );
+
+  // Live Cut / Short Items Calculations
+  const cutItems = useMemo(() => items.filter((it) => Boolean(it.is_cut_short)), [items]);
+  const cutSummary = useMemo(() => {
+    if (cutItems.length === 0) return null;
+    let cutTaxable = 0;
+    let cutGst = 0;
+    let cutTotal = 0;
+    let cutUnitsDeducted = 0;
+
+    cutItems.forEach((it) => {
+      const qNum = parseFloat(String(it.quantity ?? it.qty ?? 0)) || 0;
+      const freeQtyNum = parseFloat(String(it.free_qty ?? 0)) || 0;
+      const rNum = parseFloat(String(it.price_without_tax ?? it.purchase_price ?? it.purchase_rate ?? 0)) || 0;
+      const dNum = parseFloat(String(it.discount ?? 0)) || 0;
+      const dPct = parseFloat(String(it.discount_percent ?? 0)) || 0;
+      const gstNum = Number(it.gst_rate) || 0;
+      const pcsPerBox = Math.max(1, parseInt(String(it.pcs_per_box ?? 1), 10) || 1);
+      const isNonPcs = (it.unit || '').toLowerCase().trim() !== 'pcs';
+      const isSellingInPcs = isNonPcs && (it.sell_in_pcs !== undefined ? it.sell_in_pcs : pcsPerBox > 1);
+
+      const calcs = computeItemPrices(qNum, freeQtyNum, rNum, dNum, dPct, gstNum, it.mrp);
+      cutTaxable += calcs.totalExclTax;
+      cutGst += Math.max(0, calcs.totalInclTax - calcs.totalExclTax);
+      cutTotal += calcs.totalInclTax;
+
+      const multiplier = isSellingInPcs && pcsPerBox > 1 ? pcsPerBox : 1;
+      cutUnitsDeducted += (qNum + freeQtyNum) * multiplier;
+    });
+
+    return {
+      count: cutItems.length,
+      taxable: Math.round(cutTaxable * 100) / 100,
+      gst: Math.round(cutGst * 100) / 100,
+      total: Math.round(cutTotal * 100) / 100,
+      unitsDeducted: cutUnitsDeducted,
+    };
+  }, [cutItems]);
+
+  // Pre-fill Bill Remarks automatically when cut/short items exist
+  useEffect(() => {
+    if (cutItems.length > 0 && !isAutoRemarkEdited) {
+      const autoText =
+        'Cut / short delivered on invoice: ' +
+        cutItems
+          .map((ci) => {
+            const qNum = parseFloat(String(ci.quantity ?? ci.qty ?? 0)) || 0;
+            const freeQtyNum = parseFloat(String(ci.free_qty ?? 0)) || 0;
+            const rNum = parseFloat(String(ci.price_without_tax ?? ci.purchase_price ?? ci.purchase_rate ?? 0)) || 0;
+            const dNum = parseFloat(String(ci.discount ?? 0)) || 0;
+            const dPct = parseFloat(String(ci.discount_percent ?? 0)) || 0;
+            const gstNum = Number(ci.gst_rate) || 0;
+            const calcs = computeItemPrices(qNum, freeQtyNum, rNum, dNum, dPct, gstNum, ci.mrp);
+            return `${ci.item_name || ci.name || 'Item'} (${qNum} ${ci.unit || 'pcs'}) — ₹${calcs.totalInclTax.toFixed(2)} incl. GST`;
+          })
+          .join('; ');
+      setBillRemarks(autoText);
+    } else if (cutItems.length === 0 && !isAutoRemarkEdited) {
+      setBillRemarks('');
+    }
+  }, [cutItems, isAutoRemarkEdited]);
 
   // Commit Items: Check/Insert public.suppliers -> Upsert public.products -> Save public.purchase_bills
   const handleSaveToStoreStock = async () => {
@@ -2710,6 +2977,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         total_units: totalUnits,
         bill_photo_urls: uploadedFilePaths,
         items_json: items,
+        remarks: billRemarks.trim() || null,
+        short_claim_amount: cutSummary ? cutSummary.total : 0,
         created_at: new Date().toISOString(),
       };
 
@@ -2741,6 +3010,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           total_items: items.length,
           total_units: totalUnits,
           items_json: items,
+          remarks: billRemarks.trim() || null,
+          short_claim_amount: cutSummary ? cutSummary.total : 0,
         };
         if (primaryFileUrl) {
           updatePayload.file_url = primaryFileUrl;
@@ -2772,6 +3043,12 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           delete fallbackUpdate.payment_status;
           if (updateErr.message?.includes('due_date')) {
             delete fallbackUpdate.due_date;
+          }
+          if (updateErr.message?.includes('remarks')) {
+            delete fallbackUpdate.remarks;
+          }
+          if (updateErr.message?.includes('short_claim_amount')) {
+            delete fallbackUpdate.short_claim_amount;
           }
           if (updateErr.message?.includes('supplier_id')) {
             delete fallbackUpdate.supplier_id;
@@ -2830,6 +3107,12 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           delete fallbackPayload.payment_status;
           if (billErr.message?.includes('due_date')) {
             delete fallbackPayload.due_date;
+          }
+          if (billErr.message?.includes('remarks')) {
+            delete fallbackPayload.remarks;
+          }
+          if (billErr.message?.includes('short_claim_amount')) {
+            delete fallbackPayload.short_claim_amount;
           }
           if (billErr.message?.includes('supplier_id')) {
             delete fallbackPayload.supplier_id;
@@ -2930,21 +3213,222 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         }
       }
 
-      // Immediately refresh invoicesLedger and vendorsDirectory state
+      // STEP 2: Instant Auto-Debit Note & Immediate Stock Deduction if cut/short items exist
+      let generatedDnNumber: string | null = null;
+      if (cutSummary && cutSummary.total > 0 && savedBillData?.id) {
+        // If editing an existing bill that previously had a linked debit note, reverse stock & delete old note
+        if (editingBillId) {
+          const existingDn = debitNotes.find(
+            (dn) =>
+              dn.purchase_bill_id === editingBillId ||
+              (savedBillData.linked_debit_note_id && dn.id === savedBillData.linked_debit_note_id)
+          );
+          if (existingDn) {
+            if (existingDn.deduct_stock && existingDn.items_json && existingDn.items_json.length > 0) {
+              for (const prevItem of existingDn.items_json) {
+                if (prevItem.product_id && prevItem.stock_units_deducted > 0) {
+                  try {
+                    const { data: curP } = await supabase
+                      .from('products')
+                      .select('stock_qty')
+                      .eq('id', prevItem.product_id)
+                      .eq('store_id', verifiedStoreId)
+                      .single();
+                    if (curP) {
+                      const restoredStock = (Number(curP.stock_qty) || 0) + prevItem.stock_units_deducted;
+                      await supabase
+                        .from('products')
+                        .update({ stock_qty: restoredStock })
+                        .eq('id', prevItem.product_id)
+                        .eq('store_id', verifiedStoreId);
+                    }
+                  } catch (e: any) {
+                    console.warn('[PurchaseBills] Revert stock error:', e?.message);
+                  }
+                }
+              }
+            }
+            try {
+              await supabase
+                .from('purchase_debit_notes')
+                .delete()
+                .eq('id', existingDn.id)
+                .eq('store_id', verifiedStoreId);
+            } catch (_) {}
+          }
+        }
+
+        // Generate sequential Note Number: DN-YYYY-XXX
+        const currentYear = new Date().getFullYear();
+        const yearDns = debitNotes.filter((d) => (d.note_number || '').includes(String(currentYear)));
+        const nextSeq = yearDns.length + 1;
+        const generatedNoteNumber = `DN-${currentYear}-${String(nextSeq).padStart(3, '0')}`;
+        generatedDnNumber = generatedNoteNumber;
+
+        // Fetch fresh catalog products to get matched product IDs
+        const { data: freshProducts } = await supabase
+          .from('products')
+          .select('id, name, barcode, stock_qty')
+          .eq('store_id', verifiedStoreId);
+
+        const cutItemsDetails: PurchaseDebitNoteItem[] = cutItems.map((ci) => {
+          const qNum = parseFloat(String(ci.quantity ?? ci.qty ?? 0)) || 0;
+          const freeQtyNum = parseFloat(String(ci.free_qty ?? 0)) || 0;
+          const rNum = parseFloat(String(ci.price_without_tax ?? ci.purchase_price ?? ci.purchase_rate ?? 0)) || 0;
+          const dNum = parseFloat(String(ci.discount ?? 0)) || 0;
+          const dPct = parseFloat(String(ci.discount_percent ?? 0)) || 0;
+          const gstNum = Number(ci.gst_rate) || 0;
+          const pcsPerBox = Math.max(1, parseInt(String(ci.pcs_per_box ?? 1), 10) || 1);
+          const isNonPcs = (ci.unit || '').toLowerCase().trim() !== 'pcs';
+          const isSellingInPcs = isNonPcs && (ci.sell_in_pcs !== undefined ? ci.sell_in_pcs : pcsPerBox > 1);
+          const multiplier = isSellingInPcs && pcsPerBox > 1 ? pcsPerBox : 1;
+          const unitsDeducted = (qNum + freeQtyNum) * multiplier;
+
+          const calcs = computeItemPrices(qNum, freeQtyNum, rNum, dNum, dPct, gstNum, ci.mrp);
+
+          const ciName = (ci.item_name || ci.name || '').trim().toLowerCase();
+          const ciBarcode = (ci.barcode || '').trim().toLowerCase();
+          const matched = (freshProducts || []).find((p: any) =>
+            (ciBarcode && p.barcode && p.barcode.toLowerCase() === ciBarcode) ||
+            (p.name && p.name.toLowerCase() === ciName)
+          );
+
+          return {
+            product_id: matched?.id || null,
+            name: ci.item_name || ci.name || '',
+            barcode: ci.barcode || '',
+            hsn_code: ci.hsn_code || '',
+            qty: qNum,
+            unit: ci.unit || 'pcs',
+            pcs_per_box: pcsPerBox,
+            stock_units_deducted: unitsDeducted,
+            rate: rNum,
+            gst_rate: gstNum,
+            taxable: calcs.totalExclTax,
+            gst_amount: Math.round((calcs.totalInclTax - calcs.totalExclTax) * 100) / 100,
+            total: calcs.totalInclTax,
+          };
+        });
+
+        const newDebitNoteId = crypto.randomUUID();
+        const debitNotePayload: any = {
+          id: newDebitNoteId,
+          store_id: verifiedStoreId,
+          note_number: generatedNoteNumber,
+          note_date: invDate,
+          purchase_bill_id: savedBillData.id,
+          invoice_number: invNo,
+          supplier_id: linkedSupplierId || null,
+          supplier_name: cleanSuppName,
+          supplier_gstin: cleanGstin || null,
+          reason: 'Short Delivery / Cut on Invoice',
+          taxable_amount: cutSummary.taxable,
+          gst_amount: cutSummary.gst,
+          total_amount: cutSummary.total,
+          deduct_stock: true,
+          remarks: billRemarks.trim() || `Cut / short delivered on invoice ${invNo}`,
+          items_json: cutItemsDetails,
+          status: 'Issued',
+          created_at: new Date().toISOString(),
+        };
+
+        try {
+          const { error: dnErr } = await supabase
+            .from('purchase_debit_notes')
+            .insert(debitNotePayload);
+          if (dnErr) {
+            console.warn('[PurchaseBills] purchase_debit_notes insert retry:', dnErr.message);
+            const fallbackDn = { ...debitNotePayload };
+            delete fallbackDn.items_json;
+            await supabase.from('purchase_debit_notes').insert(fallbackDn);
+          }
+        } catch (dnCatchErr: any) {
+          console.warn('[PurchaseBills] purchase_debit_notes exception:', dnCatchErr?.message);
+        }
+
+        // Deduct stock for each cut item
+        for (const itemDeduct of cutItemsDetails) {
+          if (itemDeduct.product_id && itemDeduct.stock_units_deducted > 0) {
+            try {
+              const { data: curProduct } = await supabase
+                .from('products')
+                .select('stock_qty')
+                .eq('id', itemDeduct.product_id)
+                .eq('store_id', verifiedStoreId)
+                .single();
+              if (curProduct) {
+                const currentStock = Number(curProduct.stock_qty || 0);
+                const finalStock = Math.max(0, currentStock - itemDeduct.stock_units_deducted);
+                await supabase
+                  .from('products')
+                  .update({ stock_qty: finalStock })
+                  .eq('id', itemDeduct.product_id)
+                  .eq('store_id', verifiedStoreId);
+              }
+            } catch (stockDeductErr: any) {
+              console.warn('[PurchaseBills] stock deduction error:', stockDeductErr?.message);
+            }
+          }
+        }
+
+        // Update purchase_bills with linked_debit_note_id
+        try {
+          await supabase
+            .from('purchase_bills')
+            .update({
+              linked_debit_note_id: newDebitNoteId,
+              short_claim_amount: cutSummary.total,
+              remarks: billRemarks.trim() || null,
+            })
+            .eq('id', savedBillData.id)
+            .eq('store_id', verifiedStoreId);
+        } catch (_) {}
+
+        // Update local debit notes state & localStorage
+        const normalizedDn: PurchaseDebitNote = {
+          ...debitNotePayload,
+          date: invDate,
+          amount: cutSummary.total,
+          supplierName: cleanSuppName,
+          invoiceNumber: invNo,
+        };
+        setDebitNotes((prev) => [
+          normalizedDn,
+          ...prev.filter((d) => d.id !== newDebitNoteId && d.purchase_bill_id !== savedBillData.id),
+        ]);
+        try {
+          const existingCached = localStorage.getItem(`nivopos_debit_notes_${verifiedStoreId}`);
+          const list = existingCached ? JSON.parse(existingCached) : [];
+          const updatedList = [normalizedDn, ...list.filter((d: any) => d.id !== newDebitNoteId)];
+          localStorage.setItem(`nivopos_debit_notes_${verifiedStoreId}`, JSON.stringify(updatedList));
+        } catch (_) {}
+      }
+
+      // Immediately refresh invoicesLedger, debitNotes and vendorsDirectory state
       fetchSavedBills();
       fetchSuppliers();
+      fetchDebitNotes();
       loadExistingStoreCatalogCategories();
 
-      setFeedback({
-        type: 'success',
-        message: editingBillId
-          ? `Purchase Bill #${invNo} updated successfully! Synchronized ${updatedCount} products and added ${createdCount} new products.`
-          : `Inventory Synchronized! Added ${createdCount} new products and restocked ${updatedCount} existing products (${totalUnits} total units). Supplier and purchase bill records saved.`,
-      });
+      if (cutSummary && cutSummary.total > 0 && generatedDnNumber) {
+        setFeedback({
+          type: 'success',
+          message: `Purchase Bill #${invNo} saved and Auto-Debit Note ${generatedDnNumber} (-₹${cutSummary.total.toFixed(2)}) generated! Full stock inwarded, then ${cutSummary.unitsDeducted} cut units deducted. Net inventory change for cut items is 0.`,
+        });
+      } else {
+        setFeedback({
+          type: 'success',
+          message: editingBillId
+            ? `Purchase Bill #${invNo} updated successfully! Synchronized ${updatedCount} products and added ${createdCount} new products.`
+            : `Inventory Synchronized! Added ${createdCount} new products and restocked ${updatedCount} existing products (${totalUnits} total units). Supplier and purchase bill records saved.`,
+        });
+      }
 
       // Reset state for next bill
       setEditingBillId(null);
       setItems([]);
+      setBillRemarks('');
+      setIsAutoRemarkEdited(false);
 
       // Remove only the items whose id is in activeExtractedQueueIds, keeping all other uploaded bills in the queue
       if (activeExtractedQueueIds.length > 0) {
@@ -3089,6 +3573,15 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     setLoadingSignedUrls(false);
   };
 
+  // Determine GST Tax Regime: Inter-state (IGST) vs. Intra-state (CGST + SGST) based on 2-digit state code of GSTIN
+  const storeGstin = String(userProfile?.gstin || '').trim();
+  const currentSupplierGstin = String(supplierGstin || '').trim();
+  const storeStateCode = storeGstin.length >= 2 ? storeGstin.slice(0, 2) : '';
+  const suppStateCode = currentSupplierGstin.length >= 2 ? currentSupplierGstin.slice(0, 2) : '';
+  const isInterState = Boolean(
+    storeStateCode && suppStateCode && storeStateCode !== suppStateCode
+  );
+
   return (
     <div className="space-y-6">
 
@@ -3098,6 +3591,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           className={`p-3.5 rounded-2xl border text-xs flex items-center justify-between gap-3 shadow-xs ${
             feedback.type === 'success'
               ? 'bg-teal-50 border-teal-200 text-[#0D9488]'
+              : feedback.type === 'warning'
+              ? 'bg-amber-50 border-amber-200 text-amber-800'
               : feedback.type === 'info'
               ? 'bg-indigo-50 border-indigo-200 text-[#4338CA]'
               : 'bg-rose-50 border-rose-200 text-rose-700'
@@ -3106,6 +3601,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           <div className="flex items-center gap-2">
             {feedback.type === 'success' ? (
               <CheckCircle2 className="w-4 h-4 shrink-0" />
+            ) : feedback.type === 'warning' ? (
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
             ) : feedback.type === 'info' ? (
               <Sparkles className="w-4 h-4 shrink-0" />
             ) : (
@@ -3671,7 +4168,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {/* 1. Supplier Name */}
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-600 uppercase mb-1">
+                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
                     Wholesaler / Supplier *
                   </label>
                   <div className="relative">
@@ -3688,7 +4185,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                 {/* 2. GSTIN */}
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-600 uppercase mb-1">
+                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
                     Supplier GSTIN
                   </label>
                   <div className="relative">
@@ -3706,7 +4203,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                 {/* 3. Bill Number */}
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-600 uppercase mb-1">
+                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
                     Bill / Invoice #
                   </label>
                   <div className="relative">
@@ -3723,7 +4220,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                 {/* 4. Bill Date */}
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-600 uppercase mb-1">
+                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
                     Bill Date
                   </label>
                   <div className="relative">
@@ -3739,9 +4236,9 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                 {/* 4b. Due Date (Optional) */}
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-600 uppercase mb-1 flex items-center justify-between">
+                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1 flex items-center justify-between">
                     <span>Due Date</span>
-                    <span className="text-[9px] text-slate-400 font-normal">Optional</span>
+                    <span className="text-[9px] text-slate-500 font-normal">Optional</span>
                   </label>
                   <div className="relative">
                     <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
@@ -3756,7 +4253,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                 {/* 5. Contact / Phone */}
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-600 uppercase mb-1">
+                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
                     Contact Phone
                   </label>
                   <div className="relative">
@@ -3773,7 +4270,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                 {/* 6. Email */}
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-600 uppercase mb-1">
+                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
                     Email Address
                   </label>
                   <div className="relative">
@@ -3790,7 +4287,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                 {/* 7. Address */}
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-600 uppercase mb-1">
+                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
                     Registered Address
                   </label>
                   <div className="relative">
@@ -3807,7 +4304,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                 {/* 8. FSSAI License */}
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-600 uppercase mb-1">
+                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
                     FSSAI License #
                   </label>
                   <div className="relative">
@@ -3824,7 +4321,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                 {/* 9. Bank Name */}
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-600 uppercase mb-1">
+                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
                     Bank Name
                   </label>
                   <div className="relative">
@@ -3841,7 +4338,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                 {/* 10. Account Number */}
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-600 uppercase mb-1">
+                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
                     Bank Account #
                   </label>
                   <div className="relative">
@@ -3858,7 +4355,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                 {/* 11. IFSC Code */}
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-600 uppercase mb-1">
+                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
                     IFSC Code
                   </label>
                   <div className="relative">
@@ -3876,7 +4373,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                 {/* 12. Branch */}
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-600 uppercase mb-1">
+                  <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
                     Bank Branch
                   </label>
                   <div className="relative">
@@ -3964,6 +4461,10 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                       ? Math.round((((effectiveSellPerPiece - landingCostPerPiece) / effectiveSellPerPiece) * 100) * 10) / 10
                       : null;
 
+                    const lineTaxAmt = Math.max(0, Math.round((totalInclTax - totalExclTax) * 100) / 100);
+                    const halfTaxAmt = Math.round((lineTaxAmt / 2) * 100) / 100;
+                    const halfGstRate = gstNum / 2;
+
                     const rawBillTotal =
                       item.bill_line_total !== undefined &&
                       item.bill_line_total !== null &&
@@ -3986,13 +4487,28 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                       <div
                         key={item.id || index}
                         className={`p-3.5 rounded-2xl bg-white border ${
-                          isMismatch
+                          item.is_cut_short
+                            ? 'border-amber-400 bg-amber-50/20 ring-1 ring-amber-300'
+                            : isMismatch
                             ? 'border-amber-400 bg-amber-50/20 ring-1 ring-amber-300'
                             : 'border-slate-200'
                         } shadow-xs space-y-2.5 hover:border-indigo-200 transition-all text-xs`}
                       >
+                        {/* CUT / SHORT Warning / Auto-Debit Badge */}
+                        {item.is_cut_short && (
+                          <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs">
+                            <div className="flex items-center gap-1.5 font-bold">
+                              <Scissors className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                              <span>CUT / SHORT — Full Inward + Instant Debit Note Stock Deduction</span>
+                            </div>
+                            <span className="text-[10px] text-amber-700 font-semibold font-mono hidden sm:inline">
+                              Full bill saved for GSTR-2B; inventory & payables deducted via linked Debit Note
+                            </span>
+                          </div>
+                        )}
+
                         {/* Math Mismatch Warning Badge if bill_line_total differs */}
-                        {isMismatch && (
+                        {isMismatch && !item.is_cut_short && (
                           <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[#D97706] text-xs">
                             <div className="flex items-center gap-1.5 font-bold">
                               <AlertCircle className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
@@ -4004,13 +4520,13 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                           </div>
                         )}
 
-                        {/* Row 1: Item Name, HSN Code, Barcode & Delete */}
+                        {/* Row 1: Item Name, HSN Code, Barcode, Cut/Short & Delete */}
                         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
                           <div className="sm:col-span-1 text-[11px] font-bold text-slate-400 font-mono">
                             #{index + 1}
                           </div>
 
-                          <div className="sm:col-span-6">
+                          <div className="sm:col-span-5">
                             <input
                               type="text"
                               value={item.item_name || item.name}
@@ -4054,7 +4570,27 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                             </div>
                           </div>
 
-                          <div className="sm:col-span-1 text-right">
+                          <div className="sm:col-span-2 text-right flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateItem(item.id || '', 'is_cut_short', !item.is_cut_short)
+                              }
+                              className={`px-2 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${
+                                item.is_cut_short
+                                  ? 'bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs'
+                                  : 'bg-slate-100 hover:bg-amber-50 text-slate-600 hover:text-amber-800 border border-slate-200'
+                              }`}
+                              title={
+                                item.is_cut_short
+                                  ? 'Marked as Cut / Short (Click to unmark)'
+                                  : 'Mark as Cut / Short Delivered (Auto Debit Note on Save)'
+                              }
+                            >
+                              <Scissors className="w-3 h-3" />
+                              <span>{item.is_cut_short ? 'Cut' : 'Cut / Short'}</span>
+                            </button>
+
                             <button
                               type="button"
                               onClick={() => handleDeleteItem(item.id || '')}
@@ -4069,7 +4605,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                         {/* Row 2: Category, Sub-Category & Unit Selection (+ Box/Case Unit Conversion if non-pcs) */}
                         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-1 border-t border-slate-100">
                           <div className={isNonPcs ? "sm:col-span-4" : "sm:col-span-5"}>
-                            <label className="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">
+                            <label className="block text-[9px] font-bold uppercase text-slate-900 mb-0.5">
                               Category
                             </label>
                             <select
@@ -4089,7 +4625,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                           </div>
 
                           <div className={isNonPcs ? "sm:col-span-4" : "sm:col-span-5"}>
-                            <label className="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">
+                            <label className="block text-[9px] font-bold uppercase text-slate-900 mb-0.5">
                               Sub-Category
                             </label>
                             <select
@@ -4109,7 +4645,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                           </div>
 
                           <div className={isNonPcs ? "sm:col-span-2" : "sm:col-span-2"}>
-                            <label className="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">
+                            <label className="block text-[9px] font-bold uppercase text-slate-900 mb-0.5">
                               Unit
                             </label>
                             <select
@@ -4134,7 +4670,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                           {isNonPcs && (
                             <div className="sm:col-span-2 flex items-center gap-2">
                               <div className="flex-1">
-                                <label className="block text-[9px] font-bold uppercase text-[#4338CA] mb-0.5" title="Number of individual pieces inside 1 box/case/pack">
+                                <label className="block text-[9px] font-bold uppercase text-slate-900 mb-0.5" title="Number of individual pieces inside 1 box/case/pack">
                                   Pcs / {item.unit || 'Box'}
                                 </label>
                                 <input
@@ -4153,7 +4689,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                               </div>
                               <div className="pt-3">
                                 <label
-                                  className="flex items-center gap-1 cursor-pointer select-none text-[10px] font-bold text-slate-700 hover:text-slate-900"
+                                  className="flex items-center gap-1 cursor-pointer select-none text-[10px] font-bold text-slate-900 hover:text-slate-950"
                                   title="Inward and sell in individual pieces (pcs)"
                                 >
                                   <input
@@ -4170,10 +4706,10 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                         </div>
 
                         {/* Row 3: Pricing, GST & Auto-Sync Commercials */}
-                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-11 gap-2 items-end pt-1 border-t border-slate-100 font-mono">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-12 gap-2 items-end pt-1 border-t border-slate-100 font-mono">
                           {/* Qty */}
                           <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-400 mb-0.5">
+                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
                               Qty
                             </label>
                             <input
@@ -4194,7 +4730,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                           {/* Free Qty */}
                           <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-400 mb-0.5">
+                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
                               Free Qty
                             </label>
                             <input
@@ -4216,7 +4752,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                           {/* Buy Rate (Excl Tax) */}
                           <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-400 mb-0.5">
+                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
                               Buy Excl. Tax (₹)
                             </label>
                             <input
@@ -4239,7 +4775,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                           {/* Discount (₹) */}
                           <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-400 mb-0.5">
+                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
                               Disc (₹)
                             </label>
                             <input
@@ -4260,7 +4796,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                           {/* Discount % */}
                           <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-400 mb-0.5">
+                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
                               Disc %
                             </label>
                             <input
@@ -4281,7 +4817,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                           {/* GST % */}
                           <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-400 mb-0.5">
+                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
                               GST %
                             </label>
                             <select
@@ -4303,9 +4839,36 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                             </select>
                           </div>
 
+                          {/* GST Amt (₹) Readout & CGST/SGST Split */}
+                          <div>
+                            <label
+                              className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5"
+                              title="GST Rupee Amount and Tax Split"
+                            >
+                              GST Amt (₹)
+                            </label>
+                            <div
+                              className="w-full text-right bg-slate-50 border border-slate-200 rounded-lg px-2 py-0.5 font-mono"
+                              title={
+                                isInterState
+                                  ? `IGST ${gstNum}%: ₹${lineTaxAmt.toFixed(2)}`
+                                  : `CGST ${halfGstRate}%: ₹${halfTaxAmt.toFixed(2)} | SGST ${halfGstRate}%: ₹${halfTaxAmt.toFixed(2)}`
+                              }
+                            >
+                              <div className="font-bold text-slate-900 text-xs">
+                                ₹{lineTaxAmt.toFixed(2)}
+                              </div>
+                              <div className="text-[9px] font-sans font-semibold text-slate-700 truncate leading-none mt-0.5">
+                                {isInterState
+                                  ? `IGST ${gstNum}%`
+                                  : `C:${halfGstRate}% S:${halfGstRate}%`}
+                              </div>
+                            </div>
+                          </div>
+
                           {/* Buy Rate (Incl Tax) */}
                           <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-400 mb-0.5">
+                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
                               Buy Incl. Tax (₹)
                             </label>
                             <input
@@ -4331,7 +4894,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                           {/* MRP / Sell */}
                           <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-400 mb-0.5">
+                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
                               MRP / Sell (₹)
                             </label>
                             <input
@@ -4348,7 +4911,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                           {/* Total Excl. Tax (₹) */}
                           <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-400 mb-0.5">
+                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
                               Total Excl. (₹)
                             </label>
                             <input
@@ -4371,7 +4934,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                           {/* Total Incl. Tax (₹) */}
                           <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-400 mb-0.5">
+                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
                               Total Incl. (₹)
                             </label>
                             <input
@@ -4385,7 +4948,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                           {/* Margin % */}
                           <div>
-                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-400 mb-0.5">
+                            <label className="block text-[9px] font-bold uppercase font-sans text-slate-900 mb-0.5">
                               Margin %
                             </label>
                             <input
@@ -4477,28 +5040,42 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 font-mono text-xs">
                 {/* GST Slab Badges Breakdown */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200">
-                  <div className="flex items-center gap-1.5 font-sans font-bold text-slate-700">
+                  <div className="flex items-center gap-1.5 font-sans font-bold text-slate-900">
                     <Receipt className="w-3.5 h-3.5 text-[#0D9488]" />
                     <span>GST % Breakdown:</span>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {gstBreakdown.map((slab) => (
-                      <span
-                        key={slab.rate}
-                        className={`px-2 py-0.5 rounded-lg border text-[11px] font-semibold ${
-                          slab.tax > 0
-                            ? 'bg-teal-50 border-teal-200 text-[#0D9488]'
-                            : 'bg-white border-slate-200 text-slate-400'
-                        }`}
-                      >
-                        {slab.rate}%: ₹{slab.tax.toFixed(2)}
-                        {slab.taxable > 0 && (
-                          <span className="text-[9px] text-slate-500 font-normal ml-1">
-                            (on ₹{slab.taxable})
-                          </span>
-                        )}
-                      </span>
-                    ))}
+                    {gstBreakdown.map((slab) => {
+                      const halfTax = Math.round((slab.tax / 2) * 100) / 100;
+                      const halfRate = slab.rate / 2;
+                      return (
+                        <span
+                          key={slab.rate}
+                          className={`px-2.5 py-1 rounded-lg border text-xs font-bold ${
+                            slab.tax > 0
+                              ? 'bg-teal-50 border-teal-200 text-slate-900'
+                              : 'bg-white border-slate-200 text-slate-400'
+                          }`}
+                        >
+                          <span className="text-[#0D9488] font-black">{slab.rate}%:</span>{' '}
+                          <span>₹{slab.tax.toFixed(2)}</span>
+                          {slab.tax > 0 && (
+                            <span className="text-[10px] text-slate-700 font-semibold ml-1.5">
+                              {isInterState ? (
+                                `(IGST: ₹${slab.tax.toFixed(2)})`
+                              ) : (
+                                `(CGST ${halfRate}%: ₹${halfTax.toFixed(2)} + SGST ${halfRate}%: ₹${halfTax.toFixed(2)})`
+                              )}
+                            </span>
+                          )}
+                          {slab.taxable > 0 && (
+                            <span className="text-[10px] text-slate-500 font-normal ml-1">
+                              (on ₹{slab.taxable})
+                            </span>
+                          )}
+                        </span>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -4506,7 +5083,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                 <div className="p-3.5 bg-slate-50/80 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
                   {/* Cash Discount */}
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                    <span className="text-[11px] font-bold text-slate-900 uppercase tracking-wider">
                       Cash Discount:
                     </span>
                     <div className="flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
@@ -4577,7 +5154,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                   {/* Round Off */}
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                    <span className="text-[11px] font-bold text-slate-900 uppercase tracking-wider">
                       Round Off (₹):
                     </span>
                     <div className="flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
@@ -4610,7 +5187,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                 {/* Primary Financial Totals Strip */}
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-center sm:text-left">
                   <div>
-                    <span className="text-[10px] uppercase font-sans text-slate-500 block">
+                    <span className="text-[10px] uppercase font-sans text-slate-900 font-semibold block">
                       Total Units
                     </span>
                     <span className="font-bold text-slate-900 text-sm">
@@ -4619,7 +5196,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                   </div>
 
                   <div>
-                    <span className="text-[10px] uppercase font-sans text-slate-500 block">
+                    <span className="text-[10px] uppercase font-sans text-slate-900 font-semibold block">
                       Total Without Tax
                     </span>
                     <span className="font-bold text-slate-900 text-sm">
@@ -4628,16 +5205,23 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                   </div>
 
                   <div>
-                    <span className="text-[10px] uppercase font-sans text-slate-500 block">
+                    <span className="text-[10px] uppercase font-sans text-slate-900 font-semibold block">
                       Total Tax (GST)
                     </span>
-                    <span className="font-bold text-[#0D9488] text-sm">
+                    <span className="font-bold text-[#0D9488] text-sm block">
                       +₹{totalTaxAmount.toFixed(2)}
                     </span>
+                    {totalTaxAmount > 0 && (
+                      <span className="text-[10px] font-mono text-slate-800 font-semibold block mt-0.5">
+                        {isInterState
+                          ? `IGST: ₹${totalTaxAmount.toFixed(2)}`
+                          : `CGST: ₹${(totalTaxAmount / 2).toFixed(2)} | SGST: ₹${(totalTaxAmount / 2).toFixed(2)}`}
+                      </span>
+                    )}
                   </div>
 
                   <div>
-                    <span className="text-[10px] uppercase font-sans text-slate-500 block">
+                    <span className="text-[10px] uppercase font-sans text-slate-900 font-semibold block">
                       Adjustments
                     </span>
                     <span className="font-bold text-slate-700 text-xs font-mono">
@@ -4652,13 +5236,69 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                   </div>
 
                   <div>
-                    <span className="text-[10px] uppercase font-sans text-slate-500 block">
+                    <span className="text-[10px] uppercase font-sans text-slate-900 font-semibold block">
                       Grand Total
                     </span>
                     <span className="font-black text-[#4338CA] text-base">
                       ₹{finalGrandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </div>
+                </div>
+              </div>
+            )}
+
+            {/* Invoice Comment & Auto-Debit Note Preview Card (Whenever >= 1 item is marked Cut / Short) */}
+            {cutSummary && (
+              <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-300 space-y-3 font-sans text-xs shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-amber-200">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center text-amber-900 shrink-0">
+                      <Scissors className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                        <span>⚡ Cut / Short Delivery Detected — Instant Auto-Debit Note Workflow</span>
+                      </h4>
+                      <p className="text-[11px] text-slate-600">
+                        {cutSummary.count} item{cutSummary.count > 1 ? 's' : ''} marked as Cut / Short. Full purchase will be saved, followed by an immediate debit note stock deduction.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="px-2.5 py-1 rounded-xl bg-white border border-amber-200 text-slate-700 text-xs font-mono">
+                      Taxable: <strong className="text-slate-900">₹{cutSummary.taxable.toFixed(2)}</strong>
+                    </div>
+                    <div className="px-2.5 py-1 rounded-xl bg-white border border-amber-200 text-slate-700 text-xs font-mono">
+                      GST: <strong className="text-[#0D9488]">₹{cutSummary.gst.toFixed(2)}</strong>
+                    </div>
+                    <div className="px-2.5 py-1 rounded-xl bg-white border border-amber-200 text-slate-700 text-xs font-mono font-bold">
+                      Debit Note Total: <strong className="text-rose-600">-₹{cutSummary.total.toFixed(2)}</strong>
+                    </div>
+                    <div className="px-2.5 py-1 rounded-xl bg-indigo-50 border border-indigo-200 text-[#4338CA] text-xs font-mono font-bold">
+                      Stock Deducted: {cutSummary.unitsDeducted} units
+                    </div>
+                  </div>
+                </div>
+
+                {/* Editable Bill Comment / Remark */}
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-900 mb-1">
+                    Invoice Comment / Claim Remark (Stored on Bill & Printed on Debit Note):
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={billRemarks}
+                    onChange={(e) => {
+                      setBillRemarks(e.target.value);
+                      setIsAutoRemarkEdited(true);
+                    }}
+                    placeholder="e.g. Cut / short delivered on invoice: Amul Cheese (2 Pcs) — ₹266.22 incl. GST"
+                    className="w-full bg-white border border-amber-300 rounded-xl p-2.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA]"
+                  />
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    Full inward stock is booked for GSTR-2B compliance, and {cutSummary.unitsDeducted} cut units are immediately deducted to keep physical stock and vendor balance 100% accurate.
+                  </p>
                 </div>
               </div>
             )}
@@ -4826,9 +5466,16 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                       const billPayments = payments.filter((p) => p.purchase_bill_id === bill.id);
                       const sumPayments = billPayments.reduce((acc, p) => acc + Number(p.amount || 0), 0);
                       const paidAmt = Number(bill.paid_amount || 0) || sumPayments;
-                      const balanceDue = Math.max(0, grandTotalVal - paidAmt);
+                      const linkedDn = debitNotes.find(
+                        (dn) =>
+                          dn.purchase_bill_id === bill.id ||
+                          (bill.linked_debit_note_id && dn.id === bill.linked_debit_note_id) ||
+                          (dn.invoiceNumber && dn.invoiceNumber === bill.bill_number)
+                      );
+                      const dnAmt = Number(linkedDn?.total_amount ?? linkedDn?.amount ?? bill.short_claim_amount ?? 0);
+                      const balanceDue = Math.max(0, grandTotalVal - paidAmt - dnAmt);
                       const isPaid =
-                        (paidAmt >= grandTotalVal && grandTotalVal > 0) ||
+                        (paidAmt + dnAmt >= grandTotalVal && grandTotalVal > 0) ||
                         bill.payment_status === 'paid';
                       const isPartial = !isPaid && (paidAmt > 0 || bill.payment_status === 'partial');
 
@@ -4841,8 +5488,21 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                           <td className="py-3 px-3 font-mono text-slate-700 text-[11px] whitespace-nowrap">
                             {bill.bill_date || (bill as any).invoice_date || bill.created_at?.slice(0, 10)}
                           </td>
-                          <td className="py-3 px-3 font-mono font-bold text-[#4338CA] text-[11px] whitespace-nowrap">
-                            {invoiceNum}
+                          <td className="py-3 px-3 font-mono text-[11px] whitespace-nowrap">
+                            <span className="font-bold text-[#4338CA] block">{invoiceNum}</span>
+                            {(Number(bill.short_claim_amount || 0) > 0 ||
+                              bill.linked_debit_note_id ||
+                              (bill.remarks && bill.remarks.toLowerCase().includes('cut'))) && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-300 text-[9px] font-bold mt-0.5">
+                                <Scissors className="w-2.5 h-2.5 text-amber-700" />
+                                <span>Short Claim • DN</span>
+                                {Number(bill.short_claim_amount || 0) > 0 && (
+                                  <span className="font-mono text-rose-600 font-bold">
+                                    (-₹{Number(bill.short_claim_amount).toFixed(2)})
+                                  </span>
+                                )}
+                              </span>
+                            )}
                           </td>
                           <td className="py-3 px-3">
                             <span className="font-bold text-[#0F172A] block">
@@ -5092,9 +5752,19 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                         0
                       );
                       const totalPaid = Math.max(totalPaidFromPayments, totalPaidFromBills);
+                      const vendorDebitNotesList = debitNotes.filter(
+                        (dn) =>
+                          (supplier.id && dn.supplier_id === supplier.id) ||
+                          (dn.supplierName && dn.supplierName.toLowerCase() === supplier.name.toLowerCase()) ||
+                          (dn.supplier_name && dn.supplier_name.toLowerCase() === supplier.name.toLowerCase())
+                      );
+                      const totalDebitNotesAmt = vendorDebitNotesList.reduce(
+                        (acc, dn) => acc + Number(dn.total_amount || dn.amount || 0),
+                        0
+                      );
                       const outstandingDue = Math.max(
                         0,
-                        Math.round((totalBilled - totalPaid) * 100) / 100
+                        Math.round((totalBilled - totalPaid - totalDebitNotesAmt) * 100) / 100
                       );
 
                       return (
@@ -5310,68 +5980,26 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
             const totalOutstandingPayables = savedBills.reduce((acc, b) => {
               const grandTotal = Number(b.grand_total || 0);
               const paid = Number(b.paid_amount || 0);
-              return acc + Math.max(0, grandTotal - paid);
+              const linkedDn = debitNotes.find(
+                (dn) =>
+                  dn.purchase_bill_id === b.id ||
+                  (b.linked_debit_note_id && dn.id === b.linked_debit_note_id) ||
+                  (dn.invoiceNumber && dn.invoiceNumber === b.bill_number)
+              );
+              const dnAmt = Number(linkedDn?.total_amount ?? linkedDn?.amount ?? b.short_claim_amount ?? 0);
+              return acc + Math.max(0, grandTotal - paid - dnAmt);
             }, 0);
             const totalSettledPayments = payments.reduce((acc, p) => acc + Number(p.amount || 0), 0);
-            const pendingBillsCount = savedBills.filter(
-              (b) => Number(b.grand_total || 0) - Number(b.paid_amount || 0) > 0.01
-            ).length;
-
-            return (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="p-4 rounded-2xl bg-[#F4F6F9] border border-slate-200 space-y-1">
-                  <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold">
-                    <span>Total Payables Outstanding</span>
-                    <Landmark className="w-4 h-4 text-rose-600" />
-                  </div>
-                  <div className="text-xl font-black font-mono text-nivo-rose">
-                    ₹{totalOutstandingPayables.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </div>
-                  <div className="text-[10px] text-slate-500">
-                    Across {pendingBillsCount} pending purchase {pendingBillsCount === 1 ? 'bill' : 'bills'}
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-[#F4F6F9] border border-slate-200 space-y-1">
-                  <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold">
-                    <span>Total Settled / Paid</span>
-                    <CheckCircle2 className="w-4 h-4 text-[#0D9488]" />
-                  </div>
-                  <div className="text-xl font-black font-mono text-[#0D9488]">
-                    ₹{totalSettledPayments.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </div>
-                  <div className="text-[10px] text-slate-500">
-                    Logged across {payments.length} payment {payments.length === 1 ? 'voucher' : 'vouchers'}
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-[#F4F6F9] border border-slate-200 space-y-1">
-                  <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold">
-                    <span>Registered Vendors</span>
-                    <Building2 className="w-4 h-4 text-[#4338CA]" />
-                  </div>
-                  <div className="text-xl font-black font-mono text-[#0F172A]">
-                    {suppliersList.length}
-                  </div>
-                  <div className="text-[10px] text-slate-500">
-                    Active wholesale distributors & stockists
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* Top KPI Cards */}
-          {(() => {
-            const totalOutstandingPayables = savedBills.reduce((acc, b) => {
-              const grandTotal = Number(b.grand_total || 0);
-              const paid = Number(b.paid_amount || 0);
-              return acc + Math.max(0, grandTotal - paid);
-            }, 0);
-            const totalSettledPayments = payments.reduce((acc, p) => acc + Number(p.amount || 0), 0);
-            const pendingBillsCount = savedBills.filter(
-              (b) => Number(b.grand_total || 0) - Number(b.paid_amount || 0) > 0.01
-            ).length;
+            const pendingBillsCount = savedBills.filter((b) => {
+              const linkedDn = debitNotes.find(
+                (dn) =>
+                  dn.purchase_bill_id === b.id ||
+                  (b.linked_debit_note_id && dn.id === b.linked_debit_note_id) ||
+                  (dn.invoiceNumber && dn.invoiceNumber === b.bill_number)
+              );
+              const dnAmt = Number(linkedDn?.total_amount ?? linkedDn?.amount ?? b.short_claim_amount ?? 0);
+              return Number(b.grand_total || 0) - Number(b.paid_amount || 0) - dnAmt > 0.01;
+            }).length;
 
             return (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -5998,14 +6626,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
             <button
               type="button"
-              onClick={() => {
-                setDebitNoteSupplier(suppliersList[0]?.name || '');
-                setDebitNoteInvoiceNo('');
-                setDebitNoteReason('Damaged Goods / Expiry');
-                setDebitNoteAmount('');
-                setDebitNoteRemarks('');
-                setDebitNoteModalOpen(true);
-              }}
+              onClick={() => openIssueDebitNoteModal()}
               className="px-3 py-1.5 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors self-start sm:self-auto"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -6016,7 +6637,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           {/* Quick Metrics Strip */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-              <span className="text-[10px] uppercase font-bold text-slate-500">
+              <span className="text-[10px] uppercase font-bold text-slate-700">
                 Total Debit Notes
               </span>
               <p className="text-base font-bold text-[#0F172A] font-mono">
@@ -6024,19 +6645,19 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
               </p>
             </div>
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-              <span className="text-[10px] uppercase font-bold text-slate-500">
+              <span className="text-[10px] uppercase font-bold text-slate-700">
                 Total Claimed Value
               </span>
               <p className="text-base font-bold text-[#4338CA] font-mono">
-                ₹{debitNotes.reduce((sum, d) => sum + (d.amount || 0), 0).toLocaleString('en-IN')}
+                ₹{debitNotes.reduce((sum, d) => sum + (Number(d.total_amount ?? d.amount ?? 0)), 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </p>
             </div>
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-              <span className="text-[10px] uppercase font-bold text-slate-500">
+              <span className="text-[10px] uppercase font-bold text-slate-700">
                 Suppliers Impacted
               </span>
               <p className="text-base font-bold text-[#0D9488] font-mono">
-                {new Set(debitNotes.map((d) => d.supplierName)).size}
+                {new Set(debitNotes.map((d) => d.supplier_name || d.supplierName)).size}
               </p>
             </div>
           </div>
@@ -6049,20 +6670,13 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
               </div>
               <div>
                 <h4 className="text-xs font-bold text-[#0F172A]">No Debit Notes Issued Yet</h4>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Issue debit notes against distributor invoices for damaged goods or price discrepancies.
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  Issue debit notes against distributor invoices for short delivery, damaged goods, or price discrepancies.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setDebitNoteSupplier(suppliersList[0]?.name || '');
-                  setDebitNoteInvoiceNo('');
-                  setDebitNoteReason('Damaged Goods / Expiry');
-                  setDebitNoteAmount('');
-                  setDebitNoteRemarks('');
-                  setDebitNoteModalOpen(true);
-                }}
+                onClick={() => openIssueDebitNoteModal()}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#4338CA] text-white text-xs font-bold shadow-2xs hover:bg-[#3730A3]"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -6070,37 +6684,226 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
               </button>
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
               <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-600 border-b border-slate-200">
+                <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-700 border-b border-slate-200">
                   <tr>
                     <th className="py-2.5 px-3">Date</th>
+                    <th className="py-2.5 px-3">Note #</th>
                     <th className="py-2.5 px-3">Supplier</th>
                     <th className="py-2.5 px-3">Ref Invoice #</th>
                     <th className="py-2.5 px-3">Reason</th>
                     <th className="py-2.5 px-3 text-right">Debit Amount</th>
-                    <th className="py-2.5 px-3 text-center">Status</th>
+                    <th className="py-2.5 px-3 text-center">Stock Status</th>
+                    <th className="py-2.5 px-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {debitNotes.map((dn) => (
-                    <tr key={dn.id} className="hover:bg-slate-50/60">
-                      <td className="py-2.5 px-3 font-mono text-slate-700">{dn.date}</td>
-                      <td className="py-2.5 px-3 font-semibold text-[#0F172A]">{dn.supplierName}</td>
-                      <td className="py-2.5 px-3 font-mono text-slate-600">
-                        {dn.invoiceNumber || '—'}
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-700">{dn.reason}</td>
-                      <td className="py-2.5 px-3 text-right font-bold text-rose-600 font-mono">
-                        -₹{(dn.amount || 0).toLocaleString('en-IN')}
-                      </td>
-                      <td className="py-2.5 px-3 text-center">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-50 text-[#0D9488] border border-teal-200">
-                          {dn.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
+                  {debitNotes.map((dn) => {
+                    const isSelected = selectedDebitNoteId === dn.id;
+                    const isExpanded = Boolean(expandedDebitNoteIds[dn.id]);
+                    const hasItems = Array.isArray(dn.items_json) && dn.items_json.length > 0;
+                    const matchingBill = savedBills.find(
+                      (b) =>
+                        (dn.purchase_bill_id && b.id === dn.purchase_bill_id) ||
+                        (dn.invoice_number && (b.bill_number === dn.invoice_number || (b as any).invoice_number === dn.invoice_number)) ||
+                        (dn.invoiceNumber && (b.bill_number === dn.invoiceNumber || (b as any).invoice_number === dn.invoiceNumber))
+                    );
+
+                    return (
+                      <React.Fragment key={dn.id}>
+                        <tr
+                          className={`transition-colors ${
+                            isSelected
+                              ? 'bg-indigo-50/70 ring-1 ring-inset ring-indigo-200'
+                              : 'hover:bg-slate-50/80'
+                          }`}
+                        >
+                          <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              {hasItems && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedDebitNoteIds((prev) => ({
+                                      ...prev,
+                                      [dn.id]: !prev[dn.id],
+                                    }))
+                                  }
+                                  className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+                                  title={isExpanded ? 'Collapse line items' : 'Expand line items'}
+                                >
+                                  {isExpanded ? (
+                                    <ChevronUp className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <ChevronDown className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              )}
+                              <span>{dn.note_date || dn.date || '—'}</span>
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 font-mono font-bold text-[#4338CA] whitespace-nowrap">
+                            {dn.note_number || 'DN-—'}
+                          </td>
+                          <td className="py-2.5 px-3 font-semibold text-[#0F172A]">
+                            <div>{dn.supplier_name || dn.supplierName || '—'}</div>
+                            {dn.supplier_gstin && (
+                              <div className="text-[10px] font-mono text-slate-500 font-normal">
+                                {dn.supplier_gstin}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono">
+                            {matchingBill ? (
+                              <button
+                                type="button"
+                                onClick={() => setDetailsModalBill(matchingBill)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200 font-bold text-xs transition-colors"
+                                title="Click to view purchase bill details"
+                              >
+                                <span>{dn.invoice_number || dn.invoiceNumber || matchingBill.bill_number}</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </button>
+                            ) : (
+                              <span className="text-slate-600">
+                                {dn.invoice_number || dn.invoiceNumber || '—'}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-700">
+                            <div>{dn.reason}</div>
+                            {dn.remarks && (
+                              <div className="text-[10px] text-slate-500 italic truncate max-w-xs">
+                                {dn.remarks}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-bold text-rose-600 font-mono whitespace-nowrap">
+                            -₹{Number(dn.total_amount ?? dn.amount ?? 0).toLocaleString('en-IN', {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            })}
+                          </td>
+                          <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                            {dn.deduct_stock ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
+                                <Scissors className="w-3 h-3" />
+                                <span>Stock Deducted</span>
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                                No Stock Change
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-1">
+                              {hasItems && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedDebitNoteIds((prev) => ({
+                                      ...prev,
+                                      [dn.id]: !prev[dn.id],
+                                    }))
+                                  }
+                                  className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1"
+                                >
+                                  <span>{isExpanded ? 'Hide Items' : `View (${dn.items_json!.length})`}</span>
+                                  {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteDebitNote(dn)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                                title="Delete debit note (restores deducted stock)"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+
+                        {/* Expandable Itemized Products View */}
+                        {isExpanded && hasItems && (
+                          <tr className="bg-slate-50/90 border-b border-slate-200">
+                            <td colSpan={8} className="p-3">
+                              <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
+                                <div className="px-3 py-2 bg-slate-100/70 border-b border-slate-200 flex items-center justify-between text-[11px]">
+                                  <span className="font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                                    <PackageCheck className="w-3.5 h-3.5 text-[#4338CA]" />
+                                    <span>Itemized Claim Breakdown ({dn.items_json!.length} items)</span>
+                                  </span>
+                                  <span className="text-slate-600 font-mono">
+                                    Deducted from store stock: {dn.items_json!.reduce((sum, it) => sum + (it.stock_units_deducted || 0), 0)} units
+                                  </span>
+                                </div>
+                                <div className="overflow-x-auto">
+                                  <table className="w-full text-[11px] text-left">
+                                    <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-700 border-b border-slate-200">
+                                      <tr>
+                                        <th className="py-2 px-3">Item / Product Name</th>
+                                        <th className="py-2 px-3">Barcode / HSN</th>
+                                        <th className="py-2 px-3 text-center">Qty & Unit</th>
+                                        <th className="py-2 px-3 text-right">Rate (₹)</th>
+                                        <th className="py-2 px-3 text-center">GST %</th>
+                                        <th className="py-2 px-3 text-right">Taxable (₹)</th>
+                                        <th className="py-2 px-3 text-right">GST (₹)</th>
+                                        <th className="py-2 px-3 text-right">Total (₹)</th>
+                                        <th className="py-2 px-3 text-center">Stock Deducted</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                      {dn.items_json!.map((it, idx) => (
+                                        <tr key={idx} className="hover:bg-slate-50/50">
+                                          <td className="py-2 px-3 font-semibold text-[#0F172A]">
+                                            {it.name}
+                                          </td>
+                                          <td className="py-2 px-3 font-mono text-slate-500 text-[10px]">
+                                            {it.barcode ? `BC: ${it.barcode}` : it.hsn_code ? `HSN: ${it.hsn_code}` : '—'}
+                                          </td>
+                                          <td className="py-2 px-3 text-center font-mono text-slate-700">
+                                            {it.qty} {it.unit || 'pcs'}
+                                            {it.pcs_per_box && it.pcs_per_box > 1 ? ` (${it.pcs_per_box} pcs/box)` : ''}
+                                          </td>
+                                          <td className="py-2 px-3 text-right font-mono text-slate-700">
+                                            ₹{Number(it.rate || 0).toFixed(2)}
+                                          </td>
+                                          <td className="py-2 px-3 text-center font-mono text-slate-600">
+                                            {it.gst_rate}%
+                                          </td>
+                                          <td className="py-2 px-3 text-right font-mono text-slate-700">
+                                            ₹{Number(it.taxable || 0).toFixed(2)}
+                                          </td>
+                                          <td className="py-2 px-3 text-right font-mono text-slate-700">
+                                            ₹{Number(it.gst_amount || 0).toFixed(2)}
+                                          </td>
+                                          <td className="py-2 px-3 text-right font-mono font-bold text-rose-600">
+                                            -₹{Number(it.total || 0).toFixed(2)}
+                                          </td>
+                                          <td className="py-2 px-3 text-center">
+                                            {it.stock_units_deducted > 0 ? (
+                                              <span className="px-1.5 py-0.5 rounded font-mono font-bold text-[10px] bg-amber-50 text-amber-800 border border-amber-200">
+                                                -{it.stock_units_deducted} units
+                                              </span>
+                                            ) : (
+                                              <span className="text-slate-400 font-mono text-[10px]">0</span>
+                                            )}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -6110,160 +6913,458 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     </div>
 
   {/* ================= ISSUE DEBIT NOTE MODAL ================= */}
-  {debitNoteModalOpen && (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-800/40 backdrop-blur-sm overflow-y-auto">
-      <div className="relative w-full max-w-lg bg-white border border-slate-200 rounded-3xl p-6 shadow-2xl my-auto space-y-4 text-slate-900">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA]">
-              <RotateCcw className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-[#0F172A]">Issue Purchase Debit Note</h3>
-              <p className="text-[11px] text-slate-500">Debit wholesaler for damaged items or price differences</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setDebitNoteModalOpen(false)}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+  {debitNoteModalOpen && (() => {
+    const selectedProd = storeCatalogProducts.find((p) => p.id === debitNoteProductId);
+    const parsedQty = parseFloat(debitNoteQty) || 0;
+    const parsedRate = parseFloat(debitNoteRate) || 0;
+    const computedTaxable = Math.round(parsedQty * parsedRate * 100) / 100;
+    const computedGst = Math.round((computedTaxable * (debitNoteGstRate / 100)) * 100) / 100;
+    const computedTotal = Math.round((computedTaxable + computedGst) * 100) / 100;
 
-        <div className="space-y-3 text-xs">
-          <div>
-            <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">
-              Supplier / Wholesaler *
-            </label>
-            {suppliersList.length > 0 ? (
+    const handleProductSelect = (prodId: string) => {
+      setDebitNoteProductId(prodId);
+      if (!prodId) return;
+      const prod = storeCatalogProducts.find((p) => p.id === prodId);
+      if (prod) {
+        const rateVal = prod.purchase_price || (prod as any).cost_price || (prod as any).price || '';
+        const gstVal = Number(prod.gst_rate || (prod as any).tax_rate || 0);
+        const qVal = debitNoteQty && parseFloat(debitNoteQty) > 0 ? debitNoteQty : '1';
+        setDebitNoteRate(rateVal ? String(rateVal) : '');
+        setDebitNoteGstRate(gstVal);
+        setDebitNoteQty(qVal);
+
+        const parsedQ = parseFloat(qVal) || 1;
+        const parsedR = parseFloat(String(rateVal)) || 0;
+        if (parsedR > 0) {
+          const tax = parsedQ * parsedR;
+          const tot = tax * (1 + gstVal / 100);
+          setDebitNoteAmount(tot.toFixed(2));
+        }
+      }
+    };
+
+    const updateAmountFromInputs = (qStr: string, rStr: string, gVal: number) => {
+      const q = parseFloat(qStr);
+      const r = parseFloat(rStr);
+      if (!isNaN(q) && q > 0 && !isNaN(r) && r >= 0) {
+        const tax = q * r;
+        const tot = tax * (1 + (gVal || 0) / 100);
+        setDebitNoteAmount(tot.toFixed(2));
+      }
+    };
+
+    const handleSaveManualDebitNote = async () => {
+      if (!debitNoteSupplier.trim()) {
+        setFeedback({ type: 'error', message: 'Please specify supplier name.' });
+        return;
+      }
+      const amt = parseFloat(debitNoteAmount);
+      if (isNaN(amt) || amt <= 0) {
+        setFeedback({ type: 'error', message: 'Please enter a valid debit amount.' });
+        return;
+      }
+      const verifiedStoreId = currentUser?.id;
+      if (!verifiedStoreId) return;
+
+      const currentYear = new Date().getFullYear();
+      const yearDns = debitNotes.filter((d) => (d.note_number || '').includes(String(currentYear)));
+      const nextSeq = yearDns.length + 1;
+      const noteNumber = `DN-${currentYear}-${String(nextSeq).padStart(3, '0')}`;
+      const invDate = new Date().toISOString().slice(0, 10);
+
+      const finalQty = parsedQty > 0 ? parsedQty : 1;
+      const finalRate = parsedRate > 0 ? parsedRate : (amt / (1 + (debitNoteGstRate || 0) / 100));
+      const taxableVal = Math.round(finalQty * finalRate * 100) / 100;
+      const gstVal = Math.round((taxableVal * (debitNoteGstRate / 100)) * 100) / 100;
+      const totalVal = Math.round((taxableVal + gstVal) * 100) / 100 || amt;
+
+      const items_json: PurchaseDebitNoteItem[] = selectedProd
+        ? [
+            {
+              product_id: selectedProd.id,
+              name: selectedProd.name,
+              barcode: selectedProd.barcode || undefined,
+              hsn_code: selectedProd.hsn_code || undefined,
+              qty: finalQty,
+              unit: selectedProd.unit || 'pcs',
+              pcs_per_box: 1,
+              stock_units_deducted: debitNoteDeductStock ? finalQty : 0,
+              rate: finalRate,
+              gst_rate: debitNoteGstRate,
+              taxable: taxableVal,
+              gst_amount: gstVal,
+              total: totalVal,
+            },
+          ]
+        : [];
+
+      // 1. If deduct_stock is true and a catalog product was chosen, deduct from products.stock_qty
+      if (debitNoteDeductStock && selectedProd) {
+        const curStock = Number(selectedProd.stock_qty || 0);
+        const newStock = Math.max(0, curStock - finalQty);
+        try {
+          await supabase
+            .from('products')
+            .update({ stock_qty: newStock })
+            .eq('id', selectedProd.id)
+            .eq('store_id', verifiedStoreId);
+
+          setStoreCatalogProducts((prev) =>
+            prev.map((p) => (p.id === selectedProd.id ? { ...p, stock_qty: newStock } : p))
+          );
+        } catch (e: any) {
+          console.warn('[PurchaseBills] Stock deduction error on manual debit note:', e?.message);
+        }
+      }
+
+      // Find supplier ID and GSTIN if available in suppliersList
+      const matchedSupp = suppliersList.find(
+        (s) => s.name.trim().toLowerCase() === debitNoteSupplier.trim().toLowerCase()
+      );
+
+      // Find linked purchase bill if invoice number matches
+      const matchedBill = savedBills.find(
+        (b) =>
+          debitNoteInvoiceNo &&
+          (b.bill_number === debitNoteInvoiceNo.trim() || (b as any).invoice_number === debitNoteInvoiceNo.trim())
+      );
+
+      const newDebitNoteId = crypto.randomUUID();
+      const dbPayload: any = {
+        id: newDebitNoteId,
+        store_id: verifiedStoreId,
+        note_number: noteNumber,
+        note_date: invDate,
+        purchase_bill_id: matchedBill?.id || null,
+        invoice_number: debitNoteInvoiceNo.trim() || null,
+        supplier_id: matchedSupp?.id || null,
+        supplier_name: debitNoteSupplier.trim(),
+        supplier_gstin: matchedSupp?.gstin || null,
+        reason: debitNoteReason,
+        taxable_amount: taxableVal,
+        gst_amount: gstVal,
+        total_amount: amt,
+        deduct_stock: debitNoteDeductStock,
+        remarks: debitNoteRemarks.trim() || undefined,
+        items_json,
+        status: 'Issued',
+        created_at: new Date().toISOString(),
+      };
+
+      try {
+        const { error: insErr } = await supabase.from('purchase_debit_notes').insert(dbPayload);
+        if (insErr) {
+          console.warn('[PurchaseBills] purchase_debit_notes insert retry:', insErr.message);
+          const fallbackDn = { ...dbPayload };
+          delete fallbackDn.items_json;
+          await supabase.from('purchase_debit_notes').insert(fallbackDn);
+        }
+      } catch (err: any) {
+        console.warn('[PurchaseBills] purchase_debit_notes insert error:', err?.message);
+      }
+
+      // If matched bill, update its linked_debit_note_id
+      if (matchedBill?.id) {
+        try {
+          await supabase
+            .from('purchase_bills')
+            .update({
+              linked_debit_note_id: newDebitNoteId,
+              short_claim_amount: amt,
+            })
+            .eq('id', matchedBill.id)
+            .eq('store_id', verifiedStoreId);
+
+          setSavedBills((prev) =>
+            prev.map((b) =>
+              b.id === matchedBill.id
+                ? { ...b, linked_debit_note_id: newDebitNoteId, short_claim_amount: amt }
+                : b
+            )
+          );
+        } catch (_) {}
+      }
+
+      const normalized: PurchaseDebitNote = {
+        ...dbPayload,
+        date: invDate,
+        amount: amt,
+        supplierName: debitNoteSupplier.trim(),
+        invoiceNumber: debitNoteInvoiceNo.trim(),
+      };
+
+      const updatedNotes = [normalized, ...debitNotes];
+      setDebitNotes(updatedNotes);
+      try {
+        localStorage.setItem(`nivopos_debit_notes_${verifiedStoreId}`, JSON.stringify(updatedNotes));
+      } catch (_) {}
+
+      setDebitNoteModalOpen(false);
+      setFeedback({
+        type: 'success',
+        message: `Debit note #${noteNumber} for ₹${amt.toLocaleString('en-IN')} issued to ${debitNoteSupplier}!${
+          debitNoteDeductStock && selectedProd ? ` (${finalQty} units deducted from stock)` : ''
+        }`,
+      });
+    };
+
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-800/40 backdrop-blur-sm overflow-y-auto">
+        <div className="relative w-full max-w-xl bg-white border border-slate-200 rounded-3xl p-6 shadow-2xl my-auto space-y-4 text-slate-900">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA]">
+                <RotateCcw className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-[#0F172A]">Issue Purchase Debit Note</h3>
+                <p className="text-[11px] text-slate-500">
+                  Debit wholesaler for short deliveries, damaged goods, or price adjustments
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDebitNoteModalOpen(false)}
+              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="space-y-3.5 text-xs">
+            {/* Supplier Selection */}
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                Supplier / Wholesaler *
+              </label>
+              {suppliersList.length > 0 ? (
+                <select
+                  value={debitNoteSupplier}
+                  onChange={(e) => setDebitNoteSupplier(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+                >
+                  <option value="">-- Select Wholesaler --</option>
+                  {suppliersList.map((s) => (
+                    <option key={s.id || s.name} value={s.name}>
+                      {s.name} {s.gstin ? `(${s.gstin})` : ''}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  value={debitNoteSupplier}
+                  onChange={(e) => setDebitNoteSupplier(e.target.value)}
+                  placeholder="Enter supplier name"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+                />
+              )}
+            </div>
+
+            {/* Ref Invoice & Product Link */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                  Invoice # Ref (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={debitNoteInvoiceNo}
+                  onChange={(e) => setDebitNoteInvoiceNo(e.target.value)}
+                  placeholder="e.g. INV-98421"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono focus:outline-none focus:border-[#4338CA]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                  Reason for Debit *
+                </label>
+                <select
+                  value={debitNoteReason}
+                  onChange={(e) => setDebitNoteReason(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+                >
+                  <option value="Short Quantity Delivery">Short Quantity Delivery</option>
+                  <option value="Damaged Goods / Expiry">Damaged Goods / Expiry</option>
+                  <option value="Rate Difference / Overcharge">Rate Difference / Overcharge</option>
+                  <option value="Product Return to Stockist">Product Return to Stockist</option>
+                  <option value="Other Commercial Adjustment">Other Commercial Adjustment</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Link Catalog Product */}
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                Link Product from Store Catalog (Optional)
+              </label>
               <select
-                value={debitNoteSupplier}
-                onChange={(e) => setDebitNoteSupplier(e.target.value)}
+                value={debitNoteProductId}
+                onChange={(e) => handleProductSelect(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
               >
-                {suppliersList.map((s) => (
-                  <option key={s.id || s.name} value={s.name}>
-                    {s.name} {s.gstin ? `(${s.gstin})` : ''}
+                <option value="">-- No Catalog Product (Lump Sum Adjustment) --</option>
+                {storeCatalogProducts.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} {p.barcode ? `[${p.barcode}]` : ''} • Stock: {p.stock_qty || 0} {p.unit || 'pcs'} • Buy: ₹{p.purchase_price || (p as any).cost_price || (p as any).price || 0}
                   </option>
                 ))}
               </select>
-            ) : (
-              <input
-                type="text"
-                value={debitNoteSupplier}
-                onChange={(e) => setDebitNoteSupplier(e.target.value)}
-                placeholder="Enter supplier name"
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
-              />
-            )}
-          </div>
+            </div>
 
-          <div className="grid grid-cols-2 gap-3">
+            {/* Item Details (Qty, Rate, GST Rate, Total Amount) */}
+            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">
+                Item Valuation & Calculation
+              </span>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                    Quantity
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={debitNoteQty}
+                    onChange={(e) => {
+                      const val = sanitizeDecimalInput(e.target.value);
+                      setDebitNoteQty(val);
+                      updateAmountFromInputs(val, debitNoteRate, debitNoteGstRate);
+                    }}
+                    placeholder="1"
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono font-bold focus:outline-none focus:border-[#4338CA]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                    Rate (₹)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={debitNoteRate}
+                    onChange={(e) => {
+                      const val = sanitizeDecimalInput(e.target.value);
+                      setDebitNoteRate(val);
+                      updateAmountFromInputs(debitNoteQty, val, debitNoteGstRate);
+                    }}
+                    placeholder="0.00"
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono font-bold focus:outline-none focus:border-[#4338CA]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                    GST Rate
+                  </label>
+                  <select
+                    value={debitNoteGstRate}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setDebitNoteGstRate(val);
+                      updateAmountFromInputs(debitNoteQty, debitNoteRate, val);
+                    }}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-2 py-2 text-xs text-slate-900 font-mono font-bold focus:outline-none focus:border-[#4338CA]"
+                  >
+                    <option value={0}>0%</option>
+                    <option value={5}>5%</option>
+                    <option value={12}>12%</option>
+                    <option value={18}>18%</option>
+                    <option value={28}>28%</option>
+                  </select>
+                </div>
+              </div>
+
+              {parsedQty > 0 && parsedRate > 0 && (
+                <div className="flex items-center justify-between text-[11px] px-2 py-1 bg-white rounded-lg border border-slate-200 font-mono">
+                  <span className="text-slate-600">Taxable: ₹{computedTaxable.toFixed(2)}</span>
+                  <span className="text-slate-600">GST: +₹{computedGst.toFixed(2)}</span>
+                  <span className="font-bold text-[#4338CA]">Total: ₹{computedTotal.toFixed(2)}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                  Debit Amount (₹) *
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={debitNoteAmount}
+                  onChange={(e) => setDebitNoteAmount(sanitizeDecimalInput(e.target.value))}
+                  placeholder="0.00"
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono font-bold focus:outline-none focus:border-[#4338CA]"
+                />
+              </div>
+
+              {/* Deduct Stock Option */}
+              <div className="pt-1 border-t border-slate-200">
+                <label className="flex items-start gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={debitNoteDeductStock}
+                    onChange={(e) => setDebitNoteDeductStock(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA]"
+                  />
+                  <div>
+                    <span className="text-xs font-bold text-slate-900 block">
+                      Deduct from Store Stock Immediately
+                    </span>
+                    <span className="text-[11px] text-slate-500 block">
+                      {selectedProd ? (
+                        <>
+                          Current stock: <strong>{selectedProd.stock_qty || 0} {selectedProd.unit || 'pcs'}</strong>
+                          {debitNoteDeductStock && parsedQty > 0 && (
+                            <> → After deduction: <strong>{Math.max(0, Number(selectedProd.stock_qty || 0) - parsedQty)} {selectedProd.unit || 'pcs'}</strong></>
+                          )}
+                        </>
+                      ) : (
+                        'Subtracts returned quantity from inventory and creates an audit record.'
+                      )}
+                    </span>
+                  </div>
+                </label>
+              </div>
+            </div>
+
             <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">
-                Invoice # Ref (Optional)
+              <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                Remarks / Description
               </label>
-              <input
-                type="text"
-                value={debitNoteInvoiceNo}
-                onChange={(e) => setDebitNoteInvoiceNo(e.target.value)}
-                placeholder="e.g. INV-98421"
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono focus:outline-none focus:border-[#4338CA]"
+              <textarea
+                rows={2}
+                value={debitNoteRemarks}
+                onChange={(e) => setDebitNoteRemarks(e.target.value)}
+                placeholder="e.g. 5 packets leaked during transit, deducted from wholesaler payment"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
               />
             </div>
-            <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">
-                Debit Amount (₹) *
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                value={debitNoteAmount}
-                onChange={(e) => setDebitNoteAmount(e.target.value)}
-                placeholder="0.00"
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono font-bold focus:outline-none focus:border-[#4338CA]"
-              />
-            </div>
           </div>
 
-          <div>
-            <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">
-              Reason for Debit
-            </label>
-            <select
-              value={debitNoteReason}
-              onChange={(e) => setDebitNoteReason(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => setDebitNoteModalOpen(false)}
+              className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
             >
-              <option value="Damaged Goods / Expiry">Damaged Goods / Expiry</option>
-              <option value="Rate Difference / Overcharge">Rate Difference / Overcharge</option>
-              <option value="Short Quantity Delivery">Short Quantity Delivery</option>
-              <option value="Product Return to Stockist">Product Return to Stockist</option>
-              <option value="Other Commercial Adjustment">Other Commercial Adjustment</option>
-            </select>
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveManualDebitNote}
+              className="px-4 py-2 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold shadow-xs transition-colors"
+            >
+              Save & Record Debit Note
+            </button>
           </div>
-
-          <div>
-            <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">
-              Remarks / Description
-            </label>
-            <textarea
-              rows={2}
-              value={debitNoteRemarks}
-              onChange={(e) => setDebitNoteRemarks(e.target.value)}
-              placeholder="e.g. 5 packets leaked during transit, deducted from wholesaler payment"
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
-            />
-          </div>
-        </div>
-
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-          <button
-            type="button"
-            onClick={() => setDebitNoteModalOpen(false)}
-            className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (!debitNoteSupplier.trim()) {
-                setFeedback({ type: 'error', message: 'Please specify supplier name.' });
-                return;
-              }
-              const amt = parseFloat(debitNoteAmount);
-              if (isNaN(amt) || amt <= 0) {
-                setFeedback({ type: 'error', message: 'Please enter a valid debit amount.' });
-                return;
-              }
-              const newDebitNote = {
-                id: crypto.randomUUID(),
-                date: new Date().toISOString().slice(0, 10),
-                supplierName: debitNoteSupplier.trim(),
-                invoiceNumber: debitNoteInvoiceNo.trim(),
-                reason: debitNoteReason,
-                amount: amt,
-                remarks: debitNoteRemarks.trim(),
-                status: 'Issued',
-              };
-              setDebitNotes((prev) => [newDebitNote, ...prev]);
-              setDebitNoteModalOpen(false);
-              setFeedback({
-                type: 'success',
-                message: `Debit note of ₹${amt.toLocaleString('en-IN')} issued to ${debitNoteSupplier}!`,
-              });
-            }}
-            className="px-4 py-2 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold shadow-xs transition-colors"
-          >
-            Save & Record Debit Note
-          </button>
         </div>
       </div>
-    </div>
-  )}
+    );
+  })()}
 
       {/* ================= PURCHASE BILL DETAILS SPLIT-SCREEN MODAL (JAL JEEVAN HUB VIEWER) ================= */}
       {detailsModalBill && (() => {
@@ -6383,6 +7484,67 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                   </button>
                 </div>
               </div>
+
+              {/* Short Delivery / Debit Note Linked Banner inside detailsModalBill */}
+              {(() => {
+                const shortAmt = Number(detailsModalBill.short_claim_amount || 0);
+                const linkedDn = debitNotes.find(
+                  (dn) =>
+                    dn.purchase_bill_id === detailsModalBill.id ||
+                    (detailsModalBill.linked_debit_note_id && dn.id === detailsModalBill.linked_debit_note_id) ||
+                    (dn.invoiceNumber && dn.invoiceNumber === detailsModalBill.bill_number)
+                );
+                const hasShortClaim = shortAmt > 0 || Boolean(linkedDn) || Boolean(detailsModalBill.remarks);
+
+                if (!hasShortClaim) return null;
+
+                const claimValue = Number(linkedDn?.total_amount ?? linkedDn?.amount ?? shortAmt);
+
+                return (
+                  <div className="mx-5 my-2.5 p-3 rounded-2xl bg-amber-50/90 border border-amber-300 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0 shadow-2xs">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center text-amber-900 shrink-0">
+                        <Scissors className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-slate-900 text-xs">
+                            Short Delivery / Cut on Invoice Detected
+                          </span>
+                          {claimValue > 0 && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                              -₹{claimValue.toFixed(2)} Claimed
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-slate-600 text-[11px] mt-0.5">
+                          {detailsModalBill.remarks || (linkedDn ? linkedDn.remarks : 'Line items were short delivered on this invoice and deducted from inventory via Debit Note.')}
+                        </p>
+                      </div>
+                    </div>
+
+                    {linkedDn ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailsModalBill(null);
+                          setHubTab('debit-note');
+                          setSelectedDebitNoteId(linkedDn.id);
+                          setExpandedDebitNoteIds((prev) => ({ ...prev, [linkedDn.id]: true }));
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white font-bold text-xs inline-flex items-center gap-1.5 transition-colors shadow-2xs"
+                      >
+                        <span>Open Linked Debit Note #{linkedDn.note_number || 'DN'} (-₹{claimValue.toFixed(2)})</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </button>
+                    ) : (
+                      <span className="px-2.5 py-1 rounded-xl bg-white border border-amber-200 text-amber-800 text-[11px] font-semibold">
+                        Auto-Claim Registered
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* 2. Split-Screen Body */}
               <div className="flex-1 flex flex-col lg:flex-row overflow-hidden min-h-0">

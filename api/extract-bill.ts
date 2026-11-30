@@ -31,6 +31,7 @@ export interface ExtractedBillItem {
   barcode: string;
   selling_price: number | null;
   bill_line_total: number;
+  is_struck_through?: boolean;
 }
 
 export interface ExtractedBillResponse {
@@ -95,6 +96,8 @@ export default async function handler(req: any, res: any) {
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
     const { image, images, text } = body;
+    const buyerStoreName = String(body.store_name || body.business_name || '').trim();
+    const buyerStoreGstin = String(body.store_gstin || body.gstin || '').trim();
 
     const imageList: string[] =
       Array.isArray(images) && images.length > 0
@@ -112,7 +115,17 @@ export default async function handler(req: any, res: any) {
 
     const systemPrompt = `You are an expert Indian FMCG, Kirana, supermarket, and wholesale B2B invoice extraction engine.
 Analyze the provided wholesale purchase bill / tax invoice document and extract complete seller and line item details into strictly valid JSON.
-
+${
+  buyerStoreName || buyerStoreGstin
+    ? `
+CRITICAL BUYER VS. SELLER RULES:
+- The buyer / recipient / billed-to party is "${buyerStoreName || 'the store'}"${buyerStoreGstin ? ` (GSTIN: "${buyerStoreGstin}")` : ''}.
+- NEVER return the buyer's GSTIN, phone, or address in "supplier_gstin" / "supplier_name" / "seller_name" / "gstin" / "phone" / "address".
+- Extract ONLY the seller / distributor / issuer's GSTIN printed at the top of the invoice.
+- If the extracted seller GSTIN matches the buyer GSTIN ("${buyerStoreGstin}"), return "" for "gstin".
+`
+    : ''
+}
 Exhaustive Line Item Extraction Rules:
 - Extract EVERY SINGLE line item row from Serial No. 1 to the final row before the subtotal/grand total.
 - NEVER skip, summarize, or merge similar items or different pack sizes (e.g., 25g, 50g, 100g of the same product must each be separate entries).
@@ -126,6 +139,7 @@ Permanent Indian Wholesale & FMCG Terminology Rules:
 - List Price vs. Net Price rule: When an invoice has both a "List Price" (or "Basic Rate") column, a "Discount %" column, and a discounted "Price" column (e.g., List Price 78.10, Discount 2.00%, Price 76.54), ALWAYS extract the List Price (78.10) as "purchase_rate" and "2.00" as "discount_percent" (and the calculated or printed ₹ line discount in "discount"). NEVER extract the already-discounted price (76.54) alongside the discount, as that causes double discounting.
 - Free / Scheme Quantity: If a bill prints quantity as "X+Y" (such as "108+12"), or has a separate "Free" / "Sch" / "Scheme Qty" column, extract "quantity" as the billed/paid quantity (e.g. 108) and "free_qty" as the free/scheme quantity (e.g. 12, defaulting to 0).
 - Box/Case-to-Pieces unit conversion rule: When an item's unit is "box", "case", "cs", "pack", "pkt", "jar", "dozen", or "ctn" (or items purchased in cases/boxes/cartons), extract "pcs_per_box" (units per case / pieces per box / pack size count) if printed in a "Pack", "Pkg", "Pack Size", "UPC", or "Units/Case" column, or inside the item name or description (e.g., "64 Pcs" -> 64, "24 Pc" -> 24, "Case of 30" -> 30, "12 Pcs" -> 12, "100 Units" -> 100). Default "pcs_per_box" to 1 if not found or when purchased in individual pieces.
+- Crossed-out / Cut Lines rule: If a line item on the invoice has a horizontal pen/pencil strike-through or cut line across it, STILL extract the item, quantity, rate, GST%, and amount accurately, and set "is_struck_through": true (otherwise false).
 
 Extract top-level seller details:
 - "seller_name": Issuer / distributor / seller company name (NOT the customer or consignee).
@@ -205,7 +219,8 @@ Output schema strictly as valid JSON:
       "gst_rate": 0,
       "category": "...",
       "sub_category": "...",
-      "barcode": ""
+      "barcode": "",
+      "is_struck_through": false
     }
   ],
   "subtotal": 0.0,
@@ -391,6 +406,13 @@ Output schema strictly as valid JSON:
         ? Math.round(rawBillTotal * 100) / 100
         : roundedAmount;
 
+      const isStruckThrough = Boolean(
+        rawItem.is_struck_through === true ||
+        rawItem.is_struck_through === 'true' ||
+        rawItem.is_cut === true ||
+        rawItem.is_cut === 'true'
+      );
+
       return {
         name,
         item_name: name,
@@ -415,6 +437,7 @@ Output schema strictly as valid JSON:
         barcode,
         selling_price: mrp,
         bill_line_total: billLineTotal,
+        is_struck_through: isStruckThrough,
       };
     });
 
@@ -439,8 +462,15 @@ Output schema strictly as valid JSON:
       Number(parsed.grand_total) ||
       Math.round((totalAmount - cashDiscountAmount + roundOff) * 100) / 100;
 
-    const sellerName = String(parsed.seller_name ?? parsed.supplier_name ?? '').trim();
-    const gstin = String(parsed.gstin ?? parsed.supplier_gstin ?? '').trim();
+    let sellerName = String(parsed.seller_name ?? parsed.supplier_name ?? '').trim();
+    let gstin = String(parsed.gstin ?? parsed.supplier_gstin ?? '').trim();
+
+    if (buyerStoreGstin && gstin.toLowerCase() === buyerStoreGstin.toLowerCase()) {
+      gstin = '';
+    }
+    if (buyerStoreName && sellerName.toLowerCase() === buyerStoreName.toLowerCase()) {
+      sellerName = '';
+    }
     const phone = String(parsed.phone ?? parsed.supplier_contact ?? '').trim();
     const address = String(parsed.address ?? parsed.supplier_address ?? '').trim();
     const email = String(parsed.email ?? parsed.supplier_email ?? '').trim();
