@@ -53,88 +53,84 @@
   border: 1px solid #e2e8f0;
 }
 
-/* 58mm Indian GST Rule 46 Compliant Thermal Receipt Print Rules */
-@page {
-  size: 58mm auto;
-  margin: 0mm;
+/* Dedicated React Portal Print Container (#nivo-print-root) */
+#nivo-print-root {
+  display: none !important;
 }
 
 @media print {
-  /* Default 58mm thermal print behavior */
-  html:not(.print-a4-mode),
-  body:not(.print-a4-mode) {
+  html,
+  body {
     margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
     color: #000000 !important;
-    width: 58mm !important;
+    width: 100% !important;
+    height: auto !important;
   }
 
-  body * {
-    visibility: hidden;
+  /* Hide everything else completely from layout flow (never visibility: hidden) */
+  body:not(.printing-cheque) > *:not(#nivo-print-root) {
+    display: none !important;
   }
 
-  /* 58mm Thermal receipt printable area */
-  body:not(.print-a4-mode) #thermal-receipt-print-area,
-  body:not(.print-a4-mode) #thermal-receipt-print-area *,
-  body:not(.print-a4-mode) #printable-receipt,
-  body:not(.print-a4-mode) #printable-receipt * {
-    visibility: visible;
-  }
-
-  body:not(.print-a4-mode) #thermal-receipt-print-area,
-  body:not(.print-a4-mode) #printable-receipt {
+  /* Show ONLY the single active invoice portal container */
+  body:not(.printing-cheque) #nivo-print-root {
     display: block !important;
-    position: absolute;
-    left: 0;
-    top: 0;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  /* A4 Tax Invoice wrapper inside #nivo-print-root (@page has margin: 0 so Chrome headers are suppressed) */
+  #nivo-print-root .a4-print-wrapper {
+    width: 100% !important;
+    max-width: 210mm !important;
+    margin: 0 auto !important;
+    padding: 10mm 12mm !important;
+    box-sizing: border-box !important;
+    border: none !important;
+    box-shadow: none !important;
+    font-size: 11px !important;
+    background: #ffffff !important;
+  }
+
+  #nivo-print-root .a4-print-wrapper table th,
+  #nivo-print-root .a4-print-wrapper table td {
+    padding: 4px 6px !important;
+  }
+
+  #nivo-print-root .a4-summary-block,
+  #nivo-print-root .a4-footer-block {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  /* 58mm Thermal Receipt wrapper inside #nivo-print-root */
+  #nivo-print-root .thermal-print-wrapper {
     width: 58mm !important;
     max-width: 58mm !important;
     margin: 0 !important;
-    padding: 2mm 3mm 12mm 3mm !important; /* 12mm bottom tear padding */
-    background: #ffffff !important;
-    color: #000000 !important;
+    padding: 2mm !important;
+    box-sizing: border-box !important;
+    border: none !important;
+    box-shadow: none !important;
     font-family: 'Courier New', Courier, monospace !important;
-    box-shadow: none !important;
-    border: none !important;
-    overflow: visible !important;
-  }
-
-  /* A4 Format Print Rules */
-  html.print-a4-mode,
-  body.print-a4-mode {
-    margin: 0 !important;
-    padding: 0 !important;
     background: #ffffff !important;
-    color: #000000 !important;
-    width: 210mm !important;
   }
 
-  body.print-a4-mode #thermal-receipt-print-area,
-  body.print-a4-mode #printable-receipt {
-    display: none !important;
-    visibility: hidden !important;
+  /* CTS-2010 Cheque Printer Compatibility */
+  body.printing-cheque > * {
+    visibility: hidden;
   }
-
-  body.print-a4-mode #a4-invoice-print-area,
-  body.print-a4-mode #a4-invoice-print-area * {
+  body.printing-cheque #cheque-print-area,
+  body.printing-cheque #cheque-print-area * {
     visibility: visible !important;
-  }
-
-  body.print-a4-mode #a4-invoice-print-area {
-    display: block !important;
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100% !important;
-    max-width: 210mm !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    background: #ffffff !important;
-    color: #000000 !important;
-    box-shadow: none !important;
-    border: none !important;
-    overflow: visible !important;
   }
 
   .no-print {

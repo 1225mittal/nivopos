@@ -177,7 +177,7 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
   storeProfile,
   invoice,
   items,
-  id = 'a4-invoice-print-area',
+  id,
   className = '',
 }) => {
   // 1. Store Header Info
@@ -322,10 +322,12 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
   return (
     <div
       id={id}
-      className={`bg-white text-black text-xs leading-normal font-sans select-text border border-slate-300 p-6 max-w-[210mm] mx-auto shadow-sm print:shadow-none print:border-none print:p-0 ${className}`}
+      className={`a4-print-wrapper bg-white text-black leading-snug font-sans select-text border border-slate-300 p-5 max-w-[210mm] mx-auto shadow-sm ${className}`}
       style={{
         color: '#000000',
         backgroundColor: '#FFFFFF',
+        fontSize: '11px',
+        boxSizing: 'border-box',
         fontFamily: "'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
       }}
     >
@@ -403,53 +405,53 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
       </div>
 
       {/* 3. Full-width Itemized Table */}
-      <div className="border border-slate-300 rounded-lg overflow-hidden my-3">
+      <div className="border border-slate-300 rounded-lg overflow-hidden my-2.5">
         <table className="w-full text-[11px] border-collapse text-left">
           <thead className="bg-slate-100 text-[10px] uppercase font-bold text-slate-800 border-b border-slate-300">
             <tr>
-              <th className="py-2 px-2 text-center w-8 border-r border-slate-200">#</th>
-              <th className="py-2 px-2 border-r border-slate-200">Item Description</th>
-              <th className="py-2 px-2 text-center border-r border-slate-200 w-16">HSN/SAC</th>
-              <th className="py-2 px-2 text-center border-r border-slate-200 w-14">Qty</th>
-              <th className="py-2 px-2 text-center border-r border-slate-200 w-12">Unit</th>
-              <th className="py-2 px-2 text-right border-r border-slate-200 w-16">MRP (₹)</th>
-              <th className="py-2 px-2 text-right border-r border-slate-200 w-16">Rate (₹)</th>
-              <th className="py-2 px-2 text-center border-r border-slate-200 w-12">GST</th>
-              <th className="py-2 px-2 text-right border-r border-slate-200 w-20">Taxable (₹)</th>
-              <th className="py-2 px-2 text-right w-20">Total (₹)</th>
+              <th className="py-1 px-1.5 text-center w-8 border-r border-slate-200">#</th>
+              <th className="py-1 px-1.5 border-r border-slate-200">Item Description</th>
+              <th className="py-1 px-1.5 text-center border-r border-slate-200 w-16">HSN/SAC</th>
+              <th className="py-1 px-1.5 text-center border-r border-slate-200 w-12">Qty</th>
+              <th className="py-1 px-1.5 text-center border-r border-slate-200 w-12">Unit</th>
+              <th className="py-1 px-1.5 text-right border-r border-slate-200 w-16">MRP (₹)</th>
+              <th className="py-1 px-1.5 text-right border-r border-slate-200 w-16">Rate (₹)</th>
+              <th className="py-1 px-1.5 text-center border-r border-slate-200 w-12">GST</th>
+              <th className="py-1 px-1.5 text-right border-r border-slate-200 w-20">Taxable (₹)</th>
+              <th className="py-1 px-1.5 text-right w-20">Total (₹)</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
             {normalizedItems.map((it) => (
               <tr key={it.index} className="hover:bg-slate-50/50">
-                <td className="py-1.5 px-2 text-center font-mono text-slate-500 border-r border-slate-200">
+                <td className="py-1 px-1.5 text-center font-mono text-slate-500 border-r border-slate-200">
                   {it.index}
                 </td>
-                <td className="py-1.5 px-2 font-bold text-slate-900 border-r border-slate-200">
+                <td className="py-1 px-1.5 font-bold text-slate-900 border-r border-slate-200">
                   {it.name}
                 </td>
-                <td className="py-1.5 px-2 text-center font-mono text-slate-600 border-r border-slate-200">
+                <td className="py-1 px-1.5 text-center font-mono text-slate-600 border-r border-slate-200">
                   {it.hsn}
                 </td>
-                <td className="py-1.5 px-2 text-center font-mono font-bold text-slate-900 border-r border-slate-200">
+                <td className="py-1 px-1.5 text-center font-mono font-bold text-slate-900 border-r border-slate-200">
                   {it.qty}
                 </td>
-                <td className="py-1.5 px-2 text-center text-slate-600 border-r border-slate-200">
+                <td className="py-1 px-1.5 text-center text-slate-600 border-r border-slate-200">
                   {it.unit}
                 </td>
-                <td className="py-1.5 px-2 text-right font-mono text-slate-600 border-r border-slate-200">
+                <td className="py-1 px-1.5 text-right font-mono text-slate-600 border-r border-slate-200">
                   {it.mrp.toFixed(2)}
                 </td>
-                <td className="py-1.5 px-2 text-right font-mono text-slate-800 border-r border-slate-200">
+                <td className="py-1 px-1.5 text-right font-mono text-slate-800 border-r border-slate-200">
                   {it.unitRate.toFixed(2)}
                 </td>
-                <td className="py-1.5 px-2 text-center font-mono font-semibold text-slate-700 border-r border-slate-200">
+                <td className="py-1 px-1.5 text-center font-mono font-semibold text-slate-700 border-r border-slate-200">
                   {it.gstRate}%
                 </td>
-                <td className="py-1.5 px-2 text-right font-mono text-slate-800 border-r border-slate-200">
+                <td className="py-1 px-1.5 text-right font-mono text-slate-800 border-r border-slate-200">
                   {it.taxableAmount.toFixed(2)}
                 </td>
-                <td className="py-1.5 px-2 text-right font-mono font-bold text-slate-900">
+                <td className="py-1 px-1.5 text-right font-mono font-bold text-slate-900">
                   {it.lineTotal.toFixed(2)}
                 </td>
               </tr>
@@ -457,15 +459,15 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
           </tbody>
           <tfoot className="bg-slate-100/80 font-bold border-t-2 border-slate-300 text-[11px]">
             <tr>
-              <td colSpan={3} className="py-2 px-2 text-right uppercase border-r border-slate-200">
+              <td colSpan={3} className="py-1.5 px-1.5 text-right uppercase border-r border-slate-200">
                 Total Units & Subtotal:
               </td>
-              <td className="py-2 px-2 text-center font-mono border-r border-slate-200">{totalQty}</td>
+              <td className="py-1.5 px-1.5 text-center font-mono border-r border-slate-200">{totalQty}</td>
               <td colSpan={4} className="border-r border-slate-200" />
-              <td className="py-2 px-2 text-right font-mono border-r border-slate-200">
+              <td className="py-1.5 px-1.5 text-right font-mono border-r border-slate-200">
                 ₹{totalTaxable.toFixed(2)}
               </td>
-              <td className="py-2 px-2 text-right font-mono">
+              <td className="py-1.5 px-1.5 text-right font-mono">
                 ₹{(totalTaxable + totalGstAmount).toFixed(2)}
               </td>
             </tr>
@@ -474,7 +476,7 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
       </div>
 
       {/* 4. Slab-wise GST Summary & Grand Total Split */}
-      <div className="grid grid-cols-12 gap-3 my-3">
+      <div className="a4-summary-block grid grid-cols-12 gap-3 my-2.5 break-inside-avoid">
         {/* Left 7 cols: Slab-wise Tax Summary & Bank Details */}
         <div className="col-span-7 space-y-2.5">
           {/* GST Slabs Table */}
@@ -610,7 +612,7 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
       </div>
 
       {/* 5. Terms & Declarations Footer */}
-      <div className="mt-4 pt-2 border-t border-dashed border-slate-300 flex justify-between items-center text-[10px] text-slate-500">
+      <div className="a4-footer-block mt-3 pt-2 border-t border-dashed border-slate-300 flex justify-between items-center text-[10px] text-slate-500 break-inside-avoid">
         <div>
           <strong>Declaration:</strong> We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.
         </div>

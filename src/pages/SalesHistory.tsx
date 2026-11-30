@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Receipt,
   Search,
@@ -51,15 +52,6 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
   const [markingPaid, setMarkingPaid] = useState(false);
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [reprintFormat, setReprintFormat] = useState<'thermal' | 'a4'>('thermal');
-
-  // Clean up print classes on afterprint
-  useEffect(() => {
-    const handleAfterPrint = () => {
-      document.body.classList.remove('print-a4-mode');
-    };
-    window.addEventListener('afterprint', handleAfterPrint);
-    return () => window.removeEventListener('afterprint', handleAfterPrint);
-  }, []);
 
   const businessName = userProfile?.business_name || userProfile?.store_name || 'Nivo Store';
 
@@ -671,14 +663,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
 
               <div className="grid grid-cols-2 gap-2">
                 <button
-                  onClick={() => {
-                    if (reprintFormat === 'a4') {
-                      document.body.classList.add('print-a4-mode');
-                    } else {
-                      document.body.classList.remove('print-a4-mode');
-                    }
-                    window.print();
-                  }}
+                  onClick={() => window.print()}
                   className="py-2.5 px-3 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <Printer className="w-4 h-4" />
@@ -730,37 +715,32 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
         </div>
       )}
 
-      {/* Dynamic @page style for A4 printing */}
-      {reprintFormat === 'a4' && (
-        <style>{`
-          @page {
-            size: A4 portrait;
-            margin: 10mm;
-          }
-        `}</style>
-      )}
-
-      {/* Dedicated 58mm Thermal Receipt Print Area */}
-      <div id="thermal-receipt-print-area" className="hidden print:block">
-        {selectedInvoice && (
-          <ThermalReceipt
-            storeProfile={userProfile}
-            invoice={selectedInvoice}
-            items={invoiceItems}
-          />
+      {/* Single Dedicated React Portal Print Container (#nivo-print-root) directly under document.body */}
+      {selectedInvoice &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div id="nivo-print-root">
+            <style>{
+              reprintFormat === 'a4'
+                ? `@page { size: A4 portrait; margin: 0; }`
+                : `@page { size: 58mm auto; margin: 0; }`
+            }</style>
+            {reprintFormat === 'a4' ? (
+              <A4TaxInvoice
+                storeProfile={userProfile}
+                invoice={selectedInvoice}
+                items={invoiceItems}
+              />
+            ) : (
+              <ThermalReceipt
+                storeProfile={userProfile}
+                invoice={selectedInvoice}
+                items={invoiceItems}
+              />
+            )}
+          </div>,
+          document.body
         )}
-      </div>
-
-      {/* Dedicated A4 Tax Invoice Print Area */}
-      <div id="a4-invoice-print-area" className="hidden print:block">
-        {selectedInvoice && (
-          <A4TaxInvoice
-            storeProfile={userProfile}
-            invoice={selectedInvoice}
-            items={invoiceItems}
-          />
-        )}
-      </div>
     </div>
   );
 };

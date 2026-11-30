@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ScanLine,
   Search,
@@ -180,15 +181,6 @@ export const PosBilling: React.FC<PosBillingProps> = ({
     };
     fetchLatestInvoiceNumber();
   }, [currentUser?.id]);
-
-  // Clean up print classes on afterprint
-  useEffect(() => {
-    const handleAfterPrint = () => {
-      document.body.classList.remove('print-a4-mode');
-    };
-    window.addEventListener('afterprint', handleAfterPrint);
-    return () => window.removeEventListener('afterprint', handleAfterPrint);
-  }, []);
 
   // Active Bill State
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -797,11 +789,6 @@ export const PosBilling: React.FC<PosBillingProps> = ({
 
       // Handle Dispatch Preference
       if (dispatchPref === 'print') {
-        if (printA4Format) {
-          document.body.classList.add('print-a4-mode');
-        } else {
-          document.body.classList.remove('print-a4-mode');
-        }
         setTimeout(() => window.print(), 350);
       } else if (dispatchPref === 'whatsapp' && customerPhone.trim()) {
         setTimeout(() => handleShareWhatsApp(customerPhone.trim(), finalInvoiceObj, cart), 350);
@@ -1599,7 +1586,10 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                 <span>Bill Finalized & Saved!</span>
               </span>
               <button
-                onClick={() => setReceiptModalOpen(false)}
+                onClick={() => {
+                  setReceiptModalOpen(false);
+                  setCompletedInvoice(null);
+                }}
                 className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
               >
                 <X className="w-5 h-5" />
@@ -1632,7 +1622,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
               </button>
             </div>
 
-            {/* Real Printable Preview Body */}
+            {/* On-Screen Receipt Preview Body (Strictly hidden during print via #nivo-print-root portal) */}
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 max-h-[60vh] overflow-y-auto">
               {modalPrintFormat === 'thermal' ? (
                 <div className="w-full max-w-[280px] mx-auto bg-white p-3 rounded-xl shadow-xs border border-slate-200">
@@ -1678,18 +1668,11 @@ export const PosBilling: React.FC<PosBillingProps> = ({
               </div>
             </div>
 
-            {/* Working Action Buttons (Hidden during print) */}
+            {/* Working Action Buttons */}
             <div className="no-print pt-1 space-y-2">
               <div className="grid grid-cols-2 gap-2">
                 <button
-                  onClick={() => {
-                    if (modalPrintFormat === 'a4') {
-                      document.body.classList.add('print-a4-mode');
-                    } else {
-                      document.body.classList.remove('print-a4-mode');
-                    }
-                    window.print();
-                  }}
+                  onClick={() => window.print()}
                   className="py-2.5 px-3 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-sm"
                 >
                   <Printer className="w-4 h-4" />
@@ -1706,7 +1689,10 @@ export const PosBilling: React.FC<PosBillingProps> = ({
               </div>
 
               <button
-                onClick={() => setReceiptModalOpen(false)}
+                onClick={() => {
+                  setReceiptModalOpen(false);
+                  setCompletedInvoice(null);
+                }}
                 className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors"
               >
                 + Start Next Bill
@@ -1716,37 +1702,32 @@ export const PosBilling: React.FC<PosBillingProps> = ({
         </div>
       )}
 
-      {/* Dynamic @page style for A4 printing */}
-      {modalPrintFormat === 'a4' && (
-        <style>{`
-          @page {
-            size: A4 portrait;
-            margin: 10mm;
-          }
-        `}</style>
-      )}
-
-      {/* Dedicated 58mm Thermal Receipt Print Area (Printed when window.print() is called) */}
-      <div id="thermal-receipt-print-area" className="hidden print:block">
-        {completedInvoice && (
-          <ThermalReceipt
-            storeProfile={userProfile}
-            invoice={completedInvoice}
-            items={completedItems}
-          />
+      {/* Single Dedicated React Portal Print Container (#nivo-print-root) directly under document.body */}
+      {completedInvoice &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div id="nivo-print-root">
+            <style>{
+              modalPrintFormat === 'a4'
+                ? `@page { size: A4 portrait; margin: 0; }`
+                : `@page { size: 58mm auto; margin: 0; }`
+            }</style>
+            {modalPrintFormat === 'a4' ? (
+              <A4TaxInvoice
+                storeProfile={userProfile}
+                invoice={completedInvoice}
+                items={completedItems}
+              />
+            ) : (
+              <ThermalReceipt
+                storeProfile={userProfile}
+                invoice={completedInvoice}
+                items={completedItems}
+              />
+            )}
+          </div>,
+          document.body
         )}
-      </div>
-
-      {/* Dedicated A4 Tax Invoice Print Area */}
-      <div id="a4-invoice-print-area" className="hidden print:block">
-        {completedInvoice && (
-          <A4TaxInvoice
-            storeProfile={userProfile}
-            invoice={completedInvoice}
-            items={completedItems}
-          />
-        )}
-      </div>
     </div>
   );
 };

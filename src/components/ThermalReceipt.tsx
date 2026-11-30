@@ -246,10 +246,11 @@ export const ThermalReceipt: React.FC<ThermalReceiptProps> = ({
   return (
     <div
       id={id}
-      className={`bg-white text-black font-mono text-[11px] leading-tight select-text ${className}`}
+      className={`thermal-print-wrapper bg-white text-black font-mono text-[11px] leading-tight select-text ${className}`}
       style={{
         color: '#000000',
         backgroundColor: '#FFFFFF',
+        boxSizing: 'border-box',
         fontFamily: "'Courier New', Courier, monospace",
       }}
     >
