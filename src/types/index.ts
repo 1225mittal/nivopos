@@ -23,6 +23,19 @@ export const BUSINESS_CATEGORIES: BusinessCategory[] = [
   'Other Retail & Trading',
 ];
 
+export interface ChequeCalibrationOffsets {
+  date_x?: number;
+  date_y?: number;
+  payee_x?: number;
+  payee_y?: number;
+  words_x?: number;
+  words_y?: number;
+  amount_x?: number;
+  amount_y?: number;
+  ac_payee_x?: number;
+  ac_payee_y?: number;
+}
+
 export interface StoreBankAccount {
   id: string;
   bank_name: string;
@@ -31,6 +44,7 @@ export interface StoreBankAccount {
   ifsc_code: string;
   branch?: string;
   is_default?: boolean;
+  calibration?: ChequeCalibrationOffsets;
 }
 
 export interface StoreProfile {
@@ -206,6 +220,7 @@ export interface PurchaseBillData {
   bill_number: string;
   invoice_number?: string;
   bill_date: string;
+  due_date?: string | null;
   invoice_date?: string;
   items: PurchaseBillItem[];
   subtotal: number;
@@ -230,6 +245,7 @@ export interface PurchaseBillRecord {
   supplier_fssai?: string;
   bill_number: string;
   bill_date: string;
+  due_date?: string | null;
   subtotal: number;
   total_gst: number;
   cash_discount_percent?: number;
@@ -260,4 +276,12 @@ export interface VendorPayment {
   reference_number?: string | null;
   notes?: string | null;
   created_at: string;
+  // Cheque & CTS-2010 tracking fields
+  payee_name?: string;
+  cheque_number?: string | null;
+  cheque_date?: string | null;
+  cheque_status?: 'issued' | 'cleared' | 'cancelled' | string;
+  is_ac_payee?: boolean;
+  printed_at?: string | null;
+  settled_bills?: Array<{ bill_id: string; invoice_number: string; settled_amount: number }>;
 }

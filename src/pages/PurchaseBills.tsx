@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   Upload,
   FileText,
@@ -45,11 +45,13 @@ import {
   CreditCard,
   Landmark,
   Banknote,
+  Printer,
 } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
 import QRCode from 'react-qr-code';
 import { supabase } from '../lib/supabase';
 import { uploadToR2 } from '../lib/r2Upload';
+import { ChequePrinter } from '../components/ChequePrinter';
 import {
   StoreProfile,
   PurchaseBillItem,
@@ -375,6 +377,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
   const [supplierBankBranch, setSupplierBankBranch] = useState('');
   const [billNumber, setBillNumber] = useState('');
   const [billDate, setBillDate] = useState(new Date().toISOString().slice(0, 10));
+  const [dueDate, setDueDate] = useState('');
 
   // Whole-Bill Adjustments State
   const [cashDiscountMode, setCashDiscountMode] = useState<string>('%');
@@ -496,6 +499,14 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     userProfile?.bank_accounts || []
   );
   const [payFromAccountLabel, setPayFromAccountLabel] = useState('');
+
+  // Due Bills Alert & CTS-2010 Cheque Printing State
+  const [selectedDueBillIds, setSelectedDueBillIds] = useState<string[]>([]);
+  const [dueVendorFilter, setDueVendorFilter] = useState('');
+  const [chequePrinterOpen, setChequePrinterOpen] = useState(false);
+  const [paymentsSubView, setPaymentsSubView] = useState<'all' | 'cheque-register'>('all');
+  const [chequeSearchQuery, setChequeSearchQuery] = useState('');
+  const [updatingChequeStatusId, setUpdatingChequeStatusId] = useState<string | null>(null);
 
   // Inward Bill Edit & Delete State
   const [editingBillId, setEditingBillId] = useState<string | null>(null);
@@ -1083,6 +1094,145 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     }
   };
 
+  // Update cheque status in Supabase scoped by store_id
+  const handleUpdateChequeStatus = async (paymentId: string, newStatus: string) => {
+    if (!currentUser?.id) return;
+    try {
+      setUpdatingChequeStatusId(paymentId);
+      const { error } = await supabase
+        .from('vendor_payments')
+        .update({ cheque_status: newStatus })
+        .eq('id', paymentId)
+        .eq('store_id', currentUser.id);
+
+      if (error) throw error;
+
+      setPayments((prev) =>
+        prev.map((p) => (p.id === paymentId ? { ...p, cheque_status: newStatus } : p))
+      );
+      try {
+        const cached = localStorage.getItem(`nivopos_vendor_payments_${currentUser.id}`);
+        if (cached) {
+          const list: VendorPayment[] = JSON.parse(cached);
+          const updated = list.map((p) =>
+            p.id === paymentId ? { ...p, cheque_status: newStatus } : p
+          );
+          localStorage.setItem(`nivopos_vendor_payments_${currentUser.id}`, JSON.stringify(updated));
+        }
+      } catch {}
+    } catch (err: any) {
+      console.error('Failed to update cheque status:', err);
+      alert(`Failed to update cheque status: ${err.message}`);
+    } finally {
+      setUpdatingChequeStatusId(null);
+    }
+  };
+
+  // Format ISO timestamp into Indian Standard Time (IST) e.g., "29 Nov 2026, 09:57 PM"
+  const formatISTDateTime = (isoString?: string | null): string => {
+    if (!isoString) return '—';
+    try {
+      const d = new Date(isoString);
+      if (isNaN(d.getTime())) return String(isoString);
+      return d.toLocaleString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      });
+    } catch {
+      return String(isoString);
+    }
+  };
+
+  // Due & Upcoming Bills calculation with urgency sorting (Overdue first)
+  const dueAndUpcomingBills = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const unpaidList = savedBills.filter((b) => {
+      const grandTotal = Number(b.grand_total || 0);
+      const paid = Number(b.paid_amount || 0);
+      return grandTotal - paid > 0.01;
+    });
+
+    const filtered = dueVendorFilter
+      ? unpaidList.filter(
+          (b) =>
+            b.supplier_id === dueVendorFilter ||
+            (b.supplier_name && b.supplier_name.toLowerCase() === dueVendorFilter.toLowerCase())
+        )
+      : unpaidList;
+
+    return filtered
+      .map((b) => {
+        const remaining = Math.max(0, Number(b.grand_total || 0) - Number(b.paid_amount || 0));
+        let statusTag: 'overdue' | 'today' | 'upcoming' | 'unpaid' = 'unpaid';
+        let daysDiff = 0;
+
+        const dateToCheck = b.due_date || b.bill_date;
+        if (dateToCheck) {
+          const target = new Date(dateToCheck);
+          target.setHours(0, 0, 0, 0);
+          const diffMs = target.getTime() - today.getTime();
+          daysDiff = Math.round(diffMs / 86400000);
+
+          if (daysDiff < 0) {
+            statusTag = 'overdue';
+          } else if (daysDiff === 0) {
+            statusTag = 'today';
+          } else if (daysDiff <= 7) {
+            statusTag = 'upcoming';
+          } else {
+            statusTag = 'unpaid';
+          }
+        }
+
+        return {
+          bill: b,
+          remaining,
+          statusTag,
+          daysDiff,
+        };
+      })
+      .sort((a, b) => {
+        const rank = { overdue: 0, today: 1, upcoming: 2, unpaid: 3 };
+        if (rank[a.statusTag] !== rank[b.statusTag]) {
+          return rank[a.statusTag] - rank[b.statusTag];
+        }
+        if (a.statusTag === 'overdue') {
+          return a.daysDiff - b.daysDiff;
+        }
+        if (a.statusTag === 'upcoming') {
+          return a.daysDiff - b.daysDiff;
+        }
+        return 0;
+      });
+  }, [savedBills, dueVendorFilter]);
+
+  const totalSelectedDueBalance = useMemo(() => {
+    return savedBills
+      .filter((b) => b.id && selectedDueBillIds.includes(b.id))
+      .reduce((acc, b) => acc + Math.max(0, Number(b.grand_total || 0) - Number(b.paid_amount || 0)), 0);
+  }, [savedBills, selectedDueBillIds]);
+
+  const selectedChequeBills = useMemo(() => {
+    return savedBills.filter((b) => b.id && selectedDueBillIds.includes(b.id));
+  }, [savedBills, selectedDueBillIds]);
+
+  const selectedChequeVendor = useMemo(() => {
+    if (selectedChequeBills.length === 0) return null;
+    const suppId = selectedChequeBills[0].supplier_id;
+    const suppName = selectedChequeBills[0].supplier_name;
+    return suppliersList.find((s) => (suppId && s.id === suppId) || s.name === suppName) || null;
+  }, [selectedChequeBills, suppliersList]);
+
+  const chequePaymentsList = useMemo(() => {
+    return payments.filter((p) => p.payment_mode === 'Cheque');
+  }, [payments]);
+
   // Edit / Delete Purchase Bill Handlers
   const handleEditBill = async (bill: PurchaseBillRecord) => {
     if (!bill.id || !currentUser?.id) return;
@@ -1095,6 +1245,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           bill.created_at?.slice(0, 10) ||
           new Date().toISOString().slice(0, 10)
       );
+      setDueDate(bill.due_date || '');
       setSupplierName(bill.supplier_name || (bill as any).seller_name || '');
       setSupplierGstin(bill.supplier_gstin || (bill as any).gstin || '');
       setSupplierAddress(bill.supplier_address || (bill as any).address || '');
@@ -1191,6 +1342,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     setActiveExtractedQueueIds([]);
     setBillNumber('');
     setBillDate(new Date().toISOString().slice(0, 10));
+    setDueDate('');
     setSupplierName('');
     setSupplierGstin('');
     setSupplierAddress('');
@@ -1582,6 +1734,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       setSupplierBankBranch(data.bank_branch || '');
       setBillNumber(invNumber);
       setBillDate(invDate);
+      setDueDate(data.due_date ? String(data.due_date).trim() : '');
 
       if (data.cash_discount_amount && Number(data.cash_discount_amount) > 0) {
         setCashDiscountAmount(String(data.cash_discount_amount));
@@ -2541,6 +2694,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         bill_number: invNo,
         invoice_date: invDate,
         bill_date: invDate,
+        due_date: dueDate.trim() || null,
         total_amount: totalAmt,
         grand_total: totalAmt,
         tax_amount: taxAmt,
@@ -2575,6 +2729,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           bill_number: invNo,
           invoice_date: invDate,
           bill_date: invDate,
+          due_date: dueDate.trim() || null,
           total_amount: totalAmt,
           grand_total: totalAmt,
           tax_amount: taxAmt,
@@ -2615,6 +2770,9 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           delete fallbackUpdate.round_off;
           delete fallbackUpdate.paid_amount;
           delete fallbackUpdate.payment_status;
+          if (updateErr.message?.includes('due_date')) {
+            delete fallbackUpdate.due_date;
+          }
           if (updateErr.message?.includes('supplier_id')) {
             delete fallbackUpdate.supplier_id;
             delete fallbackUpdate.supplier_gstin;
@@ -2670,6 +2828,9 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           delete fallbackPayload.round_off;
           delete fallbackPayload.paid_amount;
           delete fallbackPayload.payment_status;
+          if (billErr.message?.includes('due_date')) {
+            delete fallbackPayload.due_date;
+          }
           if (billErr.message?.includes('supplier_id')) {
             delete fallbackPayload.supplier_id;
             delete fallbackPayload.supplier_gstin;
@@ -2815,6 +2976,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       setSupplierFssai('');
       setBillNumber('');
       setBillDate(new Date().toISOString().slice(0, 10));
+      setDueDate('');
       fetchSavedBills();
       loadExistingStoreCatalogCategories();
       fetchSuppliers();
@@ -3570,6 +3732,23 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                       type="date"
                       value={billDate}
                       onChange={(e) => setBillDate(e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+                    />
+                  </div>
+                </div>
+
+                {/* 4b. Due Date (Optional) */}
+                <div>
+                  <label className="block text-[10px] font-semibold text-slate-600 uppercase mb-1 flex items-center justify-between">
+                    <span>Due Date</span>
+                    <span className="text-[9px] text-slate-400 font-normal">Optional</span>
+                  </label>
+                  <div className="relative">
+                    <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                    <input
+                      type="date"
+                      value={dueDate}
+                      onChange={(e) => setDueDate(e.target.value)}
                       className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
                     />
                   </div>
@@ -5182,142 +5361,618 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
             );
           })()}
 
-          {/* Search Filter Strip */}
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                value={paymentSearchQuery}
-                onChange={(e) => setPaymentSearchQuery(e.target.value)}
-                placeholder="Search payments by vendor name, invoice #, payment mode, or reference / UTR..."
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-              />
+          {/* Top KPI Cards */}
+          {(() => {
+            const totalOutstandingPayables = savedBills.reduce((acc, b) => {
+              const grandTotal = Number(b.grand_total || 0);
+              const paid = Number(b.paid_amount || 0);
+              return acc + Math.max(0, grandTotal - paid);
+            }, 0);
+            const totalSettledPayments = payments.reduce((acc, p) => acc + Number(p.amount || 0), 0);
+            const pendingBillsCount = savedBills.filter(
+              (b) => Number(b.grand_total || 0) - Number(b.paid_amount || 0) > 0.01
+            ).length;
+
+            return (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="p-4 rounded-2xl bg-[#F4F6F9] border border-slate-200 space-y-1">
+                  <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold">
+                    <span>Total Payables Outstanding</span>
+                    <Landmark className="w-4 h-4 text-rose-600" />
+                  </div>
+                  <div className="text-xl font-black font-mono text-nivo-rose">
+                    ₹{totalOutstandingPayables.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </div>
+                  <div className="text-[10px] text-slate-500">
+                    Across {pendingBillsCount} pending purchase {pendingBillsCount === 1 ? 'bill' : 'bills'}
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[#F4F6F9] border border-slate-200 space-y-1">
+                  <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold">
+                    <span>Total Settled / Paid</span>
+                    <CheckCircle2 className="w-4 h-4 text-[#0D9488]" />
+                  </div>
+                  <div className="text-xl font-black font-mono text-[#0D9488]">
+                    ₹{totalSettledPayments.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </div>
+                  <div className="text-[10px] text-slate-500">
+                    Logged across {payments.length} payment {payments.length === 1 ? 'voucher' : 'vouchers'}
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[#F4F6F9] border border-slate-200 space-y-1">
+                  <div className="flex items-center justify-between text-slate-500 text-[11px] font-semibold">
+                    <span>Registered Vendors</span>
+                    <Building2 className="w-4 h-4 text-[#4338CA]" />
+                  </div>
+                  <div className="text-xl font-black font-mono text-[#0F172A]">
+                    {suppliersList.length}
+                  </div>
+                  <div className="text-[10px] text-slate-500">
+                    Active wholesale distributors & stockists
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* 1. DUE & UPCOMING VENDOR BILLS ALERT & MULTI-BILL CHEQUE SELECTOR */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700">
+                  <Calendar className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-xs font-bold text-[#0F172A]">
+                      Due & Upcoming Vendor Bills
+                    </h4>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                      {dueAndUpcomingBills.length} unpaid / partial
+                    </span>
+                    {dueAndUpcomingBills.filter((item) => item.statusTag === 'overdue').length > 0 && (
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold bg-rose-50 text-rose-600 border border-rose-200 flex items-center gap-1">
+                        <AlertCircle className="w-3 h-3" />
+                        {dueAndUpcomingBills.filter((item) => item.statusTag === 'overdue').length} Overdue
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[10px] text-slate-500">
+                    Sorted by urgency (overdue first) • Select single or multiple bills to print CTS-2010 bank cheques
+                  </p>
+                </div>
+              </div>
+
+              {/* Vendor Filter Dropdown */}
+              <div className="flex items-center gap-2 self-start sm:self-auto">
+                <label className="text-[11px] font-bold text-slate-600">Filter Vendor:</label>
+                <select
+                  value={dueVendorFilter}
+                  onChange={(e) => {
+                    setDueVendorFilter(e.target.value);
+                    setSelectedDueBillIds([]);
+                  }}
+                  className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                >
+                  <option value="">All Vendors ({dueAndUpcomingBills.length})</option>
+                  {suppliersList.map((s) => (
+                    <option key={s.id || s.name} value={s.id || s.name}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-            {paymentSearchQuery && (
-              <button
-                type="button"
-                onClick={() => setPaymentSearchQuery('')}
-                className="px-2 py-1 text-[11px] text-slate-500 hover:text-slate-900 font-semibold"
-              >
-                Clear filter
-              </button>
+
+            {/* Selection Action Bar (Appears when >= 1 bill selected) */}
+            {selectedDueBillIds.length > 0 && (
+              <div className="px-4 py-2.5 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#4338CA]">
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>
+                    <strong>{selectedDueBillIds.length}</strong> bill{selectedDueBillIds.length > 1 ? 's' : ''} selected
+                  </span>
+                  <span>•</span>
+                  <span>
+                    Total Due: <strong className="font-mono text-slate-900">₹{totalSelectedDueBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDueBillIds([])}
+                    className="px-2.5 py-1 text-[11px] font-bold text-slate-500 hover:text-slate-800 transition-colors"
+                  >
+                    Clear Selection
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChequePrinterOpen(true)}
+                    className="px-3 py-1.5 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>Print Cheque for Selected ({selectedDueBillIds.length})</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Full-Length List of Due & Upcoming Bills (No inner scroll) */}
+            {dueAndUpcomingBills.length === 0 ? (
+              <div className="py-6 text-center text-xs text-slate-400">
+                All purchase bills are settled! No pending dues found.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th className="py-2.5 px-3 w-8 text-center">
+                        <input
+                          type="checkbox"
+                          checked={
+                            dueAndUpcomingBills.length > 0 &&
+                            selectedDueBillIds.length === dueAndUpcomingBills.length
+                          }
+                          onChange={() => {
+                            if (selectedDueBillIds.length === dueAndUpcomingBills.length) {
+                              setSelectedDueBillIds([]);
+                            } else {
+                              setSelectedDueBillIds(
+                                dueAndUpcomingBills.map((item) => item.bill.id!).filter(Boolean)
+                              );
+                            }
+                          }}
+                          className="w-3.5 h-3.5 rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA] cursor-pointer"
+                          title="Select all due bills"
+                        />
+                      </th>
+                      <th className="py-2.5 px-3">Due Status</th>
+                      <th className="py-2.5 px-3">Bill # & Date</th>
+                      <th className="py-2.5 px-3">Wholesaler / Vendor</th>
+                      <th className="py-2.5 px-3">Due Date</th>
+                      <th className="py-2.5 px-3 text-right">Total Bill (₹)</th>
+                      <th className="py-2.5 px-3 text-right">Paid (₹)</th>
+                      <th className="py-2.5 px-3 text-right">Balance Due (₹)</th>
+                      <th className="py-2.5 px-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {dueAndUpcomingBills.map((item) => {
+                      const b = item.bill;
+                      const isSelected = b.id ? selectedDueBillIds.includes(b.id) : false;
+
+                      return (
+                        <tr
+                          key={b.id || b.bill_number}
+                          className={`transition-colors ${
+                            isSelected
+                              ? 'bg-indigo-50/40'
+                              : item.statusTag === 'overdue'
+                              ? 'bg-rose-50/20 hover:bg-rose-50/40'
+                              : 'hover:bg-slate-50/60'
+                          }`}
+                        >
+                          <td className="py-2.5 px-3 text-center">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => {
+                                if (!b.id) return;
+                                setSelectedDueBillIds((prev) =>
+                                  prev.includes(b.id!)
+                                    ? prev.filter((id) => id !== b.id)
+                                    : [...prev, b.id!]
+                                );
+                              }}
+                              className="w-3.5 h-3.5 rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA] cursor-pointer"
+                            />
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            {item.statusTag === 'overdue' ? (
+                              <span className="px-2 py-0.5 rounded-full font-bold text-[10px] bg-rose-50 border border-rose-200 text-rose-600 inline-flex items-center gap-1">
+                                <span className="w-1.5 h-1.5 rounded-full bg-rose-600 animate-pulse" />
+                                Overdue by {Math.abs(item.daysDiff)} {Math.abs(item.daysDiff) === 1 ? 'day' : 'days'}
+                              </span>
+                            ) : item.statusTag === 'today' ? (
+                              <span className="px-2 py-0.5 rounded-full font-bold text-[10px] bg-amber-50 border border-amber-200 text-amber-700">
+                                Due Today
+                              </span>
+                            ) : item.statusTag === 'upcoming' ? (
+                              <span className="px-2 py-0.5 rounded-full font-bold text-[10px] bg-indigo-50 border border-indigo-200 text-[#4338CA]">
+                                Due in {item.daysDiff} {item.daysDiff === 1 ? 'day' : 'days'}
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full font-medium text-[10px] bg-slate-100 border border-slate-200 text-slate-600">
+                                Unpaid
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <div className="font-mono font-bold text-slate-900">
+                              #{b.bill_number}
+                            </div>
+                            <div className="text-[10px] text-slate-400 font-mono">
+                              {b.bill_date || b.created_at?.slice(0, 10)}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className="font-bold text-[#0F172A] block">{b.supplier_name}</span>
+                            {b.supplier_gstin && (
+                              <span className="text-[10px] font-mono text-slate-400 block">
+                                {b.supplier_gstin}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
+                            {b.due_date ? (
+                              <span className="font-semibold text-slate-800">{b.due_date}</span>
+                            ) : (
+                              <span className="text-slate-400 text-[10px]">Not set</span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900">
+                            ₹{Number(b.grand_total || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-slate-500">
+                            ₹{Number(b.paid_amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-600 text-xs">
+                            ₹{item.remaining.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </td>
+                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (b.id) setSelectedDueBillIds([b.id]);
+                                setChequePrinterOpen(true);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200 text-[11px] font-bold inline-flex items-center gap-1 transition-colors"
+                            >
+                              <Printer className="w-3 h-3" />
+                              <span>Print Cheque</span>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
 
-          {/* Payments Table or Empty State */}
-          {payments.length === 0 ? (
-            <div className="py-12 text-center space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-[#0D9488] mx-auto">
-                <CreditCard className="w-6 h-6" />
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-[#0F172A]">No Payments Recorded Yet</h4>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Record payments to distributors to clear bill dues and keep outstanding balances accurate.
-                </p>
-              </div>
+          {/* 2. SUB-VIEW NAVIGATION: ALL PAYMENTS VS CHEQUE REGISTER */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+            <div className="flex items-center gap-2 border-b border-slate-200 sm:border-0 pb-2 sm:pb-0">
               <button
                 type="button"
-                onClick={openNewPaymentModal}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0D9488] text-white text-xs font-bold shadow-2xs hover:bg-[#0F766E]"
+                onClick={() => setPaymentsSubView('all')}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  paymentsSubView === 'all'
+                    ? 'bg-[#4338CA] text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>+ Record First Payment</span>
+                All Payment Vouchers ({payments.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentsSubView('cheque-register')}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                  paymentsSubView === 'cheque-register'
+                    ? 'bg-[#4338CA] text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Cheque Register ({chequePaymentsList.length})</span>
               </button>
             </div>
+
+            {/* Quick Filter Search */}
+            <div className="relative flex-1 sm:max-w-md">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={paymentsSubView === 'all' ? paymentSearchQuery : chequeSearchQuery}
+                onChange={(e) => {
+                  if (paymentsSubView === 'all') {
+                    setPaymentSearchQuery(e.target.value);
+                  } else {
+                    setChequeSearchQuery(e.target.value);
+                  }
+                }}
+                placeholder={
+                  paymentsSubView === 'all'
+                    ? 'Search vouchers by vendor, bill #, mode, UTR…'
+                    : 'Search cheque register by Cheque #, Payee, Vendor, Bill #…'
+                }
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+              />
+            </div>
+          </div>
+
+          {/* VIEW A: CHEQUE REGISTER (FULL-LENGTH TABLE, NO INNER SCROLL) */}
+          {paymentsSubView === 'cheque-register' ? (
+            <div>
+              {chequePaymentsList.length === 0 ? (
+                <div className="py-12 text-center space-y-2 border border-dashed border-slate-200 rounded-2xl">
+                  <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA] mx-auto">
+                    <Printer className="w-5 h-5" />
+                  </div>
+                  <h4 className="text-xs font-bold text-slate-800">No Cheques Issued Yet</h4>
+                  <p className="text-[11px] text-slate-500 max-w-sm mx-auto">
+                    Select an unpaid bill in the Due Bills list above and click "Print Cheque" to issue CTS-2010 bank cheques and maintain an audit trail.
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-600 border-b border-slate-200">
+                      <tr>
+                        <th className="py-2.5 px-3">Cheque # & Bank</th>
+                        <th className="py-2.5 px-3">Payee / Vendor</th>
+                        <th className="py-2.5 px-3">Printed On</th>
+                        <th className="py-2.5 px-3">Cheque Date</th>
+                        <th className="py-2.5 px-3">Settled Bill(s)</th>
+                        <th className="py-2.5 px-3 text-right">Amount (₹)</th>
+                        <th className="py-2.5 px-3 text-center">Status</th>
+                        <th className="py-2.5 px-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {chequePaymentsList
+                        .filter((p) => {
+                          if (!chequeSearchQuery.trim()) return true;
+                          const q = chequeSearchQuery.toLowerCase();
+                          return (
+                            (p.cheque_number || '').toLowerCase().includes(q) ||
+                            (p.payee_name || '').toLowerCase().includes(q) ||
+                            (p.supplier_name || '').toLowerCase().includes(q) ||
+                            (p.bill_number || '').toLowerCase().includes(q) ||
+                            (p.bank_account_label || '').toLowerCase().includes(q) ||
+                            (p.reference_number || '').toLowerCase().includes(q)
+                          );
+                        })
+                        .map((p) => {
+                          const status = p.cheque_status || 'issued';
+
+                          return (
+                            <tr key={p.id} className="hover:bg-slate-50/60">
+                              {/* 1. Cheque # & Bank */}
+                              <td className="py-2.5 px-3">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono font-bold text-slate-900 text-xs">
+                                    {p.cheque_number ? `#${p.cheque_number}` : p.reference_number || 'CHQ-—'}
+                                  </span>
+                                  {p.is_ac_payee !== false && (
+                                    <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-50 border border-indigo-200 text-[#4338CA]">
+                                      A/C Payee
+                                    </span>
+                                  )}
+                                </div>
+                                {p.bank_account_label && (
+                                  <div className="text-[10px] font-mono text-slate-500 mt-0.5">
+                                    {p.bank_account_label}
+                                  </div>
+                                )}
+                              </td>
+
+                              {/* 2. Payee / Vendor */}
+                              <td className="py-2.5 px-3">
+                                <span className="font-bold text-[#0F172A] block uppercase">
+                                  {p.payee_name || p.supplier_name}
+                                </span>
+                                {p.payee_name && p.payee_name !== p.supplier_name && (
+                                  <span className="text-[10px] text-slate-500 block">
+                                    Vendor: {p.supplier_name}
+                                  </span>
+                                )}
+                              </td>
+
+                              {/* 3. Printed On (IST Date & Time) */}
+                              <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
+                                <span className="block font-semibold">
+                                  {formatISTDateTime(p.printed_at || p.created_at)}
+                                </span>
+                              </td>
+
+                              {/* 4. Cheque Date */}
+                              <td className="py-2.5 px-3 font-mono text-slate-800 whitespace-nowrap">
+                                {p.cheque_date || p.payment_date || '—'}
+                              </td>
+
+                              {/* 5. Settled Bill(s) */}
+                              <td className="py-2.5 px-3">
+                                <div className="flex flex-wrap gap-1 max-w-xs">
+                                  {p.settled_bills && Array.isArray(p.settled_bills) && p.settled_bills.length > 0 ? (
+                                    p.settled_bills.map((sb: any, idx: number) => (
+                                      <span
+                                        key={idx}
+                                        className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-mono"
+                                        title={`Settled: ₹${sb.settled_amount}`}
+                                      >
+                                        #{sb.invoice_number} (₹{sb.settled_amount})
+                                      </span>
+                                    ))
+                                  ) : p.bill_number ? (
+                                    p.bill_number.split(',').map((bn: string, idx: number) => (
+                                      <span
+                                        key={idx}
+                                        className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-mono"
+                                      >
+                                        #{bn.trim()}
+                                      </span>
+                                    ))
+                                  ) : (
+                                    <span className="text-[10px] text-slate-400">On-Account</span>
+                                  )}
+                                </div>
+                              </td>
+
+                              {/* 6. Amount (₹) */}
+                              <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900 text-sm whitespace-nowrap">
+                                ₹{Number(p.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              </td>
+
+                              {/* 7. Status Selector */}
+                              <td className="py-2.5 px-3 text-center">
+                                <select
+                                  value={status}
+                                  disabled={updatingChequeStatusId === p.id}
+                                  onChange={(e) => handleUpdateChequeStatus(p.id, e.target.value)}
+                                  className={`px-2 py-1 rounded-lg text-xs font-bold border focus:outline-none transition-colors cursor-pointer ${
+                                    status === 'cleared'
+                                      ? 'bg-teal-50 border-teal-200 text-[#0D9488]'
+                                      : status === 'cancelled'
+                                      ? 'bg-rose-50 border-rose-200 text-rose-600'
+                                      : 'bg-indigo-50 border-indigo-200 text-[#4338CA]'
+                                  }`}
+                                >
+                                  <option value="issued">Issued</option>
+                                  <option value="cleared">Cleared</option>
+                                  <option value="cancelled">Cancelled</option>
+                                </select>
+                              </td>
+
+                              {/* 8. Actions */}
+                              <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeletePayment(p)}
+                                  className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-nivo-rose border border-rose-200 transition-colors"
+                                  title="Delete & Reverse Cheque Payment"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-600 border-b border-slate-200">
-                  <tr>
-                    <th className="py-2.5 px-3">Date</th>
-                    <th className="py-2.5 px-3">Vendor / Payee</th>
-                    <th className="py-2.5 px-3">Linked Invoice</th>
-                    <th className="py-2.5 px-3">Payment Mode</th>
-                    <th className="py-2.5 px-3">Ref / UTR #</th>
-                    <th className="py-2.5 px-3">Notes / Remarks</th>
-                    <th className="py-2.5 px-3 text-right">Amount (₹)</th>
-                    <th className="py-2.5 px-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {payments
-                    .filter((p) => {
-                      if (!paymentSearchQuery.trim()) return true;
-                      const q = paymentSearchQuery.toLowerCase();
-                      return (
-                        (p.supplier_name || '').toLowerCase().includes(q) ||
-                        (p.bill_number || '').toLowerCase().includes(q) ||
-                        (p.payment_mode || '').toLowerCase().includes(q) ||
-                        (p.reference_number || '').toLowerCase().includes(q) ||
-                        (p.notes || '').toLowerCase().includes(q)
-                      );
-                    })
-                    .map((p) => (
-                      <tr key={p.id} className="hover:bg-slate-50/60">
-                        <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
-                          {p.payment_date || p.created_at?.slice(0, 10) || '—'}
-                        </td>
-                        <td className="py-2.5 px-3">
-                          <span className="font-bold text-[#0F172A] block">{p.supplier_name}</span>
-                        </td>
-                        <td className="py-2.5 px-3">
-                          {p.bill_number ? (
-                            <span className="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[#4338CA] font-mono font-bold text-[11px]">
-                              Bill #{p.bill_number}
-                            </span>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-medium text-[10px]">
-                              On-Account / Advance
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-2.5 px-3">
-                          <div className="flex flex-col gap-1 items-start">
-                            <span
-                              className={`px-2 py-0.5 rounded-md font-semibold text-[11px] ${
-                                p.payment_mode === 'Cash'
-                                  ? 'bg-amber-50 border border-amber-200 text-amber-800'
-                                  : p.payment_mode === 'UPI'
-                                  ? 'bg-teal-50 border border-teal-200 text-[#0D9488]'
-                                  : 'bg-slate-100 border border-slate-200 text-slate-700'
-                              }`}
-                            >
-                              {p.payment_mode}
-                            </span>
-                            {p.bank_account_label && (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-mono text-slate-600 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200">
-                                <Landmark className="w-2.5 h-2.5 text-[#4338CA]" />
-                                {p.bank_account_label}
+            /* VIEW B: ALL PAYMENT VOUCHERS TABLE */
+            payments.length === 0 ? (
+              <div className="py-12 text-center space-y-3">
+                <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-[#0D9488] mx-auto">
+                  <CreditCard className="w-6 h-6" />
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold text-[#0F172A]">No Payments Recorded Yet</h4>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Record payments to distributors to clear bill dues and keep outstanding balances accurate.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={openNewPaymentModal}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0D9488] text-white text-xs font-bold shadow-2xs hover:bg-[#0F766E]"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>+ Record First Payment</span>
+                </button>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th className="py-2.5 px-3">Date</th>
+                      <th className="py-2.5 px-3">Vendor / Payee</th>
+                      <th className="py-2.5 px-3">Linked Invoice</th>
+                      <th className="py-2.5 px-3">Payment Mode</th>
+                      <th className="py-2.5 px-3">Ref / UTR #</th>
+                      <th className="py-2.5 px-3">Notes / Remarks</th>
+                      <th className="py-2.5 px-3 text-right">Amount (₹)</th>
+                      <th className="py-2.5 px-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {payments
+                      .filter((p) => {
+                        if (!paymentSearchQuery.trim()) return true;
+                        const q = paymentSearchQuery.toLowerCase();
+                        return (
+                          (p.supplier_name || '').toLowerCase().includes(q) ||
+                          (p.bill_number || '').toLowerCase().includes(q) ||
+                          (p.payment_mode || '').toLowerCase().includes(q) ||
+                          (p.reference_number || '').toLowerCase().includes(q) ||
+                          (p.notes || '').toLowerCase().includes(q)
+                        );
+                      })
+                      .map((p) => (
+                        <tr key={p.id} className="hover:bg-slate-50/60">
+                          <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
+                            {p.payment_date || p.created_at?.slice(0, 10) || '—'}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className="font-bold text-[#0F172A] block">{p.supplier_name}</span>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            {p.bill_number ? (
+                              <span className="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[#4338CA] font-mono font-bold text-[11px]">
+                                Bill #{p.bill_number}
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-medium text-[10px]">
+                                On-Account / Advance
                               </span>
                             )}
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3 font-mono text-slate-600">
-                          {p.reference_number || '—'}
-                        </td>
-                        <td className="py-2.5 px-3 text-slate-500 max-w-xs truncate">
-                          {p.notes || '—'}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-bold text-[#0D9488] text-sm">
-                          ₹{Number(p.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </td>
-                        <td className="py-2.5 px-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleDeletePayment(p)}
-                            className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-nivo-rose border border-rose-200 transition-colors"
-                            title="Delete Payment (Reverses Bill Paid Amount)"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </div>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <div className="flex flex-col gap-1 items-start">
+                              <span
+                                className={`px-2 py-0.5 rounded-md font-semibold text-[11px] ${
+                                  p.payment_mode === 'Cash'
+                                    ? 'bg-amber-50 border border-amber-200 text-amber-800'
+                                    : p.payment_mode === 'UPI'
+                                    ? 'bg-teal-50 border border-teal-200 text-[#0D9488]'
+                                    : 'bg-slate-100 border border-slate-200 text-slate-700'
+                                }`}
+                              >
+                                {p.payment_mode}
+                              </span>
+                              {p.bank_account_label && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-mono text-slate-600 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200">
+                                  <Landmark className="w-2.5 h-2.5 text-[#4338CA]" />
+                                  {p.bank_account_label}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-slate-600">
+                            {p.reference_number || '—'}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-500 max-w-xs truncate">
+                            {p.notes || '—'}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono font-bold text-[#0D9488] text-sm">
+                            ₹{Number(p.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleDeletePayment(p)}
+                              className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-nivo-rose border border-rose-200 transition-colors"
+                              title="Delete Payment (Reverses Bill Paid Amount)"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            )
           )}
         </div>
       )}
@@ -6666,6 +7321,21 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           </div>
         </div>
       )}
+
+      {/* CTS-2010 Cheque Printer Workspace Modal */}
+      <ChequePrinter
+        isOpen={chequePrinterOpen}
+        onClose={() => setChequePrinterOpen(false)}
+        selectedBills={selectedChequeBills}
+        vendor={selectedChequeVendor}
+        bankAccounts={storeBankAccounts}
+        storeId={currentUser?.id || ''}
+        onPaymentSaved={() => {
+          fetchSavedBills();
+          fetchPayments();
+          setSelectedDueBillIds([]);
+        }}
+      />
     </div>
   );
 };
