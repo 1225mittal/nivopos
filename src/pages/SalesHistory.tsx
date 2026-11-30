@@ -26,6 +26,7 @@ import { supabase } from '../lib/supabase';
 import { Invoice, InvoiceItem, StoreProfile } from '../types';
 import { uploadToR2 } from '../lib/r2Upload';
 import { ThermalReceipt } from '../components/ThermalReceipt';
+import { A4TaxInvoice } from '../components/A4TaxInvoice';
 
 interface SalesHistoryProps {
   currentUser: any;
@@ -49,6 +50,16 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
   const [loadingItems, setLoadingItems] = useState(false);
   const [markingPaid, setMarkingPaid] = useState(false);
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
+  const [reprintFormat, setReprintFormat] = useState<'thermal' | 'a4'>('thermal');
+
+  // Clean up print classes on afterprint
+  useEffect(() => {
+    const handleAfterPrint = () => {
+      document.body.classList.remove('print-a4-mode');
+    };
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => window.removeEventListener('afterprint', handleAfterPrint);
+  }, []);
 
   const businessName = userProfile?.business_name || userProfile?.store_name || 'Nivo Store';
 
@@ -506,7 +517,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
       {/* ================= MODAL: VIEW INVOICE & REPRINT ================= */}
       {selectedInvoice && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-800/40 backdrop-blur-sm overflow-y-auto">
-          <div className="relative w-full max-w-md bg-white text-slate-900 rounded-3xl p-6 sm:p-8 shadow-2xl my-auto space-y-5 border border-slate-200">
+          <div className={`relative w-full ${reprintFormat === 'a4' ? 'max-w-4xl' : 'max-w-md'} bg-white text-slate-900 rounded-3xl p-6 sm:p-8 shadow-2xl my-auto space-y-4 border border-slate-200 transition-all`}>
             {/* Action Bar (Hidden during print) */}
             <div className="no-print flex items-center justify-between pb-3 border-b border-slate-200">
               <span className="text-xs font-bold text-slate-700">
@@ -520,16 +531,50 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
               </button>
             </div>
 
-            {/* Real Printable Receipt Body (58mm Thermal GST Rule 46 Compliant) */}
+            {/* Quick Toggle: 58mm Thermal vs A4 Tax Invoice */}
+            <div className="no-print flex items-center justify-center p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs font-bold gap-1">
+              <button
+                type="button"
+                onClick={() => setReprintFormat('thermal')}
+                className={`flex-1 py-1.5 px-3 rounded-lg text-center transition-all ${
+                  reprintFormat === 'thermal'
+                    ? 'bg-white text-[#4338CA] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                58mm Thermal Receipt
+              </button>
+              <button
+                type="button"
+                onClick={() => setReprintFormat('a4')}
+                className={`flex-1 py-1.5 px-3 rounded-lg text-center transition-all ${
+                  reprintFormat === 'a4'
+                    ? 'bg-white text-[#4338CA] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                A4 Tax Invoice
+              </button>
+            </div>
+
+            {/* Real Printable Receipt Body */}
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 max-h-[60vh] overflow-y-auto">
               {loadingItems ? (
                 <div className="py-8 text-center text-xs text-slate-500 flex flex-col items-center gap-2">
                   <Loader2 className="w-5 h-5 animate-spin text-[#4338CA]" />
                   <span>Loading invoice line items...</span>
                 </div>
-              ) : (
+              ) : reprintFormat === 'thermal' ? (
                 <div className="w-full max-w-[280px] mx-auto bg-white p-3 rounded-xl shadow-xs border border-slate-200">
                   <ThermalReceipt
+                    storeProfile={userProfile}
+                    invoice={selectedInvoice}
+                    items={invoiceItems}
+                  />
+                </div>
+              ) : (
+                <div className="w-full overflow-x-auto">
+                  <A4TaxInvoice
                     storeProfile={userProfile}
                     invoice={selectedInvoice}
                     items={invoiceItems}
@@ -582,11 +627,18 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
 
               <div className="grid grid-cols-2 gap-2">
                 <button
-                  onClick={() => window.print()}
+                  onClick={() => {
+                    if (reprintFormat === 'a4') {
+                      document.body.classList.add('print-a4-mode');
+                    } else {
+                      document.body.classList.remove('print-a4-mode');
+                    }
+                    window.print();
+                  }}
                   className="py-2.5 px-3 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <Printer className="w-4 h-4" />
-                  <span>Print Receipt</span>
+                  <span>{reprintFormat === 'a4' ? 'Print A4 Invoice' : 'Print Receipt'}</span>
                 </button>
 
                 <button
@@ -633,10 +685,32 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
           </div>
         </div>
       )}
-      {/* Dedicated 58mm Thermal Receipt Print Area (Printed when window.print() is called) */}
+
+      {/* Dynamic @page style for A4 printing */}
+      {reprintFormat === 'a4' && (
+        <style>{`
+          @page {
+            size: A4 portrait;
+            margin: 10mm;
+          }
+        `}</style>
+      )}
+
+      {/* Dedicated 58mm Thermal Receipt Print Area */}
       <div id="thermal-receipt-print-area" className="hidden print:block">
         {selectedInvoice && (
           <ThermalReceipt
+            storeProfile={userProfile}
+            invoice={selectedInvoice}
+            items={invoiceItems}
+          />
+        )}
+      </div>
+
+      {/* Dedicated A4 Tax Invoice Print Area */}
+      <div id="a4-invoice-print-area" className="hidden print:block">
+        {selectedInvoice && (
+          <A4TaxInvoice
             storeProfile={userProfile}
             invoice={selectedInvoice}
             items={invoiceItems}

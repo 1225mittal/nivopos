@@ -60,7 +60,9 @@
 }
 
 @media print {
-  html, body {
+  /* Default 58mm thermal print behavior */
+  html:not(.print-a4-mode),
+  body:not(.print-a4-mode) {
     margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
@@ -72,15 +74,16 @@
     visibility: hidden;
   }
 
-  #thermal-receipt-print-area,
-  #thermal-receipt-print-area *,
-  #printable-receipt,
-  #printable-receipt * {
+  /* 58mm Thermal receipt printable area */
+  body:not(.print-a4-mode) #thermal-receipt-print-area,
+  body:not(.print-a4-mode) #thermal-receipt-print-area *,
+  body:not(.print-a4-mode) #printable-receipt,
+  body:not(.print-a4-mode) #printable-receipt * {
     visibility: visible;
   }
 
-  #thermal-receipt-print-area,
-  #printable-receipt {
+  body:not(.print-a4-mode) #thermal-receipt-print-area,
+  body:not(.print-a4-mode) #printable-receipt {
     display: block !important;
     position: absolute;
     left: 0;
@@ -92,6 +95,43 @@
     background: #ffffff !important;
     color: #000000 !important;
     font-family: 'Courier New', Courier, monospace !important;
+    box-shadow: none !important;
+    border: none !important;
+    overflow: visible !important;
+  }
+
+  /* A4 Format Print Rules */
+  html.print-a4-mode,
+  body.print-a4-mode {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    width: 210mm !important;
+  }
+
+  body.print-a4-mode #thermal-receipt-print-area,
+  body.print-a4-mode #printable-receipt {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  body.print-a4-mode #a4-invoice-print-area,
+  body.print-a4-mode #a4-invoice-print-area * {
+    visibility: visible !important;
+  }
+
+  body.print-a4-mode #a4-invoice-print-area {
+    display: block !important;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100% !important;
+    max-width: 210mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
     box-shadow: none !important;
     border: none !important;
     overflow: visible !important;

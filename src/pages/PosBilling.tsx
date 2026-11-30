@@ -28,16 +28,22 @@ import {
   MapPin,
   PauseCircle,
   Landmark,
+  Calendar,
+  FileText,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { supabase } from '../lib/supabase';
 import { Product, StoreProfile, Invoice, InvoiceItem, StoreBankAccount } from '../types';
 import { ThermalReceipt } from '../components/ThermalReceipt';
+import { A4TaxInvoice } from '../components/A4TaxInvoice';
 
 export interface HeldBill {
   id: string;
   timestamp: string;
   createdAtFormatted: string;
+  billNumber?: string;
+  billDate?: string;
+  printA4Format?: boolean;
   customerName: string;
   customerPhone: string;
   customerGstin: string;
@@ -52,7 +58,7 @@ export interface HeldBill {
   totalAmount: number;
 }
 
-interface CartItem {
+export interface CartItem {
   cart_id: string;
   product_id?: string | null;
   name: string;
@@ -63,6 +69,8 @@ interface CartItem {
   taxable_amount: number;
   gst_amount: number;
   line_total: number;
+  hsn_code?: string;
+  mrp?: number;
 }
 
 interface PosBillingProps {
@@ -119,6 +127,69 @@ export const PosBilling: React.FC<PosBillingProps> = ({
 
   // Dispatch preference: 'both' | 'print' | 'whatsapp'
   const [dispatchPref, setDispatchPref] = useState<'both' | 'print' | 'whatsapp'>('both');
+
+  // Helper to format today's local date (YYYY-MM-DD)
+  const getTodayLocalDate = () => {
+    const d = new Date();
+    const offset = d.getTimezoneOffset() * 60000;
+    return new Date(d.getTime() - offset).toISOString().slice(0, 10);
+  };
+
+  // Helper to auto-increment bill number sequence (e.g. INV-2026-0001 -> INV-2026-0002)
+  const getNextBillNumber = (currentNum: string) => {
+    const match = currentNum.match(/^(.*?)(\d+)$/);
+    if (match) {
+      const prefix = match[1];
+      const num = parseInt(match[2], 10) + 1;
+      const padded = String(num).padStart(match[2].length, '0');
+      return `${prefix}${padded}`;
+    }
+    const currentYear = new Date().getFullYear();
+    return `INV-${currentYear}-${Date.now().toString().slice(-4)}`;
+  };
+
+  // Bill Metadata State (Bill / Invoice # & Bill Date)
+  const [billNumber, setBillNumber] = useState<string>(() => {
+    const currentYear = new Date().getFullYear();
+    return `INV-${currentYear}-0001`;
+  });
+  const [billDate, setBillDate] = useState<string>(getTodayLocalDate());
+
+  // A4 Print Checkbox & Modal Print Format Toggle
+  const [printA4Format, setPrintA4Format] = useState<boolean>(false);
+  const [modalPrintFormat, setModalPrintFormat] = useState<'thermal' | 'a4'>('thermal');
+
+  // Fetch latest bill number from Supabase to auto-suggest next sequence
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    const fetchLatestInvoiceNumber = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('invoices')
+          .select('invoice_number')
+          .eq('store_id', currentUser.id)
+          .order('created_at', { ascending: false })
+          .limit(1);
+
+        if (!error && data && data.length > 0 && data[0].invoice_number) {
+          const next = getNextBillNumber(data[0].invoice_number);
+          setBillNumber(next);
+        }
+      } catch (err) {
+        console.warn('[PosBilling] Error fetching latest invoice number:', err);
+      }
+    };
+    fetchLatestInvoiceNumber();
+  }, [currentUser?.id]);
+
+  // Clean up print classes on afterprint
+  useEffect(() => {
+    const handleAfterPrint = () => {
+      document.body.classList.remove('print-a4-mode');
+    };
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => window.removeEventListener('afterprint', handleAfterPrint);
+  }, []);
 
   // Active Bill State
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -328,6 +399,8 @@ export const PosBilling: React.FC<PosBillingProps> = ({
             price: price,
             qty: 1,
             gst_rate: gstRate,
+            hsn_code: p.hsn_code,
+            mrp: p.mrp || price,
             ...vals,
           };
 
@@ -498,6 +571,9 @@ export const PosBilling: React.FC<PosBillingProps> = ({
       id: `HOLD-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       timestamp: now.toISOString(),
       createdAtFormatted: timeFormatted,
+      billNumber: billNumber,
+      billDate: billDate,
+      printA4Format: printA4Format,
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
       customerGstin: customerGstin.trim(),
@@ -522,6 +598,9 @@ export const PosBilling: React.FC<PosBillingProps> = ({
     setCustomerGstin('');
     setCustomerAddress('');
     setShowGstFields(false);
+    setBillDate(getTodayLocalDate());
+    const nextNum = getNextBillNumber(billNumber);
+    setBillNumber(nextNum);
 
     setFeedback({
       type: 'success',
@@ -579,6 +658,9 @@ export const PosBilling: React.FC<PosBillingProps> = ({
     setCustomerGstin(target.customerGstin || '');
     setCustomerAddress(target.customerAddress || '');
     setShowGstFields(Boolean(target.customerGstin || target.customerAddress));
+    if (target.billNumber) setBillNumber(target.billNumber);
+    if (target.billDate) setBillDate(target.billDate);
+    if (target.printA4Format !== undefined) setPrintA4Format(target.printA4Format);
 
     const custLabel = target.customerName || target.customerPhone || 'Walk-in';
     setFeedback({
@@ -604,17 +686,24 @@ export const PosBilling: React.FC<PosBillingProps> = ({
     setFeedback(null);
 
     try {
-      const invoiceNumber = `INV-${Date.now().toString().slice(-6)}`;
-      const now = new Date().toISOString();
+      const invNumberToUse = billNumber.trim() || `INV-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`;
+
+      // Combine chosen billDate with current time for DB created_at sorting
+      const nowTime = new Date().toTimeString().slice(0, 8);
+      const chosenDateStr = billDate || getTodayLocalDate();
+      const combinedDateTime = new Date(`${chosenDateStr}T${nowTime}`).toISOString();
+
       const bankLabel =
         (paymentMode === 'UPI QR' || paymentMode === 'Card') && selectedBankAccountLabel
           ? selectedBankAccountLabel
           : null;
 
-      // 1. Insert into public.invoices
+      // 1. Insert into public.invoices scoped strictly by store_id
       const invoicePayload: any = {
         store_id: currentUser.id,
-        invoice_number: invoiceNumber,
+        invoice_number: invNumberToUse,
+        bill_number: invNumberToUse,
+        bill_date: chosenDateStr,
         customer_name: customerName.trim() || 'Counter Customer',
         customer_phone: customerPhone.trim() || null,
         customer_gstin: customerGstin.trim() || null,
@@ -626,7 +715,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
         discount_amount: discount,
         grand_total: grandTotal,
         status: paymentMode === 'Udhar Khata' ? 'unpaid' : 'paid',
-        created_at: now,
+        created_at: combinedDateTime,
       };
 
       let { data: invoiceData, error: invoiceErr } = await supabase
@@ -639,11 +728,15 @@ export const PosBilling: React.FC<PosBillingProps> = ({
         invoiceErr &&
         (invoiceErr.message?.includes('customer_gstin') ||
           invoiceErr.message?.includes('customer_address') ||
-          invoiceErr.message?.includes('bank_account_label'))
+          invoiceErr.message?.includes('bank_account_label') ||
+          invoiceErr.message?.includes('bill_number') ||
+          invoiceErr.message?.includes('bill_date'))
       ) {
         delete invoicePayload.customer_gstin;
         delete invoicePayload.customer_address;
         delete invoicePayload.bank_account_label;
+        delete invoicePayload.bill_number;
+        delete invoicePayload.bill_date;
         const retryRes = await supabase
           .from('invoices')
           .insert(invoicePayload)
@@ -711,14 +804,25 @@ export const PosBilling: React.FC<PosBillingProps> = ({
       setCompletedInvoice(finalInvoiceObj);
       setCompletedItems([...cart]);
       setModalPhone(customerPhone.trim());
+      setModalPrintFormat(printA4Format ? 'a4' : 'thermal');
       setReceiptModalOpen(true);
 
       // Handle Dispatch Preference
       if (dispatchPref === 'print') {
+        if (printA4Format) {
+          document.body.classList.add('print-a4-mode');
+        } else {
+          document.body.classList.remove('print-a4-mode');
+        }
         setTimeout(() => window.print(), 350);
       } else if (dispatchPref === 'whatsapp' && customerPhone.trim()) {
         setTimeout(() => handleShareWhatsApp(customerPhone.trim(), finalInvoiceObj, cart), 350);
       }
+
+      // Auto-increment the next default Bill # after save
+      const nextNum = getNextBillNumber(invNumberToUse);
+      setBillNumber(nextNum);
+      setBillDate(getTodayLocalDate());
 
       // Reset active bill cart
       setCart([]);
@@ -1105,6 +1209,42 @@ export const PosBilling: React.FC<PosBillingProps> = ({
         {/* ================= RIGHT 5 COLS: CUSTOMER, TOTALS & PAYMENT ================= */}
         <div className="lg:col-span-5 space-y-4">
           <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-5">
+            {/* Bill Metadata Strip (Bill / Invoice # & Bill Date) */}
+            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] uppercase font-bold text-slate-700 tracking-wider flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-[#4338CA]" />
+                  <span>Bill Metadata</span>
+                </span>
+                <span className="text-[10px] font-mono text-slate-500">Backdating & override enabled</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                    Bill / Invoice #
+                  </label>
+                  <input
+                    type="text"
+                    value={billNumber}
+                    onChange={(e) => setBillNumber(e.target.value)}
+                    placeholder="e.g. INV-2026-0001"
+                    className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 font-mono font-bold focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                    Bill Date
+                  </label>
+                  <input
+                    type="date"
+                    value={billDate}
+                    onChange={(e) => setBillDate(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 font-mono font-bold focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA]"
+                  />
+                </div>
+              </div>
+            </div>
+
             {/* Customer Inputs & B2B GST Details */}
             <div className="space-y-3 pb-4 border-b border-slate-200">
               <div className="flex items-center justify-between">
@@ -1226,9 +1366,9 @@ export const PosBilling: React.FC<PosBillingProps> = ({
               </div>
             </div>
 
-            {/* Dispatch Preference Selector */}
-            <div className="space-y-1.5 pb-2">
-              <span className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">
+            {/* Dispatch Preference Selector & A4 Print Checkbox */}
+            <div className="space-y-2 pb-2">
+              <span className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider block">
                 Bill Action on Save:
               </span>
               <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
@@ -1263,6 +1403,19 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                   Auto-WhatsApp
                 </button>
               </div>
+
+              {/* Print in A4 format checkbox */}
+              <label className="flex items-center gap-2 pt-1 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={printA4Format}
+                  onChange={(e) => setPrintA4Format(e.target.checked)}
+                  className="rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA]"
+                />
+                <span className="text-xs font-semibold text-slate-800">
+                  Print bill in A4 format (instead of 58mm Thermal)
+                </span>
+              </label>
             </div>
 
             {/* Payment Mode Selector */}
@@ -1498,7 +1651,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
       {/* ================= MODAL: PRINTABLE RECEIPT & WHATSAPP ================= */}
       {receiptModalOpen && completedInvoice && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-800/40 backdrop-blur-sm overflow-y-auto">
-          <div className="relative w-full max-w-md bg-white text-slate-900 rounded-3xl p-6 sm:p-8 shadow-2xl my-auto space-y-5 border border-slate-200">
+          <div className={`relative w-full ${modalPrintFormat === 'a4' ? 'max-w-4xl' : 'max-w-md'} bg-white text-slate-900 rounded-3xl p-6 sm:p-8 shadow-2xl my-auto space-y-4 border border-slate-200 transition-all`}>
             {/* Action Bar (Hidden during print) */}
             <div className="no-print flex items-center justify-between pb-3 border-b border-slate-200">
               <span className="text-xs font-bold text-[#0D9488] flex items-center gap-1.5">
@@ -1513,15 +1666,51 @@ export const PosBilling: React.FC<PosBillingProps> = ({
               </button>
             </div>
 
-            {/* Real Printable Receipt Paper Body (58mm Thermal GST Rule 46 Compliant) */}
+            {/* Quick Toggle: 58mm Thermal vs A4 Tax Invoice */}
+            <div className="no-print flex items-center justify-center p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs font-bold gap-1">
+              <button
+                type="button"
+                onClick={() => setModalPrintFormat('thermal')}
+                className={`flex-1 py-1.5 px-3 rounded-lg text-center transition-all ${
+                  modalPrintFormat === 'thermal'
+                    ? 'bg-white text-[#4338CA] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                58mm Thermal Receipt
+              </button>
+              <button
+                type="button"
+                onClick={() => setModalPrintFormat('a4')}
+                className={`flex-1 py-1.5 px-3 rounded-lg text-center transition-all ${
+                  modalPrintFormat === 'a4'
+                    ? 'bg-white text-[#4338CA] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                A4 Tax Invoice
+              </button>
+            </div>
+
+            {/* Real Printable Preview Body */}
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 max-h-[60vh] overflow-y-auto">
-              <div className="w-full max-w-[280px] mx-auto bg-white p-3 rounded-xl shadow-xs border border-slate-200">
-                <ThermalReceipt
-                  storeProfile={userProfile}
-                  invoice={completedInvoice}
-                  items={completedItems}
-                />
-              </div>
+              {modalPrintFormat === 'thermal' ? (
+                <div className="w-full max-w-[280px] mx-auto bg-white p-3 rounded-xl shadow-xs border border-slate-200">
+                  <ThermalReceipt
+                    storeProfile={userProfile}
+                    invoice={completedInvoice}
+                    items={completedItems}
+                  />
+                </div>
+              ) : (
+                <div className="w-full overflow-x-auto">
+                  <A4TaxInvoice
+                    storeProfile={userProfile}
+                    invoice={completedInvoice}
+                    items={completedItems}
+                  />
+                </div>
+              )}
             </div>
 
             {/* Quick WhatsApp Phone Number Override */}
@@ -1553,11 +1742,18 @@ export const PosBilling: React.FC<PosBillingProps> = ({
             <div className="no-print pt-1 space-y-2">
               <div className="grid grid-cols-2 gap-2">
                 <button
-                  onClick={() => window.print()}
+                  onClick={() => {
+                    if (modalPrintFormat === 'a4') {
+                      document.body.classList.add('print-a4-mode');
+                    } else {
+                      document.body.classList.remove('print-a4-mode');
+                    }
+                    window.print();
+                  }}
                   className="py-2.5 px-3 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-sm"
                 >
                   <Printer className="w-4 h-4" />
-                  <span>Print Receipt</span>
+                  <span>{modalPrintFormat === 'a4' ? 'Print A4 Invoice' : 'Print Receipt'}</span>
                 </button>
 
                 <button
@@ -1579,10 +1775,32 @@ export const PosBilling: React.FC<PosBillingProps> = ({
           </div>
         </div>
       )}
+
+      {/* Dynamic @page style for A4 printing */}
+      {modalPrintFormat === 'a4' && (
+        <style>{`
+          @page {
+            size: A4 portrait;
+            margin: 10mm;
+          }
+        `}</style>
+      )}
+
       {/* Dedicated 58mm Thermal Receipt Print Area (Printed when window.print() is called) */}
       <div id="thermal-receipt-print-area" className="hidden print:block">
         {completedInvoice && (
           <ThermalReceipt
+            storeProfile={userProfile}
+            invoice={completedInvoice}
+            items={completedItems}
+          />
+        )}
+      </div>
+
+      {/* Dedicated A4 Tax Invoice Print Area */}
+      <div id="a4-invoice-print-area" className="hidden print:block">
+        {completedInvoice && (
+          <A4TaxInvoice
             storeProfile={userProfile}
             invoice={completedInvoice}
             items={completedItems}

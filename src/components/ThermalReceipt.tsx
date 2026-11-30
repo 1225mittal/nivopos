@@ -11,6 +11,8 @@ export interface ThermalReceiptItemInput {
   unit_price?: number | string;
   gst_rate?: number | string;
   line_total?: number | string;
+  mrp?: number | string;
+  hsn_code?: string;
 }
 
 export interface ThermalReceiptInvoiceInput {
@@ -126,12 +128,17 @@ export const ThermalReceipt: React.FC<ThermalReceiptProps> = ({
 
   // 2. Invoice Metadata
   const invoiceNum = invoice.invoice_number || 'INV-000000';
+  const customerGstin = invoice.customer_gstin?.trim() || '';
+  const hasBuyerGstin = Boolean(customerGstin && customerGstin.length > 0);
+
   const invoiceDate = invoice.created_at ? new Date(invoice.created_at) : new Date();
-  const formattedDate = invoiceDate.toLocaleDateString('en-IN', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
+  const formattedDate = invoiceDate
+    .toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    })
+    .replace(/ /g, '-');
   const formattedTime = invoiceDate.toLocaleTimeString('en-IN', {
     hour: '2-digit',
     minute: '2-digit',
@@ -142,7 +149,6 @@ export const ThermalReceipt: React.FC<ThermalReceiptProps> = ({
 
   const customerName = invoice.customer_name?.trim() || '';
   const customerPhone = invoice.customer_phone?.trim() || '';
-  const customerGstin = invoice.customer_gstin?.trim() || '';
   const customerAddress = invoice.customer_address?.trim() || '';
   const hasCustomer =
     customerName &&
@@ -254,9 +260,9 @@ export const ThermalReceipt: React.FC<ThermalReceiptProps> = ({
           <span className="font-bold">{invoiceNum}</span>
         </div>
         <div className="flex justify-between">
-          <span>Date & Time:</span>
-          <span>
-            {formattedDate} {formattedTime}
+          <span>{hasBuyerGstin ? 'Date:' : 'Date & Time:'}</span>
+          <span className="font-semibold">
+            {hasBuyerGstin ? formattedDate : `${formattedDate} ${formattedTime}`}
           </span>
         </div>
         <div className="flex justify-between">
