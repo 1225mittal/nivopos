@@ -3592,7 +3592,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="w-full max-w-full overflow-x-hidden space-y-6">
 
       {/* Notifications / Feedback Banner */}
       {feedback && (
@@ -3631,7 +3631,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       )}
 
       {/* FULL-WIDTH ACTIVE PURCHASE VIEW (Driven by App.tsx sidebar activeSubTab) */}
-      <div className="w-full space-y-6">
+      <div className="w-full max-w-full min-w-0 space-y-6">
         {hubTab === 'new-purchase' && (
           <div className="space-y-6">
             {/* Editing Inward Bill Banner */}
@@ -5374,8 +5374,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
             </div>
 
             {/* Search Filter Strip */}
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
+            <div className="w-full max-w-full flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-0">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
                 <input
                   type="text"
@@ -5418,7 +5418,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="w-full max-w-full overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 text-[10px] uppercase font-bold text-slate-600 border-b border-slate-200">
                     <tr>
@@ -5649,8 +5649,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
             </div>
 
             {/* Search Filter Strip */}
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
+            <div className="w-full max-w-full flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-0">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
                 <input
                   type="text"
@@ -5693,7 +5693,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="w-full max-w-full overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-600 border-b border-slate-200">
                     <tr>
@@ -6126,7 +6126,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                   All purchase bills are settled! No pending dues found.
                 </div>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="w-full max-w-full overflow-x-auto">
                   <table className="w-full text-xs text-left">
                     <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-600 border-b border-slate-200">
                       <tr>
@@ -6265,8 +6265,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
             </div>
 
             {/* 2. SUB-VIEW NAVIGATION: ALL PAYMENTS VS CHEQUE REGISTER */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
-              <div className="flex items-center gap-2 border-b border-slate-200 sm:border-0 pb-2 sm:pb-0">
+            <div className="w-full max-w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+              <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 sm:border-0 pb-2 sm:pb-0">
                 <button
                   type="button"
                   onClick={() => setPaymentsSubView('all')}
@@ -6327,7 +6327,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                     </p>
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
+                  <div className="w-full max-w-full overflow-x-auto">
                     <table className="w-full text-xs text-left">
                       <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-600 border-b border-slate-200">
                         <tr>
@@ -6497,7 +6497,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                   </button>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="w-full max-w-full overflow-x-auto">
                   <table className="w-full text-xs text-left">
                     <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-600 border-b border-slate-200">
                       <tr>
@@ -6671,7 +6671,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+              <div className="w-full max-w-full overflow-x-auto rounded-2xl border border-slate-200 bg-white">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-700 border-b border-slate-200">
                     <tr>
@@ -6826,7 +6826,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                                       Deducted from store stock: {dn.items_json!.reduce((sum, it) => sum + (it.stock_units_deducted || 0), 0)} units
                                     </span>
                                   </div>
-                                  <div className="overflow-x-auto">
+                                  <div className="w-full max-w-full overflow-x-auto">
                                     <table className="w-full text-[11px] text-left">
                                       <thead className="bg-slate-50 text-[10px] uppercase font-semibold text-slate-700 border-b border-slate-200">
                                         <tr>
@@ -7676,7 +7676,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                   </div>
 
                   {/* Scrollable Table */}
-                  <div className="flex-1 overflow-x-auto overflow-y-auto">
+                  <div className="flex-1 w-full max-w-full overflow-x-auto overflow-y-auto">
                     <table className="min-w-[1050px] w-full text-xs text-left border-collapse">
                       <thead className="sticky top-0 z-10 bg-slate-100 text-[10px] uppercase font-bold text-slate-600 border-b border-slate-200 shadow-2xs">
                         <tr>

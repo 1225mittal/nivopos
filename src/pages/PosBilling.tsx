@@ -917,7 +917,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
   }, [storeProducts, searchInput]);
 
   return (
-    <div className="space-y-6">
+    <div className="w-full max-w-full overflow-x-hidden space-y-6">
       {/* Notifications */}
       {feedback && (
         <div
@@ -937,7 +937,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
 
       {/* Held / Parked Bills Bar */}
       {heldBills.length > 0 && (
-        <div className="flex items-center gap-2 overflow-x-auto py-2.5 px-3.5 bg-amber-50/80 border border-amber-200 rounded-2xl text-xs">
+        <div className="w-full max-w-full flex flex-wrap items-center gap-2 overflow-x-auto py-2.5 px-3.5 bg-amber-50/80 border border-amber-200 rounded-2xl text-xs">
           <div className="flex items-center gap-1.5 font-bold text-nivo-amber shrink-0">
             <PauseCircle className="w-4 h-4 text-nivo-amber" />
             <span>Held Bills ({heldBills.length}):</span>
@@ -974,14 +974,14 @@ export const PosBilling: React.FC<PosBillingProps> = ({
       )}
 
       {/* Main Billing Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="w-full max-w-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* ================= LEFT 7 COLS: SCANNER, TAX TOGGLE & CART ================= */}
-        <div className="lg:col-span-7 space-y-4">
+        <div className="lg:col-span-7 min-w-0 w-full max-w-full space-y-4">
           {/* Top Bar: Barcode Scanner & Tax Mode Toggle */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex-1 relative">
-              <div className="flex items-center gap-2 p-2 rounded-2xl bg-white border border-slate-200 shadow-sm">
-                <ScanLine className="w-5 h-5 text-[#4338CA] ml-2 shrink-0 animate-pulse" />
+          <div className="w-full max-w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex-1 min-w-0 relative">
+              <div className="w-full min-w-0 flex items-center gap-2 p-2 rounded-2xl bg-white border border-slate-200 shadow-sm">
+                <ScanLine className="w-5 h-5 text-[#4338CA] ml-1 sm:ml-2 shrink-0 animate-pulse" />
                 <input
                   ref={searchInputRef}
                   type="text"
@@ -991,13 +991,13 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                     setShowDropdown(true);
                   }}
                   onKeyDown={handleBarcodeKeyDown}
-                  placeholder="Scan barcode or type item name & press Enter..."
-                  className="w-full bg-transparent text-xs text-slate-900 placeholder-slate-400 focus:outline-none"
+                  placeholder="Scan barcode or type item..."
+                  className="w-full min-w-0 flex-1 bg-transparent text-xs text-slate-900 placeholder-slate-400 focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setCustomItemModal(true)}
-                  className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#4338CA] border border-indigo-200 text-xs font-bold transition-colors shrink-0 flex items-center gap-1"
+                  className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#4338CA] border border-indigo-200 text-xs font-bold transition-colors shrink-0 flex items-center gap-1"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Custom Item</span>
@@ -1057,11 +1057,11 @@ export const PosBilling: React.FC<PosBillingProps> = ({
             </div>
 
             {/* Tax Mode Segment Switcher */}
-            <div className="flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 text-xs shrink-0">
+            <div className="flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 text-xs shrink-0 w-full sm:w-auto max-w-full overflow-x-auto">
               <button
                 type="button"
                 onClick={() => handleToggleTaxMode('inclusive')}
-                className={`px-3 py-1.5 rounded-xl font-bold transition-all ${taxMode === 'inclusive'
+                className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap ${taxMode === 'inclusive'
                   ? 'bg-white text-[#4338CA] shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
                   }`}
@@ -1072,7 +1072,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
               <button
                 type="button"
                 onClick={() => handleToggleTaxMode('exclusive')}
-                className={`px-3 py-1.5 rounded-xl font-bold transition-all ${taxMode === 'exclusive'
+                className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap ${taxMode === 'exclusive'
                   ? 'bg-white text-[#4338CA] shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
                   }`}
@@ -1084,87 +1084,91 @@ export const PosBilling: React.FC<PosBillingProps> = ({
           </div>
 
           {/* Cart Items Table */}
-          <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
-            <div className="px-4 py-2.5 bg-slate-50 text-[10px] font-semibold text-slate-600 uppercase tracking-wider grid grid-cols-12 border-b border-slate-200">
-              <span className="col-span-5">Item</span>
-              <span className="col-span-2 text-right">Price</span>
-              <span className="col-span-2 text-center">Qty</span>
-              <span className="col-span-2 text-right">Total</span>
-              <span className="col-span-1 text-center">Del</span>
-            </div>
+          <div className="w-full max-w-full rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+            <div className="w-full max-w-full overflow-x-auto">
+              <div className="min-w-[440px]">
+                <div className="px-4 py-2.5 bg-slate-50 text-[10px] font-semibold text-slate-600 uppercase tracking-wider grid grid-cols-12 border-b border-slate-200">
+                  <span className="col-span-5">Item</span>
+                  <span className="col-span-2 text-right">Price</span>
+                  <span className="col-span-2 text-center">Qty</span>
+                  <span className="col-span-2 text-right">Total</span>
+                  <span className="col-span-1 text-center">Del</span>
+                </div>
 
-            {cart.length === 0 ? (
-              <div className="p-12 text-center space-y-3">
-                <p className="text-xs text-slate-500">Cart is empty. Scan an item or select a product above.</p>
-                {storeProducts.length === 0 && !loadingProducts && (
-                  <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 max-w-sm mx-auto text-center space-y-2">
-                    <p className="text-xs text-amber-800 font-medium">No products in your catalog yet.</p>
-                    <button
-                      onClick={onNavigateToProducts}
-                      className="px-3 py-1.5 rounded-lg bg-[#4338CA] hover:bg-[#3730A3] text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-sm"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Go to Product Master</span>
-                    </button>
+                {cart.length === 0 ? (
+                  <div className="p-12 text-center space-y-3">
+                    <p className="text-xs text-slate-500">Cart is empty. Scan an item or select a product above.</p>
+                    {storeProducts.length === 0 && !loadingProducts && (
+                      <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 max-w-sm mx-auto text-center space-y-2">
+                        <p className="text-xs text-amber-800 font-medium">No products in your catalog yet.</p>
+                        <button
+                          onClick={onNavigateToProducts}
+                          className="px-3 py-1.5 rounded-lg bg-[#4338CA] hover:bg-[#3730A3] text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-sm"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Go to Product Master</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100 max-h-[380px] overflow-y-auto">
+                    {cart.map((item) => (
+                      <div
+                        key={item.cart_id}
+                        className="px-4 py-3 grid grid-cols-12 items-center hover:bg-slate-50/60 text-xs transition-colors"
+                      >
+                        <div className="col-span-5 min-w-0 pr-2">
+                          <p className="font-semibold text-[#0F172A] truncate">{item.name}</p>
+                          <p className="text-[10px] text-slate-500">
+                            GST: {item.gst_rate}% (₹{item.gst_amount.toFixed(2)}) • {taxMode === 'inclusive' ? 'Incl' : 'Excl'}
+                          </p>
+                        </div>
+
+                        <div className="col-span-2 text-right font-mono text-slate-700">
+                          ₹{item.price.toFixed(2)}
+                        </div>
+
+                        <div className="col-span-2 flex items-center justify-center gap-1 font-mono">
+                          <button
+                            onClick={() => updateItemQty(item.cart_id, item.qty - 1)}
+                            className="w-5 h-5 rounded bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 font-bold border border-slate-200"
+                          >
+                            -
+                          </button>
+                          <span className="font-bold text-[#0F172A] px-1">{item.qty}</span>
+                          <button
+                            onClick={() => updateItemQty(item.cart_id, item.qty + 1)}
+                            className="w-5 h-5 rounded bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 font-bold border border-slate-200"
+                          >
+                            +
+                          </button>
+                        </div>
+
+                        <div className="col-span-2 text-right font-mono font-bold text-[#4338CA]">
+                          ₹{item.line_total.toFixed(2)}
+                        </div>
+
+                        <div className="col-span-1 text-center">
+                          <button
+                            onClick={() => removeItemFromCart(item.cart_id)}
+                            className="text-slate-400 hover:text-rose-600 transition-colors p-1"
+                            title="Remove Item"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
-            ) : (
-              <div className="divide-y divide-slate-100 max-h-[380px] overflow-y-auto">
-                {cart.map((item) => (
-                  <div
-                    key={item.cart_id}
-                    className="px-4 py-3 grid grid-cols-12 items-center hover:bg-slate-50/60 text-xs transition-colors"
-                  >
-                    <div className="col-span-5">
-                      <p className="font-semibold text-[#0F172A] truncate">{item.name}</p>
-                      <p className="text-[10px] text-slate-500">
-                        GST: {item.gst_rate}% (₹{item.gst_amount.toFixed(2)}) • {taxMode === 'inclusive' ? 'Incl' : 'Excl'}
-                      </p>
-                    </div>
-
-                    <div className="col-span-2 text-right font-mono text-slate-700">
-                      ₹{item.price.toFixed(2)}
-                    </div>
-
-                    <div className="col-span-2 flex items-center justify-center gap-1 font-mono">
-                      <button
-                        onClick={() => updateItemQty(item.cart_id, item.qty - 1)}
-                        className="w-5 h-5 rounded bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 font-bold border border-slate-200"
-                      >
-                        -
-                      </button>
-                      <span className="font-bold text-[#0F172A] px-1">{item.qty}</span>
-                      <button
-                        onClick={() => updateItemQty(item.cart_id, item.qty + 1)}
-                        className="w-5 h-5 rounded bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 font-bold border border-slate-200"
-                      >
-                        +
-                      </button>
-                    </div>
-
-                    <div className="col-span-2 text-right font-mono font-bold text-[#4338CA]">
-                      ₹{item.line_total.toFixed(2)}
-                    </div>
-
-                    <div className="col-span-1 text-center">
-                      <button
-                        onClick={() => removeItemFromCart(item.cart_id)}
-                        className="text-slate-400 hover:text-rose-600 transition-colors p-1"
-                        title="Remove Item"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+            </div>
           </div>
 
           {/* Quick Clear, Hold Bill & Active Items Count */}
           {cart.length > 0 && (
-            <div className="flex items-center justify-between text-xs text-slate-500 px-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 px-1">
               <span>
                 {cart.reduce((a, b) => a + b.qty, 0)} units across {cart.length} line items ({taxMode === 'inclusive' ? 'Tax Inclusive' : 'Tax Exclusive'})
               </span>
@@ -1190,8 +1194,8 @@ export const PosBilling: React.FC<PosBillingProps> = ({
         </div>
 
         {/* ================= RIGHT 5 COLS: CUSTOMER, TOTALS & PAYMENT ================= */}
-        <div className="lg:col-span-5 space-y-4">
-          <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-5">
+        <div className="lg:col-span-5 min-w-0 w-full max-w-full space-y-4">
+          <div className="p-4 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-5">
             {/* Bill Metadata Strip (Bill / Invoice # & Bill Date) */}
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
               <div className="flex items-center justify-between">

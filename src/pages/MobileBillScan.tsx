@@ -240,7 +240,7 @@ export const MobileBillScan: React.FC = () => {
   // Missing session/store guard
   if (!sessionId || !storeId) {
     return (
-      <div className="min-h-screen bg-[#F4F6F9] flex flex-col items-center justify-center p-4">
+      <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#F4F6F9] flex flex-col items-center justify-center p-4">
         <div className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 p-6 shadow-sm text-center space-y-4">
           <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 mx-auto">
             <AlertCircle className="w-6 h-6" />
@@ -267,10 +267,10 @@ export const MobileBillScan: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#F4F6F9] py-6 px-4 flex flex-col justify-between">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#F4F6F9] py-6 px-4 flex flex-col justify-between">
       <div className="max-w-sm w-full mx-auto space-y-4">
         {/* Header Branding */}
-        <div className="flex items-center justify-between px-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 min-w-0">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA]">
               <Store className="w-4 h-4" />

@@ -458,12 +458,12 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
   }, [products]);
 
   return (
-    <div className="space-y-6">
+    <div className="w-full max-w-full overflow-x-hidden space-y-6">
       {/* ================= TOP BANNER & STORE KPI SUMMARY ================= */}
-      <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-4">
-        <div>
+      <div className="w-full max-w-full p-4 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 mb-1">
-            <h2 className="text-xl font-bold text-[#0F172A] tracking-tight">Product Master & Inventory</h2>
+            <h2 className="text-lg sm:text-xl font-bold text-[#0F172A] tracking-tight">Product Master & Inventory</h2>
             <span className="text-xs font-mono font-bold text-[#0D9488] bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200">
               {products.length} Items Listed
             </span>
@@ -482,7 +482,7 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           {onNavigateToPos && (
             <button
               onClick={onNavigateToPos}
@@ -522,8 +522,8 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
       )}
 
       {/* Search & Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
-        <div className="relative w-full sm:w-96">
+      <div className="w-full max-w-full flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+        <div className="relative w-full sm:w-96 min-w-0">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
           <input
             type="text"
@@ -534,12 +534,12 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <span className="text-xs text-slate-500 font-medium">Filter Category:</span>
           <select
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
-            className="bg-slate-50 border border-slate-200 text-xs text-slate-800 rounded-xl px-3 py-2 focus:outline-none focus:border-[#4338CA] focus:bg-white font-medium"
+            className="flex-1 sm:flex-initial min-w-0 bg-slate-50 border border-slate-200 text-xs text-slate-800 rounded-xl px-3 py-2 focus:outline-none focus:border-[#4338CA] focus:bg-white font-medium"
           >
             <option value="all">All Categories ({products.length})</option>
             {availableCategories.map((cat) => (
@@ -553,8 +553,8 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
 
       {/* ================= BULK ACTIONS BAR ================= */}
       {selectedIds.length > 0 && (
-        <div className="p-3.5 rounded-2xl bg-indigo-50/80 border border-indigo-200 flex flex-wrap items-center justify-between gap-3 shadow-sm animate-in fade-in duration-150">
-          <div className="flex items-center gap-2.5">
+        <div className="w-full max-w-full p-3.5 rounded-2xl bg-indigo-50/80 border border-indigo-200 flex flex-wrap items-center justify-between gap-3 shadow-sm animate-in fade-in duration-150">
+          <div className="flex flex-wrap items-center gap-2.5">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#4338CA] text-white shadow-sm">
               <span>{selectedIds.length} selected</span>
             </span>
@@ -567,14 +567,14 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 max-w-full">
             {/* Bulk Category Update */}
-            <div className="flex items-center gap-1.5 bg-white border border-indigo-200 rounded-xl p-1 shadow-sm">
+            <div className="flex flex-wrap items-center gap-1.5 bg-white border border-indigo-200 rounded-xl p-1 shadow-sm max-w-full">
               <span className="text-[11px] font-semibold text-slate-600 pl-2">Move Category:</span>
               <select
                 value={bulkCategory}
                 onChange={(e) => setBulkCategory(e.target.value)}
-                className="bg-transparent text-xs text-slate-800 font-medium px-2 py-1 focus:outline-none cursor-pointer"
+                className="min-w-0 max-w-full bg-transparent text-xs text-slate-800 font-medium px-2 py-1 focus:outline-none cursor-pointer"
               >
                 {availableCategories.map((cat) => (
                   <option key={cat} value={cat}>
@@ -621,7 +621,7 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
       )}
 
       {/* ================= PRODUCTS CATALOG TABLE ================= */}
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+      <div className="w-full max-w-full rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
         {loading ? (
           <div className="p-16 text-center text-slate-500 text-xs flex items-center justify-center gap-2">
             <Loader2 className="w-4 h-4 animate-spin text-[#4338CA]" />
@@ -652,7 +652,7 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
             No products match your search query "{searchQuery}".
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="w-full max-w-full overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-slate-600 uppercase tracking-wider text-[10px] font-semibold border-b border-slate-200">
                 <tr>
@@ -708,7 +708,7 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
 
                       {/* Product Name + Barcode */}
                       <td className="px-4 py-3 font-bold text-[#0F172A]">
-                        <div className="flex items-center gap-2.5">
+                        <div className="flex flex-wrap items-center gap-2.5">
                           <div className="w-9 h-9 rounded-lg border border-slate-200 overflow-hidden bg-slate-50 flex items-center justify-center shrink-0">
                             {prod.image_url ? (
                               <img

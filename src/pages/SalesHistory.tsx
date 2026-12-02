@@ -348,7 +348,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
   }, [invoices, searchQuery, paymentFilter]);
 
   return (
-    <div className="space-y-6">
+    <div className="w-full max-w-full overflow-x-hidden space-y-6">
       {/* Real Top KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         {/* Card 1: Today's Revenue */}
@@ -421,8 +421,8 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
-        <div className="relative w-full sm:w-80">
+      <div className="w-full max-w-full flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+        <div className="relative w-full sm:w-80 min-w-0">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
           <input
             type="text"
@@ -450,7 +450,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
       </div>
 
       {/* Invoices List Table */}
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+      <div className="w-full max-w-full rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
         {loading ? (
           <div className="p-16 text-center text-slate-500 text-xs flex items-center justify-center gap-2">
             <Loader2 className="w-4 h-4 animate-spin text-[#4338CA]" />
@@ -479,7 +479,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
             No invoices match your search query "{searchQuery}".
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="w-full max-w-full overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-slate-600 uppercase tracking-wider text-[10px] font-semibold border-b border-slate-200">
                 <tr>

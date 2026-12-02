@@ -156,12 +156,12 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F6F9] text-slate-800 flex flex-col justify-between selection:bg-indigo-500/20 selection:text-indigo-700">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#F4F6F9] text-slate-800 flex flex-col justify-between selection:bg-indigo-500/20 selection:text-indigo-700">
       {/* ================= 1. CLEAN TOP HEADER ================= */}
-      <header className="border-b border-slate-200 bg-white sticky top-0 z-40 px-3 sm:px-6 py-2.5 shadow-xs">
-        <div className="flex items-center justify-between gap-4">
+      <header className="w-full max-w-full overflow-hidden border-b border-slate-200 bg-white sticky top-0 z-40 px-3 sm:px-6 py-2.5 shadow-xs">
+        <div className="flex items-center justify-between gap-2 sm:gap-4 min-w-0">
           {/* Left: Mobile/Desktop Sidebar Toggle + Store Brand */}
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             {/* Sidebar Collapse Toggle Button */}
             <button
               type="button"
@@ -180,13 +180,13 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             </button>
 
             {/* Store Logo & Store Name */}
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA] shadow-xs shrink-0">
+            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA] shadow-xs shrink-0">
                 <Store className="w-4 h-4 sm:w-5 sm:h-5 text-[#4338CA]" />
               </div>
 
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 min-w-0">
                   <h1 className="text-xs sm:text-sm md:text-base font-bold text-[#0F172A] tracking-tight leading-tight truncate uppercase">
                     {businessName}
                   </h1>
@@ -194,10 +194,10 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                     {planName}
                   </span>
                 </div>
-                <p className="text-[10px] sm:text-[11px] text-slate-500 flex items-center gap-1.5 mt-0.5 truncate">
+                <p className="text-[10px] sm:text-[11px] text-slate-500 flex items-center gap-1.5 mt-0.5 truncate min-w-0">
                   <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
                   <span className="truncate">{city}</span>
-                  <span>•</span>
+                  <span className="shrink-0">•</span>
                   <span className="text-[#0D9488] font-mono font-medium shrink-0">nivopos.in</span>
                 </p>
               </div>
@@ -209,7 +209,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             <button
               type="button"
               onClick={() => onSignOut()}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-xs font-semibold text-slate-700 hover:text-rose-600 transition-colors shadow-xs"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-xs font-semibold text-slate-700 hover:text-rose-600 transition-colors shadow-xs"
               title="Sign Out"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -220,7 +220,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       </header>
 
       {/* ================= 2. WORKSPACE LAYOUT (SIDEBAR + CONTENT) ================= */}
-      <div className="flex-1 flex flex-row relative min-h-0">
+      <div className="flex-1 flex flex-row relative min-h-0 w-full max-w-full min-w-0 overflow-x-hidden">
         {/* Mobile Backdrop Overlay */}
         {isMobileDrawerOpen && (
           <div
@@ -444,7 +444,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         </aside>
 
         {/* ================= 3. MAIN ACTIVE VIEW ================= */}
-        <main className="flex-1 w-full min-w-0 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+        <main className="flex-1 w-full min-w-0 max-w-full p-3 sm:p-6 lg:p-8 overflow-y-auto overflow-x-hidden">
           {activeTab === 'pos' && (
             <PosBilling
               currentUser={currentUser}
@@ -496,7 +496,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       </div>
 
       {/* ================= FOOTER ================= */}
-      <footer className="border-t border-slate-200 bg-white py-3 text-center text-[11px] text-slate-500">
+      <footer className="w-full max-w-full border-t border-slate-200 bg-white py-3 px-3 text-center text-[11px] text-slate-500">
         Nivo POS • Module 3 (Counter POS Billing, Product Master & Sales History) • Multi-Tenant Active
       </footer>
     </div>
