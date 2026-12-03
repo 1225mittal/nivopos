@@ -91,7 +91,19 @@ export interface Product {
   stock_qty: number;
   low_stock_alert: number;
   pcs_per_box?: number;
+  total_sold_qty?: number;
+  bill_appearances?: number;
+  last_sold_at?: string | null;
   created_at?: string;
+}
+
+export interface ProductPairAffinity {
+  id?: string;
+  store_id: string;
+  product_a_id: string;
+  product_b_id: string;
+  pair_count: number;
+  last_paired_at?: string | null;
 }
 
 export interface Supplier {

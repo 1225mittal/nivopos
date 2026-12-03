@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Package,
   Plus,
@@ -250,7 +251,7 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
     }
 
     setSubCategory(p.sub_category || '');
-    setUnit(p.unit || 'pcs');
+    setUnit((p.unit || 'pcs').trim().toLowerCase());
     setMrp(p.mrp !== undefined && p.mrp !== null ? String(p.mrp) : '');
     setSellingPrice(p.selling_price !== undefined && p.selling_price !== null ? String(p.selling_price) : '');
     setPurchasePrice(p.purchase_price !== undefined && p.purchase_price !== null ? String(p.purchase_price) : '');
@@ -1103,7 +1104,7 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-slate-600 uppercase tracking-wider text-[10px] font-semibold border-b border-slate-200">
                 <tr>
-                  <th className="w-10 px-3 py-3 text-center">
+                  <th className="w-10 px-2.5 py-3 text-center">
                     <input
                       type="checkbox"
                       checked={allVisibleSelected}
@@ -1115,15 +1116,15 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                       title={allVisibleSelected ? 'Deselect all visible' : 'Select all visible'}
                     />
                   </th>
-                  <th className="px-4 py-3">Product Name</th>
-                  <th className="px-4 py-3">HSN Code</th>
-                  <th className="px-4 py-3">Category / Subcategory</th>
-                  <th className="px-4 py-3 text-center">Unit</th>
-                  <th className="px-4 py-3 text-right">MRP (₹)</th>
-                  <th className="px-4 py-3 text-right">Selling Price (₹)</th>
-                  <th className="px-4 py-3 text-right">GST %</th>
-                  <th className="px-4 py-3 text-right">Stock Qty</th>
-                  <th className="px-4 py-3 text-center">Actions</th>
+                  <th className="px-3 py-3 min-w-[190px]">Product Name</th>
+                  <th className="px-2.5 py-3 whitespace-nowrap">HSN Code</th>
+                  <th className="px-2.5 py-3">Category / Subcategory</th>
+                  <th className="px-2 py-3 text-center">Unit</th>
+                  <th className="px-2.5 py-3 text-right whitespace-nowrap">MRP (₹)</th>
+                  <th className="px-2.5 py-3 text-right whitespace-nowrap">Selling Price (₹)</th>
+                  <th className="px-2 py-3 text-right whitespace-nowrap">GST %</th>
+                  <th className="px-2.5 py-3 text-right whitespace-nowrap">Stock Qty</th>
+                  <th className="px-3 py-3 text-center min-w-[175px] whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1137,14 +1138,18 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                   return (
                     <tr
                       key={prod.id}
+                      onClick={() => openEditModal(prod)}
                       className={
                         isSelected
-                          ? 'bg-indigo-50/50 hover:bg-indigo-50/70 transition-colors'
-                          : 'hover:bg-slate-50/80 transition-colors'
+                          ? 'group bg-indigo-50/50 hover:bg-indigo-50/70 transition-colors cursor-pointer'
+                          : 'group hover:bg-slate-50/80 transition-colors cursor-pointer'
                       }
                     >
                       {/* Selection Checkbox */}
-                      <td className="w-10 px-3 py-3 text-center">
+                      <td
+                        className="w-10 px-2.5 py-2.5 text-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <input
                           type="checkbox"
                           checked={isSelected}
@@ -1153,10 +1158,10 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                         />
                       </td>
 
-                      {/* Product Name + Barcode */}
-                      <td className="px-4 py-3 font-bold text-[#0F172A]">
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <div className="w-12 h-12 aspect-square bg-white border border-slate-200 rounded-lg p-1 overflow-hidden flex items-center justify-center shrink-0">
+                      {/* Product Name + Barcode (Click row/name to Edit) */}
+                      <td className="px-3 py-2.5 font-bold text-[#0F172A]">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-10 h-10 aspect-square bg-white border border-slate-200 rounded-lg p-1 overflow-hidden flex items-center justify-center shrink-0">
                             {prod.image_url ? (
                               <img
                                 src={prod.image_url}
@@ -1164,11 +1169,11 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                                 className="w-full h-full object-contain"
                               />
                             ) : (
-                              <Package className="w-5 h-5 text-slate-400" />
+                              <Package className="w-4 h-4 text-slate-400" />
                             )}
                           </div>
                           <div className="min-w-0">
-                            <span className="truncate block font-semibold text-slate-900 text-xs">
+                            <span className="truncate block font-semibold text-slate-900 group-hover:text-[#4338CA] group-hover:underline text-xs transition-colors">
                               {prod.name}
                             </span>
                             {prod.barcode ? (
@@ -1184,7 +1189,7 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                       </td>
 
                       {/* HSN CODE */}
-                      <td className="px-4 py-3 font-mono text-slate-700 text-[11px]">
+                      <td className="px-2.5 py-2.5 font-mono text-slate-700 text-[11px]">
                         {prod.hsn_code ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-800 font-mono text-[11px] font-semibold">
                             <Tag className="w-3 h-3 text-slate-500" />
@@ -1196,13 +1201,13 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                       </td>
 
                       {/* CATEGORY / SUBCATEGORY */}
-                      <td className="px-4 py-3">
+                      <td className="px-2.5 py-2.5">
                         <div className="flex flex-col items-start gap-1">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-[#4338CA] border border-indigo-100 max-w-[180px] truncate">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-[#4338CA] border border-indigo-100 max-w-[150px] truncate">
                             {prod.category || 'General Retail'}
                           </span>
                           {prod.sub_category ? (
-                            <span className="text-[11px] text-slate-600 font-medium pl-0.5 max-w-[180px] truncate">
+                            <span className="text-[11px] text-slate-600 font-medium pl-0.5 max-w-[150px] truncate">
                               {prod.sub_category}
                             </span>
                           ) : (
@@ -1212,7 +1217,7 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                       </td>
 
                       {/* UNIT */}
-                      <td className="px-4 py-3 text-center text-slate-600 font-mono text-[11px] uppercase font-bold">
+                      <td className="px-2 py-2.5 text-center text-slate-600 font-mono text-[11px] uppercase font-bold">
                         <span>{prod.unit || 'PCS'}</span>
                         {prod.pcs_per_box && prod.pcs_per_box > 1 && (
                           <span className="block text-[9px] text-[#4338CA] font-medium tracking-tight">
@@ -1222,12 +1227,12 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                       </td>
 
                       {/* MRP (₹) */}
-                      <td className="px-4 py-3 text-right font-mono text-slate-600 font-medium text-[11px]">
+                      <td className="px-2.5 py-2.5 text-right font-mono text-slate-600 font-medium text-[11px] whitespace-nowrap">
                         ₹{parsedMrp.toFixed(2)}
                       </td>
 
                       {/* SELLING PRICE (₹) */}
-                      <td className="px-4 py-3 text-right font-mono font-bold text-[#4338CA] text-xs">
+                      <td className="px-2.5 py-2.5 text-right font-mono font-bold text-[#4338CA] text-xs whitespace-nowrap">
                         ₹{parsedSp.toFixed(2)}
                         {discountDiff > 0 && (
                           <span className="block text-[10px] text-[#0D9488] font-semibold mt-0.5">
@@ -1237,16 +1242,16 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                       </td>
 
                       {/* GST % */}
-                      <td className="px-4 py-3 text-right font-mono text-slate-700">
+                      <td className="px-2 py-2.5 text-right font-mono text-slate-700 whitespace-nowrap">
                         <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-semibold border border-slate-200">
                           {prod.gst_rate || 0}%
                         </span>
                       </td>
 
                       {/* STOCK QTY */}
-                      <td className="px-4 py-3 text-right font-mono font-bold">
+                      <td className="px-2.5 py-2.5 text-right font-mono font-bold whitespace-nowrap">
                         <span
-                          className={`inline-block px-2.5 py-1 rounded-lg text-[11px] ${isLowStock
+                          className={`inline-block px-2 py-1 rounded-lg text-[11px] ${isLowStock
                             ? 'bg-amber-50 text-amber-800 border border-amber-200'
                             : 'bg-slate-100 text-slate-800 border border-slate-200'
                             }`}
@@ -1261,29 +1266,36 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                       </td>
 
                       {/* ACTIONS */}
-                      <td className="px-4 py-3 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
+                      <td
+                        className="px-3 py-2.5 text-center min-w-[175px] whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="inline-flex items-center justify-center gap-1 whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => openWebSearchModal(prod, false)}
-                            className="px-2 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200 transition-colors inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap"
+                            className="px-2 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200 transition-colors inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap shrink-0"
                             title="Find Web Image (1000×1000)"
                           >
                             <Globe className="w-3.5 h-3.5 shrink-0" />
-                            <span className="hidden xl:inline">Find Web Image</span>
+                            <span>Find Web Image</span>
                           </button>
                           <button
+                            type="button"
                             onClick={() => openEditModal(prod)}
-                            className="p-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-[#4338CA] border border-slate-200 hover:border-indigo-200 transition-colors"
+                            className="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-[#4338CA] border border-slate-200 hover:border-indigo-200 transition-colors inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap shrink-0"
                             title="Edit Product"
                           >
-                            <Edit2 className="w-3.5 h-3.5" />
+                            <Edit2 className="w-3 h-3 shrink-0" />
+                            <span>Edit</span>
                           </button>
                           <button
+                            type="button"
                             onClick={() => handleDeleteProduct(prod.id, prod.name)}
                             disabled={deletingId === prod.id}
-                            className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 border border-slate-200 hover:border-rose-200 transition-colors"
+                            className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 border border-slate-200 hover:border-rose-200 transition-colors shrink-0"
                             title="Delete Product"
+                            aria-label={`Delete ${prod.name}`}
                           >
                             {deletingId === prod.id ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1303,369 +1315,377 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
       </div>
 
       {/* ================= MODAL: ADD / EDIT PRODUCT ================= */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-800/40 backdrop-blur-sm overflow-y-auto">
-          <div className="relative w-full max-w-xl bg-white border border-slate-200 rounded-3xl p-6 sm:p-7 shadow-2xl z-10 my-auto text-slate-900 space-y-4">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA]">
-                  <Package className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-[#0F172A]">
-                    {editingProduct ? 'Edit Catalog Product' : 'Add New Product to Store'}
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Maintain accurate HSN, category, MRP, selling price, and stock levels
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setModalOpen(false)}
-                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveProduct} className="space-y-4">
-              {/* Product Name */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                  Product Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Amul Butter Pasteurized 500g"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-                />
-              </div>
-
-              {/* Product Image (Cloudflare R2) */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                  Product Image (1000×1000 WebP on Cloudflare R2)
-                </label>
-                <div className="flex items-center gap-3 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
-                  <div className="w-12 h-12 aspect-square bg-white border border-slate-200 rounded-lg p-1 overflow-hidden flex items-center justify-center shrink-0">
-                    {imageUrl ? (
-                      <img src={imageUrl} alt={name || 'Product'} className="w-full h-full object-contain" />
-                    ) : (
-                      <ImageIcon className="w-5 h-5 text-slate-300" />
-                    )}
+      {modalOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-slate-900/50 backdrop-blur-sm">
+            <div className="relative w-full max-w-2xl max-h-[90dvh] bg-white border border-slate-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-[#0F172A]">
+              {/* Pinned Modal Header */}
+              <div className="shrink-0 flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-200 bg-slate-50">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA] shrink-0">
+                    <Package className="w-4 h-4" />
                   </div>
-                  <div className="flex-1 min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-[#4338CA] hover:bg-slate-100 shadow-xs transition-colors">
-                        {uploadingImage ? (
-                          <>
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            <span>{uploadStatusLabel || 'Standardizing & Uploading...'}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Upload className="w-3.5 h-3.5" />
-                            <span>{imageUrl ? 'Change Photo' : 'Upload Photo'}</span>
-                          </>
-                        )}
-                        <input
-                          type="file"
-                          accept="image/*,.heic,.heif"
-                          onChange={handleImageUpload}
-                          disabled={uploadingImage}
-                          className="hidden"
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => openWebSearchModal(editingProduct, true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-xs font-semibold text-[#4338CA] hover:bg-indigo-100 transition-colors"
-                      >
-                        <Globe className="w-3.5 h-3.5" />
-                        <span>Find Web Image</span>
-                      </button>
-                      {imageUrl && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setImageUrl('');
-                            setImageStandardizedNote(null);
-                          }}
-                          className="text-[11px] text-rose-600 hover:underline font-medium"
-                        >
-                          Remove
-                        </button>
-                      )}
-                    </div>
-                    <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-700 font-medium cursor-pointer select-none pt-0.5">
-                      <input
-                        type="checkbox"
-                        checked={removeBgStudioWhite}
-                        onChange={(e) => setRemoveBgStudioWhite(e.target.checked)}
-                        disabled={uploadingImage}
-                        className="w-3.5 h-3.5 rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA]"
-                      />
-                      <Wand2 className="w-3 h-3 text-[#4338CA]" />
-                      <span>Remove Background (Studio White)</span>
-                    </label>
-                    <p className="text-[10px] text-[#0D9488] font-medium">
-                      {imageStandardizedNote || 'Auto-sized to 1000×1000 WebP (48px white padding)'}
+                  <div className="min-w-0">
+                    <h3 className="text-base font-bold text-[#0F172A] truncate">
+                      {editingProduct ? 'Edit Product Details' : 'Add New Product to Store'}
+                    </h3>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      Maintain accurate HSN, category, MRP, selling price, image, and stock levels
                     </p>
                   </div>
                 </div>
-              </div>
-
-              {/* Row: Barcode & HSN Code */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    Barcode (EAN / UPC / SKU)
-                  </label>
-                  <div className="relative">
-                    <Barcode className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                    <input
-                      type="text"
-                      value={barcode}
-                      onChange={(e) => setBarcode(e.target.value)}
-                      placeholder="e.g. 8901262010053"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    HSN / SAC Code
-                  </label>
-                  <div className="relative">
-                    <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                    <input
-                      type="text"
-                      value={hsnCode}
-                      onChange={(e) => setHsnCode(e.target.value)}
-                      placeholder="e.g. 0405, 1901, 2106"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Row: Category & Subcategory */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
-                      Category *
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsCustomCategory(!isCustomCategory);
-                        if (!isCustomCategory) {
-                          setCustomCategory('');
-                        }
-                      }}
-                      className="text-[11px] font-semibold text-[#4338CA] hover:underline"
-                    >
-                      {isCustomCategory ? 'Choose Preset' : '+ Custom Category'}
-                    </button>
-                  </div>
-
-                  {isCustomCategory ? (
-                    <input
-                      type="text"
-                      required
-                      value={customCategory}
-                      onChange={(e) => setCustomCategory(e.target.value)}
-                      placeholder="e.g. Ayurvedic, Cosmetics, Frozen Foods"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-                    />
-                  ) : (
-                    <select
-                      value={category}
-                      onChange={(e) => {
-                        if (e.target.value === '__custom__') {
-                          setIsCustomCategory(true);
-                          setCustomCategory('');
-                        } else {
-                          setCategory(e.target.value);
-                        }
-                      }}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:bg-white font-medium"
-                    >
-                      {availableCategories.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                      <option value="__custom__">+ Enter Custom Category...</option>
-                    </select>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    Subcategory (Product Type)
-                  </label>
-                  <input
-                    type="text"
-                    value={subCategory}
-                    onChange={(e) => setSubCategory(e.target.value)}
-                    placeholder="e.g. Butter, Fresh Cream, Wheat Atta"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-                  />
-                </div>
-              </div>
-
-              {/* Row: Unit, MRP, Selling Price */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    Unit
-                  </label>
-                  <select
-                    value={unit}
-                    onChange={(e) => setUnit(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:bg-white uppercase font-mono font-semibold"
-                  >
-                    {UNITS.map((u) => (
-                      <option key={u} value={u}>
-                        {u.toUpperCase()}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    MRP (₹) *
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={mrp}
-                    onChange={(e) => setMrp(sanitizeDecimalInput(e.target.value))}
-                    placeholder="275.00"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    Selling Price (₹) *
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    required
-                    value={sellingPrice}
-                    onChange={(e) => setSellingPrice(sanitizeDecimalInput(e.target.value))}
-                    placeholder="260.00"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-[#4338CA] font-bold font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-                  />
-                </div>
-              </div>
-
-              {/* Row: Purchase Rate, GST %, Current Stock, Low Stock Alert */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    Purchase Rate (₹)
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={purchasePrice}
-                    onChange={(e) => setPurchasePrice(sanitizeDecimalInput(e.target.value))}
-                    placeholder="240.00"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    GST Rate
-                  </label>
-                  <select
-                    value={gstRate}
-                    onChange={(e) => setGstRate(Number(e.target.value))}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:bg-white font-mono font-semibold"
-                  >
-                    {GST_RATES.map((r) => (
-                      <option key={r} value={r}>
-                        {r}% GST
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    Current Stock
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={stockQty}
-                    onChange={(e) => setStockQty(sanitizeDecimalInput(e.target.value))}
-                    placeholder="50"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                    Low Stock Alert
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={lowStockAlert}
-                    onChange={(e) => setLowStockAlert(sanitizeDecimalInput(e.target.value))}
-                    placeholder="10"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-                  />
-                </div>
-              </div>
-
-              {/* Modal Actions */}
-              <div className="pt-4 border-t border-slate-200 flex items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
+                  className="p-1.5 rounded-lg bg-white hover:bg-slate-200 text-slate-500 hover:text-slate-800 border border-slate-200 transition-colors shrink-0"
+                  aria-label="Close modal"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-5 py-2.5 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-sm disabled:opacity-50 transition-colors"
-                >
-                  {saving ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Saving to Catalog...</span>
-                    </>
-                  ) : (
-                    <span>{editingProduct ? 'Save Changes' : 'Add to Catalog'}</span>
-                  )}
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+
+              <form onSubmit={handleSaveProduct} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+                {/* Scrollable Body */}
+                <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-4 space-y-4">
+                  {/* Product Name */}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                      Product Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="e.g. Amul Butter Pasteurized 500g"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                    />
+                  </div>
+
+                  {/* Product Image (1000×1000 Cloudflare R2) */}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                      Product Image (1000×1000 Studio Packshot)
+                    </label>
+                    <div className="flex items-center gap-3.5 p-3 rounded-xl border border-slate-200 bg-slate-50">
+                      <div className="w-20 h-20 aspect-square bg-white border border-slate-200 rounded-xl p-1.5 overflow-hidden flex items-center justify-center shrink-0">
+                        {imageUrl ? (
+                          <img src={imageUrl} alt={name || 'Product'} className="w-full h-full object-contain" />
+                        ) : (
+                          <ImageIcon className="w-6 h-6 text-slate-300" />
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-[#4338CA] hover:bg-slate-100 shadow-xs transition-colors">
+                            {uploadingImage ? (
+                              <>
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                <span>{uploadStatusLabel || 'Standardizing & Uploading...'}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Upload className="w-3.5 h-3.5" />
+                                <span>{imageUrl ? 'Replace Photo' : 'Upload Photo'}</span>
+                              </>
+                            )}
+                            <input
+                              type="file"
+                              accept="image/*,.heic,.heif"
+                              onChange={handleImageUpload}
+                              disabled={uploadingImage}
+                              className="hidden"
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => openWebSearchModal(editingProduct, true)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-xs font-semibold text-[#4338CA] hover:bg-indigo-100 transition-colors"
+                          >
+                            <Globe className="w-3.5 h-3.5" />
+                            <span>Find Web Image</span>
+                          </button>
+                          {imageUrl && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setImageUrl('');
+                                setImageStandardizedNote(null);
+                              }}
+                              className="text-[11px] text-rose-600 hover:underline font-medium"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                        <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-700 font-medium cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={removeBgStudioWhite}
+                            onChange={(e) => setRemoveBgStudioWhite(e.target.checked)}
+                            disabled={uploadingImage}
+                            className="w-3.5 h-3.5 rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA]"
+                          />
+                          <Wand2 className="w-3 h-3 text-[#4338CA]" />
+                          <span>Remove Background (Studio White)</span>
+                        </label>
+                        <p className="text-[10px] text-[#0D9488] font-medium">
+                          {imageStandardizedNote || 'Auto-sized to 1000×1000 WebP (48px white padding)'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Row: Barcode & HSN Code */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        Barcode (EAN / UPC / SKU)
+                      </label>
+                      <div className="relative">
+                        <Barcode className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                        <input
+                          type="text"
+                          value={barcode}
+                          onChange={(e) => setBarcode(e.target.value)}
+                          placeholder="e.g. 8901262010053"
+                          className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        HSN / SAC Code
+                      </label>
+                      <div className="relative">
+                        <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                        <input
+                          type="text"
+                          value={hsnCode}
+                          onChange={(e) => setHsnCode(e.target.value)}
+                          placeholder="e.g. 0405, 1901, 2106"
+                          className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Row: Category & Subcategory */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
+                          Category *
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsCustomCategory(!isCustomCategory);
+                            if (!isCustomCategory) {
+                              setCustomCategory('');
+                            }
+                          }}
+                          className="text-[11px] font-semibold text-[#4338CA] hover:underline"
+                        >
+                          {isCustomCategory ? 'Choose Preset' : '+ Custom Category'}
+                        </button>
+                      </div>
+
+                      {isCustomCategory ? (
+                        <input
+                          type="text"
+                          required
+                          value={customCategory}
+                          onChange={(e) => setCustomCategory(e.target.value)}
+                          placeholder="e.g. Ayurvedic, Cosmetics, Frozen Foods"
+                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                        />
+                      ) : (
+                        <select
+                          value={category}
+                          onChange={(e) => {
+                            if (e.target.value === '__custom__') {
+                              setIsCustomCategory(true);
+                              setCustomCategory('');
+                            } else {
+                              setCategory(e.target.value);
+                            }
+                          }}
+                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:bg-white font-medium"
+                        >
+                          {availableCategories.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                          <option value="__custom__">+ Enter Custom Category...</option>
+                        </select>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        Subcategory (Product Type)
+                      </label>
+                      <input
+                        type="text"
+                        value={subCategory}
+                        onChange={(e) => setSubCategory(e.target.value)}
+                        placeholder="e.g. Butter, Fresh Cream, Wheat Atta"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Row: Unit, MRP, Selling Price */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        Unit
+                      </label>
+                      <select
+                        value={unit}
+                        onChange={(e) => setUnit(e.target.value)}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:bg-white uppercase font-mono font-semibold"
+                      >
+                        {UNITS.map((u) => (
+                          <option key={u} value={u}>
+                            {u.toUpperCase()}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        MRP (₹) *
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={mrp}
+                        onChange={(e) => setMrp(sanitizeDecimalInput(e.target.value))}
+                        placeholder="275.00"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        Selling Price (₹) *
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        required
+                        value={sellingPrice}
+                        onChange={(e) => setSellingPrice(sanitizeDecimalInput(e.target.value))}
+                        placeholder="260.00"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-[#4338CA] font-bold font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Row: Purchase Price, GST %, Current Stock, Low Stock Alert */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        Purchase Price (₹)
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={purchasePrice}
+                        onChange={(e) => setPurchasePrice(sanitizeDecimalInput(e.target.value))}
+                        placeholder="240.00"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        GST Rate (%)
+                      </label>
+                      <select
+                        value={gstRate}
+                        onChange={(e) => setGstRate(Number(e.target.value))}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:bg-white font-mono font-semibold"
+                      >
+                        {GST_RATES.map((r) => (
+                          <option key={r} value={r}>
+                            {r}% GST
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        Current Stock Qty
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={stockQty}
+                        onChange={(e) => setStockQty(sanitizeDecimalInput(e.target.value))}
+                        placeholder="50"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        Low Stock Alert
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={lowStockAlert}
+                        onChange={(e) => setLowStockAlert(sanitizeDecimalInput(e.target.value))}
+                        placeholder="10"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Pinned Modal Actions Footer */}
+                <div className="shrink-0 px-5 sm:px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="px-5 py-2.5 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-sm disabled:opacity-50 transition-colors"
+                  >
+                    {saving ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Saving Changes...</span>
+                      </>
+                    ) : (
+                      <span>{editingProduct ? 'Save Changes' : 'Add to Catalog'}</span>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
       {/* ================= MODAL: FIND STUDIO PRODUCT IMAGE ================= */}
-      {webSearchModalOpen && (
-        <div
-          onPaste={handleModalPaste}
-          className="fixed inset-0 z-50 bg-slate-800/40 backdrop-blur-sm flex items-center justify-center p-4"
-        >
+      {webSearchModalOpen &&
+        createPortal(
+          <div
+            onPaste={handleModalPaste}
+            className="fixed inset-0 z-[110] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+          >
           <div className="w-full max-w-3xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <div className="min-w-0">
@@ -2047,8 +2067,9 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
               </div>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 };

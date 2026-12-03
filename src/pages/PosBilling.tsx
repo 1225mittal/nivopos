@@ -42,11 +42,24 @@ import {
   UtensilsCrossed,
   Minus,
   Truck,
+  Pencil,
+  Zap,
+  ArrowUpDown,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Product, StoreProfile, Invoice, InvoiceItem, StoreBankAccount } from '../types';
 import { ThermalReceipt } from '../components/ThermalReceipt';
 import { A4TaxInvoice } from '../components/A4TaxInvoice';
+import {
+  PairAffinityMap,
+  computeSmartVelocityScore,
+  mergeCachedMetricsIntoProducts,
+  loadPairAffinityMap,
+  backfillStoreLearningIfNeeded,
+  getCoPurchaseRecommendations,
+  applyOptimisticCheckoutLearning,
+  persistCheckoutLearningToSupabase,
+} from '../utils/posLearningEngine';
 
 export interface HeldBill {
   id: string;
@@ -246,6 +259,11 @@ export const PosBilling: React.FC<PosBillingProps> = ({
 
   // Active Bill State
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [editingPriceCartId, setEditingPriceCartId] = useState<string | null>(null);
+  const [editingPriceValue, setEditingPriceValue] = useState<string>('');
+  const [updateCatalogOnPriceEdit, setUpdateCatalogOnPriceEdit] = useState<boolean>(false);
+  const [pairAffinityMap, setPairAffinityMap] = useState<PairAffinityMap>(new Map());
+  const [sortMode, setSortMode] = useState<'smart' | 'az'>('smart');
   const [discountInput, setDiscountInput] = useState<number | ''>('');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -465,19 +483,36 @@ export const PosBilling: React.FC<PosBillingProps> = ({
     };
   }, [cameraScannerOpen, storeProducts, stopCameraStream]);
 
-  // Fetch only this store's real products - stable callback scoped to currentUser.id
+  // Fetch only this store's real products & initialize self-learning rankings/pair graph
   const fetchProducts = useCallback(async () => {
     if (!currentUser?.id) return;
+    const storeId = currentUser.id;
     try {
       setLoadingProducts(true);
-      const { data, error } = await supabase
-        .from('products')
-        .select('*')
-        .eq('store_id', currentUser.id)
-        .order('name', { ascending: true });
+      const [{ data, error }, loadedPairMap] = await Promise.all([
+        supabase
+          .from('products')
+          .select('*')
+          .eq('store_id', storeId)
+          .order('name', { ascending: true }),
+        loadPairAffinityMap(storeId),
+      ]);
 
       if (error) throw error;
-      setStoreProducts(data || []);
+
+      const mergedProducts = mergeCachedMetricsIntoProducts(storeId, data || []);
+      setStoreProducts(mergedProducts);
+      setPairAffinityMap(loadedPairMap);
+
+      // Silent background backfill if store has past bills yet bill_appearances are all 0
+      void backfillStoreLearningIfNeeded(storeId, mergedProducts).then((res) => {
+        if (res.didBackfill) {
+          setStoreProducts(res.products);
+          if (res.pairMap.size > 0) {
+            setPairAffinityMap(res.pairMap);
+          }
+        }
+      });
     } catch (err: any) {
       console.error('[PosBilling] Error fetching products:', err);
     } finally {
@@ -488,6 +523,59 @@ export const PosBilling: React.FC<PosBillingProps> = ({
   useEffect(() => {
     fetchProducts();
   }, [fetchProducts]);
+
+  // Open 1-tap inline price editor for a cart row
+  const openInlinePriceEdit = useCallback((item: CartItem) => {
+    setEditingPriceCartId(item.cart_id);
+    setEditingPriceValue(String(item.price));
+    setUpdateCatalogOnPriceEdit(false);
+  }, []);
+
+  // Confirm inline price edit & optionally update public.products.selling_price
+  const commitInlinePriceEdit = useCallback(
+    (cartId: string) => {
+      const targetItem = cart.find((ci) => ci.cart_id === cartId);
+      setEditingPriceCartId(null);
+
+      if (!targetItem) return;
+      const parsed = parseFloat(editingPriceValue);
+      if (Number.isNaN(parsed) || parsed < 0) return;
+
+      const nextPrice = Math.round(parsed * 100) / 100;
+      const vals = calculateItemValues(nextPrice, targetItem.qty, targetItem.gst_rate, taxMode);
+
+      setCart((prev) =>
+        prev.map((item) =>
+          item.cart_id === cartId
+            ? {
+                ...item,
+                price: nextPrice,
+                ...vals,
+              }
+            : item
+        )
+      );
+
+      if (updateCatalogOnPriceEdit && targetItem.product_id && currentUser?.id) {
+        const prodId = targetItem.product_id;
+        setStoreProducts((prev) =>
+          prev.map((p) => (p.id === prodId ? { ...p, selling_price: nextPrice } : p))
+        );
+        void supabase
+          .from('products')
+          .update({ selling_price: nextPrice })
+          .eq('id', prodId)
+          .eq('store_id', currentUser.id)
+          .then(({ error }) => {
+            if (error) {
+              console.warn('[PosBilling] Failed updating catalog selling_price:', error.message);
+            }
+          });
+      }
+      setUpdateCatalogOnPriceEdit(false);
+    },
+    [cart, editingPriceValue, taxMode, updateCatalogOnPriceEdit, currentUser?.id]
+  );
 
   // Update Item Qty
   const updateItemQty = useCallback(
@@ -972,15 +1060,31 @@ export const PosBilling: React.FC<PosBillingProps> = ({
         }
       }
 
-      // Reactively update local product stock
-      setStoreProducts((prev) =>
-        prev.map((p) => {
-          const cartItem = cart.find((ci) => ci.product_id === p.id);
-          if (cartItem) {
-            return { ...p, stock_qty: Math.max(0, p.stock_qty - cartItem.qty) };
-          }
-          return p;
-        })
+      // Reactively update local product stock + self-learning velocity & co-purchase graph immediately
+      const learningNowIso = new Date().toISOString();
+      const billedItemsSnapshot = cart.map((ci) => ({
+        product_id: ci.product_id,
+        qty: ci.qty,
+      }));
+      const productsBeforeBill = storeProducts.map((p) => {
+        const cartItem = cart.find((ci) => ci.product_id === p.id);
+        return cartItem ? { ...p, stock_qty: Math.max(0, p.stock_qty - cartItem.qty) } : p;
+      });
+      const { updatedProducts: learnedProducts, updatedPairMap } = applyOptimisticCheckoutLearning(
+        productsBeforeBill,
+        pairAffinityMap,
+        billedItemsSnapshot,
+        learningNowIso
+      );
+      setStoreProducts(learnedProducts);
+      setPairAffinityMap(updatedPairMap);
+
+      // Persist incremental learning asynchronously without slowing receipt display
+      void persistCheckoutLearningToSupabase(
+        currentUser.id,
+        billedItemsSnapshot,
+        storeProducts,
+        learningNowIso
       );
 
       // Set completed invoice for receipt modal
@@ -1038,8 +1142,14 @@ export const PosBilling: React.FC<PosBillingProps> = ({
 
   useEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      // Ignore if receipt modal or custom item modal is open, or processing, or cart is empty
-      if (receiptModalOpen || customItemModal || isProcessing || cart.length === 0) {
+      // Ignore if receipt modal, custom item modal, inline price editor is active, or cart is empty
+      if (
+        receiptModalOpen ||
+        customItemModal ||
+        isProcessing ||
+        editingPriceCartId !== null ||
+        cart.length === 0
+      ) {
         return;
       }
 
@@ -1069,7 +1179,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
 
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [receiptModalOpen, customItemModal, isProcessing, cart.length]);
+  }, [receiptModalOpen, customItemModal, isProcessing, editingPriceCartId, cart.length]);
 
   // WhatsApp formatted receipt text generator
   const getWhatsAppMessage = (inv?: Invoice, itms?: CartItem[]) => {
@@ -1142,10 +1252,38 @@ export const PosBilling: React.FC<PosBillingProps> = ({
     return [{ id: '__ALL__', label: 'All Items', count: storeProducts.length }, ...entries];
   }, [storeProducts]);
 
-  // Visual product cards filtered live across all store products when searching, or by active category
+  // Smart Velocity Score per product & Top Seller rank map (store_id isolated)
+  const { velocityScoreMap, topSellerBadgeMap } = useMemo(() => {
+    const nowMs = Date.now();
+    const scores = new Map<string, number>();
+    const scoredList: Array<{ id: string; score: number; name: string }> = [];
+
+    for (const p of storeProducts) {
+      const score = computeSmartVelocityScore(p, nowMs);
+      scores.set(p.id, score);
+      if (score > 0) {
+        scoredList.push({ id: p.id, score, name: p.name || '' });
+      }
+    }
+
+    scoredList.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.name.localeCompare(b.name);
+    });
+
+    const badges = new Map<string, 'Top #1' | 'Fast Moving'>();
+    scoredList.slice(0, 5).forEach((entry, idx) => {
+      badges.set(entry.id, idx === 0 ? 'Top #1' : 'Fast Moving');
+    });
+
+    return { velocityScoreMap: scores, topSellerBadgeMap: badges };
+  }, [storeProducts]);
+
+  // Visual product cards filtered live across all store products when searching, or by active category,
+  // sorted by Smart Velocity Score (Smart Rank) or alphabetically (A–Z)
   const gridProducts = useMemo(() => {
     const q = searchInput.trim().toLowerCase();
-    return storeProducts.filter((p) => {
+    const filtered = storeProducts.filter((p) => {
       if (q) {
         const nameMatch = p?.name ? String(p.name).toLowerCase().includes(q) : false;
         const barcodeMatch = p?.barcode ? String(p.barcode).toLowerCase().includes(q) : false;
@@ -1158,7 +1296,30 @@ export const PosBilling: React.FC<PosBillingProps> = ({
       }
       return true;
     });
-  }, [storeProducts, selectedCategory, searchInput]);
+
+    const sorted = [...filtered];
+    sorted.sort((a, b) => {
+      if (sortMode === 'smart') {
+        const diff = (velocityScoreMap.get(b.id) || 0) - (velocityScoreMap.get(a.id) || 0);
+        if (diff !== 0) return diff;
+      }
+      return (a.name || '').localeCompare(b.name || '');
+    });
+    return sorted;
+  }, [storeProducts, selectedCategory, searchInput, sortMode, velocityScoreMap]);
+
+  // Live X → Y Co-Purchase ("Frequently Bought Together") recommendations for current active cart
+  const coPurchaseRecs = useMemo(() => {
+    const cartProductIds = cart
+      .map((item) => item.product_id || '')
+      .filter((id) => Boolean(id));
+    return getCoPurchaseRecommendations({
+      cartProductIds,
+      storeProducts,
+      pairMap: pairAffinityMap,
+      limit: 4,
+    });
+  }, [cart, storeProducts, pairAffinityMap]);
 
   // O(1) lookup for live cart quantity badge per product card
   const cartQtyMap = useMemo(() => {
@@ -1417,34 +1578,122 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                 )}
               </div>
 
-              {/* Tax Mode Switcher */}
-              <div className="flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 text-xs shrink-0 w-full sm:w-auto max-w-full overflow-x-auto">
+              {/* Smart Rank / A-Z Toggle Pill + Tax Mode Switcher */}
+              <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto max-w-full overflow-x-auto">
                 <button
                   type="button"
-                  onClick={() => handleToggleTaxMode('inclusive')}
-                  className={`flex-1 sm:flex-initial px-2.5 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap ${
-                    taxMode === 'inclusive'
-                      ? 'bg-white text-[#4338CA] shadow-sm'
-                      : 'text-slate-600 hover:text-[#0F172A]'
+                  onClick={() => setSortMode((prev) => (prev === 'smart' ? 'az' : 'smart'))}
+                  className={`px-2.5 py-2 rounded-2xl border text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+                    sortMode === 'smart'
+                      ? 'bg-indigo-50 text-[#4338CA] border-indigo-200 shadow-xs'
+                      : 'bg-white text-slate-600 border-slate-200 hover:text-[#0F172A]'
                   }`}
-                  title="Selling price already includes GST"
+                  title={
+                    sortMode === 'smart'
+                      ? 'Sorted by Smart Velocity Score (Top Sellers First) — Click for A–Z'
+                      : 'Sorted Alphabetically (A–Z) — Click for Smart Rank'
+                  }
                 >
-                  Tax Incl.
+                  <ArrowUpDown className="w-3.5 h-3.5 shrink-0" />
+                  <span>{sortMode === 'smart' ? 'Smart Rank' : 'A–Z'}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleToggleTaxMode('exclusive')}
-                  className={`flex-1 sm:flex-initial px-2.5 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap ${
-                    taxMode === 'exclusive'
-                      ? 'bg-white text-[#4338CA] shadow-sm'
-                      : 'text-slate-600 hover:text-[#0F172A]'
-                  }`}
-                  title="Add GST on top of item base price"
-                >
-                  Tax Excl.
-                </button>
+
+                <div className="flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 text-xs shrink-0 flex-1 sm:flex-initial">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleTaxMode('inclusive')}
+                    className={`flex-1 sm:flex-initial px-2.5 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap ${
+                      taxMode === 'inclusive'
+                        ? 'bg-white text-[#4338CA] shadow-sm'
+                        : 'text-slate-600 hover:text-[#0F172A]'
+                    }`}
+                    title="Selling price already includes GST"
+                  >
+                    Tax Incl.
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleTaxMode('exclusive')}
+                    className={`flex-1 sm:flex-initial px-2.5 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap ${
+                      taxMode === 'exclusive'
+                        ? 'bg-white text-[#4338CA] shadow-sm'
+                        : 'text-slate-600 hover:text-[#0F172A]'
+                    }`}
+                    title="Add GST on top of item base price"
+                  >
+                    Tax Excl.
+                  </button>
+                </div>
               </div>
             </div>
+
+            {/* Live X → Y Co-Purchase ("Often Bought Together") Touch Strip */}
+            {coPurchaseRecs.length > 0 && (
+              <div className="shrink-0 bg-white border border-indigo-200 rounded-2xl p-2 shadow-xs">
+                <div className="flex items-center justify-between gap-2 px-1 mb-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#4338CA]">
+                      <Zap className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                      <span>Often Bought Together</span>
+                    </span>
+                    <span className="text-[10px] text-slate-500 hidden sm:inline">
+                      1-tap add from store basket history
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-mono font-semibold text-[#0D9488]">
+                    Top {coPurchaseRecs.length} matches
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                  {coPurchaseRecs.map((rec) => {
+                    const p = rec.product;
+                    const priceNum = Number(p.selling_price) || 0;
+                    const initialChar = (p.name || 'P').trim().charAt(0).toUpperCase();
+                    const fallbackBadgeStyle = getProductInitialStyle(p.name || 'P');
+                    return (
+                      <button
+                        key={`rec-${p.id}`}
+                        type="button"
+                        onClick={() => addItemToCart(p)}
+                        className="group flex items-center gap-2 p-1.5 rounded-xl bg-slate-50 hover:bg-indigo-50/70 border border-slate-200 hover:border-[#4338CA] text-left transition-all active:scale-[0.98]"
+                      >
+                        <div className="w-10 h-10 bg-white rounded-lg border border-slate-200 p-1 flex items-center justify-center shrink-0 overflow-hidden">
+                          {p.image_url ? (
+                            <img
+                              src={p.image_url}
+                              alt={p.name}
+                              className="max-h-full max-w-full object-contain"
+                            />
+                          ) : (
+                            <span
+                              className={`w-full h-full rounded flex items-center justify-center text-xs font-black ${fallbackBadgeStyle}`}
+                            >
+                              {initialChar}
+                            </span>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] font-semibold text-[#0F172A] truncate leading-tight">
+                            {p.name}
+                          </p>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <span className="text-xs font-extrabold font-mono text-[#0F172A]">
+                              ₹{Number.isInteger(priceNum) ? priceNum : priceNum.toFixed(2)}
+                            </span>
+                            <span className="text-[9px] font-semibold px-1 py-0.5 rounded bg-teal-50 text-[#0D9488] border border-teal-200 truncate">
+                              {rec.totalPairHits}× paired
+                            </span>
+                          </div>
+                        </div>
+                        <span className="w-6 h-6 rounded-lg bg-[#0D9488] group-hover:bg-[#0F766E] text-white flex items-center justify-center shrink-0 shadow-2xs">
+                          <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Scrollable 1-Tap Visual Product Grid Zone (Only this box scrolls on md+) */}
             <div className="md:flex-1 md:min-h-0 md:overflow-y-auto pb-4 pr-0.5">
@@ -1527,6 +1776,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                     const initialChar = (p.name || 'P').trim().charAt(0).toUpperCase();
                     const fallbackBadgeStyle = getProductInitialStyle(p.name || 'P');
                     const isOutOfStock = p.stock_qty <= 0;
+                    const rankBadge = topSellerBadgeMap.get(p.id);
 
                     return (
                       <div
@@ -1553,12 +1803,22 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                           </span>
                         )}
 
-                        {/* Top-left Out Stock Indicator */}
-                        {isOutOfStock && (
+                        {/* Top-left Out Stock or Top Seller / Fast Moving Pill */}
+                        {isOutOfStock ? (
                           <span className="absolute top-1.5 left-1.5 z-10 px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-[9px] font-bold">
                             Out
                           </span>
-                        )}
+                        ) : rankBadge ? (
+                          <span
+                            className={`absolute top-1.5 left-1.5 z-10 px-1.5 py-0.5 rounded-md border text-[9px] font-bold ${
+                              rankBadge === 'Top #1'
+                                ? 'bg-indigo-50 text-[#4338CA] border-indigo-200'
+                                : 'bg-teal-50 text-[#0D9488] border-teal-200'
+                            }`}
+                          >
+                            {rankBadge}
+                          </span>
+                        ) : null}
 
                         {/* Compact Studio White Product Image Frame (h-24 xl:h-28) */}
                         <div className="h-24 xl:h-28 w-full bg-white rounded-lg p-1.5 flex items-center justify-center overflow-hidden border border-slate-100 mb-1.5">
@@ -1787,61 +2047,130 @@ export const PosBilling: React.FC<PosBillingProps> = ({
               </div>
             ) : (
               <div>
-                {cart.map((item) => (
-                  <div
-                    key={item.cart_id}
-                    className="py-1.5 px-2 border-b border-slate-100 flex items-center justify-between gap-2 hover:bg-slate-50/70 transition-colors"
-                  >
-                    {/* Left: 1-line truncated product name + unit price & GST subtext */}
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-[#0F172A] truncate leading-tight">
-                        {item.name}
-                      </p>
-                      <p className="text-[10px] text-slate-500 font-mono truncate">
-                        ₹{item.price.toFixed(2)} • {item.gst_rate}% GST
-                      </p>
-                    </div>
+                {cart.map((item) => {
+                  const isEditingPrice = editingPriceCartId === item.cart_id;
+                  return (
+                    <div
+                      key={item.cart_id}
+                      className="py-1.5 px-2 border-b border-slate-100 hover:bg-slate-50/70 transition-colors"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        {/* Left: 1-line truncated product name + 1-tap editable unit price & GST subtext */}
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-semibold text-[#0F172A] truncate leading-tight">
+                            {item.name}
+                          </p>
+                          {isEditingPrice ? (
+                            <div className="flex items-center gap-1 mt-0.5">
+                              <span className="text-[10px] font-mono text-slate-500">₹</span>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                autoFocus
+                                value={editingPriceValue}
+                                onFocus={(e) => e.currentTarget.select()}
+                                onChange={(e) => {
+                                  const cleaned = e.target.value.replace(/[^0-9.]/g, '');
+                                  setEditingPriceValue(cleaned);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    commitInlinePriceEdit(item.cart_id);
+                                  } else if (e.key === 'Escape') {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    setEditingPriceCartId(null);
+                                    setUpdateCatalogOnPriceEdit(false);
+                                  }
+                                }}
+                                onBlur={() => commitInlinePriceEdit(item.cart_id)}
+                                className="h-5 w-16 px-1 rounded border border-[#4338CA] bg-white text-[11px] font-mono font-bold text-[#0F172A] focus:outline-none"
+                                aria-label={`Edit unit selling price for ${item.name}`}
+                              />
+                              <span className="text-[10px] text-slate-400 font-mono truncate">
+                                • {item.gst_rate}% GST
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1 mt-0.5">
+                              <button
+                                type="button"
+                                onClick={() => openInlinePriceEdit(item)}
+                                className="inline-flex items-center gap-1 text-[10px] text-slate-600 hover:text-[#4338CA] font-mono rounded px-1 -ml-1 py-0.5 hover:bg-indigo-50 transition-colors"
+                                title="Tap to edit unit selling price"
+                              >
+                                <span>₹{item.price.toFixed(2)}</span>
+                                <Pencil className="w-2.5 h-2.5 text-slate-400" />
+                              </button>
+                              <span className="text-[10px] text-slate-400 font-mono truncate">
+                                • {item.gst_rate}% GST
+                              </span>
+                            </div>
+                          )}
+                        </div>
 
-                    {/* Center: Compact h-7 w-7 Touch Quantity Stepper */}
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => updateItemQty(item.cart_id, item.qty - 1)}
-                        aria-label={`Decrease quantity for ${item.name}`}
-                        className="h-7 w-7 rounded-md bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-[#0F172A] font-bold border border-slate-200 active:scale-95 transition-all"
-                      >
-                        <Minus className="w-3.5 h-3.5" />
-                      </button>
-                      <span className="w-5 text-center text-xs font-bold font-mono text-[#0F172A]">
-                        {item.qty}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => updateItemQty(item.cart_id, item.qty + 1)}
-                        aria-label={`Increase quantity for ${item.name}`}
-                        className="h-7 w-7 rounded-md bg-indigo-50 hover:bg-indigo-100 flex items-center justify-center text-[#4338CA] font-bold border border-indigo-200 active:scale-95 transition-all"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                        {/* Center: Compact h-7 w-7 Touch Quantity Stepper */}
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => updateItemQty(item.cart_id, item.qty - 1)}
+                            aria-label={`Decrease quantity for ${item.name}`}
+                            className="h-7 w-7 rounded-md bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-[#0F172A] font-bold border border-slate-200 active:scale-95 transition-all"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="w-5 text-center text-xs font-bold font-mono text-[#0F172A]">
+                            {item.qty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateItemQty(item.cart_id, item.qty + 1)}
+                            aria-label={`Increase quantity for ${item.name}`}
+                            className="h-7 w-7 rounded-md bg-indigo-50 hover:bg-indigo-100 flex items-center justify-center text-[#4338CA] font-bold border border-indigo-200 active:scale-95 transition-all"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
 
-                    {/* Right: Line Total + Compact Delete */}
-                    <div className="flex items-center gap-1 shrink-0">
-                      <span className="text-xs font-bold text-[#0F172A] font-mono w-14 text-right">
-                        ₹{item.line_total.toFixed(2)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => removeItemFromCart(item.cart_id)}
-                        className="p-0.5 text-slate-400 hover:text-rose-600 transition-colors"
-                        title="Remove Item"
-                        aria-label={`Remove ${item.name}`}
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
+                        {/* Right: Line Total + Compact Delete */}
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className="text-xs font-bold text-[#0F172A] font-mono w-14 text-right">
+                            ₹{item.line_total.toFixed(2)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => removeItemFromCart(item.cart_id)}
+                            className="p-0.5 text-slate-400 hover:text-rose-600 transition-colors"
+                            title="Remove Item"
+                            aria-label={`Remove ${item.name}`}
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Optional 1-tap checkbox to also update Product Master selling_price */}
+                      {isEditingPrice && item.product_id && (
+                        <div className="mt-1 pt-1 border-t border-dashed border-slate-200">
+                          <label
+                            onMouseDown={(e) => e.preventDefault()}
+                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-indigo-50/80 border border-indigo-100 text-[10px] font-semibold text-[#4338CA] cursor-pointer select-none"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={updateCatalogOnPriceEdit}
+                              onChange={(e) => setUpdateCatalogOnPriceEdit(e.target.checked)}
+                              className="w-3 h-3 rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA]"
+                            />
+                            <span>Update in Product Master too</span>
+                          </label>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
