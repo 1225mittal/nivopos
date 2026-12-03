@@ -88,12 +88,31 @@ export interface Product {
   selling_price: number;
   purchase_price?: number;
   gst_rate: number;
+  gst_inclusive?: boolean;
   stock_qty: number;
   low_stock_alert: number;
   pcs_per_box?: number;
   total_sold_qty?: number;
   bill_appearances?: number;
   last_sold_at?: string | null;
+  created_at?: string;
+}
+
+export interface ProductCategory {
+  id: string;
+  store_id: string;
+  name: string;
+  icon_key?: string | null;
+  sort_order?: number;
+  created_at?: string;
+}
+
+export interface ProductSubcategory {
+  id: string;
+  store_id: string;
+  category_id: string;
+  name: string;
+  sort_order?: number;
   created_at?: string;
 }
 
@@ -199,6 +218,7 @@ export type AuthMethod = 'phone' | 'email';
 export type ActiveTab =
   | 'pos'
   | 'products'
+  | 'categories'
   | 'purchase-bills'
   | 'purchases'
   | 'sales'

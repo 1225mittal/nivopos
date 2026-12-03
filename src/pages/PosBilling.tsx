@@ -47,9 +47,17 @@ import {
   ArrowUpDown,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { Product, StoreProfile, Invoice, InvoiceItem, StoreBankAccount } from '../types';
+import {
+  Product,
+  ProductCategory,
+  StoreProfile,
+  Invoice,
+  InvoiceItem,
+  StoreBankAccount,
+} from '../types';
 import { ThermalReceipt } from '../components/ThermalReceipt';
 import { A4TaxInvoice } from '../components/A4TaxInvoice';
+import { getCategoryIconComponent } from '../utils/categoryIcons';
 import {
   PairAffinityMap,
   computeSmartVelocityScore,
@@ -108,33 +116,34 @@ interface PosBillingProps {
   isSidebarCollapsed?: boolean;
 }
 
-const getCategoryVisual = (categoryName: string) => {
+const getCategoryVisual = (categoryName: string, iconKey?: string | null) => {
   const lower = categoryName.toLowerCase();
+  const Icon = getCategoryIconComponent(iconKey, categoryName);
   if (categoryName === '__ALL__') {
-    return { Icon: LayoutGrid, bgClass: 'bg-indigo-50', textClass: 'text-[#4338CA]' };
+    return { Icon, bgClass: 'bg-indigo-50', textClass: 'text-[#4338CA]' };
   }
   if (lower.includes('dairy') || lower.includes('milk') || lower.includes('bakery') || lower.includes('egg')) {
-    return { Icon: Milk, bgClass: 'bg-sky-50', textClass: 'text-sky-700' };
+    return { Icon, bgClass: 'bg-sky-50', textClass: 'text-sky-700' };
   }
   if (lower.includes('oil') || lower.includes('ghee')) {
-    return { Icon: Droplets, bgClass: 'bg-amber-50', textClass: 'text-amber-700' };
+    return { Icon, bgClass: 'bg-amber-50', textClass: 'text-amber-700' };
   }
   if (lower.includes('snack') || lower.includes('biscuit') || lower.includes('confec') || lower.includes('sweet')) {
-    return { Icon: Cookie, bgClass: 'bg-rose-50', textClass: 'text-rose-600' };
+    return { Icon, bgClass: 'bg-rose-50', textClass: 'text-rose-600' };
   }
   if (lower.includes('beverage') || lower.includes('tea') || lower.includes('coffee') || lower.includes('drink')) {
-    return { Icon: CupSoda, bgClass: 'bg-teal-50', textClass: 'text-[#0D9488]' };
+    return { Icon, bgClass: 'bg-teal-50', textClass: 'text-[#0D9488]' };
   }
   if (lower.includes('grain') || lower.includes('rice') || lower.includes('atta') || lower.includes('staple') || lower.includes('grocery')) {
-    return { Icon: Wheat, bgClass: 'bg-amber-50', textClass: 'text-amber-700' };
+    return { Icon, bgClass: 'bg-amber-50', textClass: 'text-amber-700' };
   }
   if (lower.includes('clean') || lower.includes('household') || lower.includes('personal') || lower.includes('hygiene')) {
-    return { Icon: SprayCan, bgClass: 'bg-indigo-50', textClass: 'text-[#4338CA]' };
+    return { Icon, bgClass: 'bg-indigo-50', textClass: 'text-[#4338CA]' };
   }
   if (lower.includes('spice') || lower.includes('masala') || lower.includes('food') || lower.includes('packaged')) {
-    return { Icon: UtensilsCrossed, bgClass: 'bg-teal-50', textClass: 'text-[#0D9488]' };
+    return { Icon, bgClass: 'bg-teal-50', textClass: 'text-[#0D9488]' };
   }
-  return { Icon: Package, bgClass: 'bg-slate-100', textClass: 'text-slate-700' };
+  return { Icon, bgClass: 'bg-slate-100', textClass: 'text-slate-700' };
 };
 
 const INITIAL_FALLBACK_STYLES = [
@@ -192,8 +201,9 @@ export const PosBilling: React.FC<PosBillingProps> = ({
   onNavigateToSettings,
   isSidebarCollapsed = false,
 }) => {
-  // Store products from public.products
+  // Store products & ordered categories from public.products / public.product_categories
   const [storeProducts, setStoreProducts] = useState<Product[]>([]);
+  const [storeCategories, setStoreCategories] = useState<ProductCategory[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState<string>('__ALL__');
 
@@ -489,11 +499,17 @@ export const PosBilling: React.FC<PosBillingProps> = ({
     const storeId = currentUser.id;
     try {
       setLoadingProducts(true);
-      const [{ data, error }, loadedPairMap] = await Promise.all([
+      const [{ data, error }, catRes, loadedPairMap] = await Promise.all([
         supabase
           .from('products')
           .select('*')
           .eq('store_id', storeId)
+          .order('name', { ascending: true }),
+        supabase
+          .from('product_categories')
+          .select('id, store_id, name, icon_key, sort_order, created_at')
+          .eq('store_id', storeId)
+          .order('sort_order', { ascending: true })
           .order('name', { ascending: true }),
         loadPairAffinityMap(storeId),
       ]);
@@ -502,6 +518,9 @@ export const PosBilling: React.FC<PosBillingProps> = ({
 
       const mergedProducts = mergeCachedMetricsIntoProducts(storeId, data || []);
       setStoreProducts(mergedProducts);
+      if (!catRes.error && catRes.data) {
+        setStoreCategories(catRes.data);
+      }
       setPairAffinityMap(loadedPairMap);
 
       // Silent background backfill if store has past bills yet bill_appearances are all 0
@@ -1235,22 +1254,63 @@ export const PosBilling: React.FC<PosBillingProps> = ({
       .slice(0, 8);
   }, [storeProducts, searchInput]);
 
-  // Dynamic Categories Sidebar entries from store's public.products
+  // Dynamic Categories Sidebar entries ordered by product_categories.sort_order + icon_key
   const dynamicCategories = useMemo(() => {
     const counts = new Map<string, number>();
+    const rawNameByLower = new Map<string, string>();
     for (const p of storeProducts) {
       const cat = String(p?.category || '').trim() || 'General Retail';
-      counts.set(cat, (counts.get(cat) || 0) + 1);
+      const lower = cat.toLowerCase();
+      counts.set(lower, (counts.get(lower) || 0) + 1);
+      if (!rawNameByLower.has(lower)) {
+        rawNameByLower.set(lower, cat);
+      }
     }
-    const entries = Array.from(counts.entries())
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([cat, count]) => ({
-        id: cat,
-        label: cat,
-        count,
-      }));
-    return [{ id: '__ALL__', label: 'All Items', count: storeProducts.length }, ...entries];
-  }, [storeProducts]);
+
+    const orderedEntries: Array<{
+      id: string;
+      label: string;
+      count: number;
+      iconKey?: string | null;
+    }> = [];
+    const seenLower = new Set<string>();
+
+    for (const sc of storeCategories) {
+      const trimmed = (sc.name || '').trim();
+      if (!trimmed) continue;
+      const lower = trimmed.toLowerCase();
+      seenLower.add(lower);
+      orderedEntries.push({
+        id: rawNameByLower.get(lower) || trimmed,
+        label: trimmed,
+        count: counts.get(lower) || 0,
+        iconKey: sc.icon_key || null,
+      });
+    }
+
+    const remainingEntries: Array<{
+      id: string;
+      label: string;
+      count: number;
+      iconKey?: string | null;
+    }> = [];
+    rawNameByLower.forEach((rawName, lower) => {
+      if (seenLower.has(lower)) return;
+      remainingEntries.push({
+        id: rawName,
+        label: rawName,
+        count: counts.get(lower) || 0,
+        iconKey: null,
+      });
+    });
+    remainingEntries.sort((a, b) => a.label.localeCompare(b.label));
+
+    return [
+      { id: '__ALL__', label: 'All Items', count: storeProducts.length, iconKey: null as string | null },
+      ...orderedEntries,
+      ...remainingEntries,
+    ];
+  }, [storeProducts, storeCategories]);
 
   // Smart Velocity Score per product & Top Seller rank map (store_id isolated)
   const { velocityScoreMap, topSellerBadgeMap } = useMemo(() => {
@@ -1292,7 +1352,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
       }
       if (selectedCategory !== '__ALL__') {
         const cat = String(p?.category || '').trim() || 'General Retail';
-        return cat === selectedCategory;
+        return cat.toLowerCase() === selectedCategory.toLowerCase();
       }
       return true;
     });
@@ -1397,7 +1457,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
           <div className="flex md:hidden items-stretch gap-2 overflow-x-auto pb-1.5 w-full max-w-full min-w-0 shrink-0">
             {dynamicCategories.map((cat) => {
               const isActive = selectedCategory === cat.id;
-              const { Icon, bgClass, textClass } = getCategoryVisual(cat.id);
+              const { Icon, bgClass, textClass } = getCategoryVisual(cat.id, cat.iconKey);
               return (
                 <button
                   key={`mobile-cat-${cat.id}`}
@@ -1435,7 +1495,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
           >
             {dynamicCategories.map((cat) => {
               const isActive = selectedCategory === cat.id;
-              const { Icon, bgClass, textClass } = getCategoryVisual(cat.id);
+              const { Icon, bgClass, textClass } = getCategoryVisual(cat.id, cat.iconKey);
               return (
                 <button
                   key={`desktop-cat-${cat.id}`}

@@ -23,12 +23,14 @@ function StoreOwnerApp({ currentPath, setCurrentPath }: StoreOwnerAppProps) {
     try {
       if (window.location.pathname === '/credit-notes') return 'credit-notes';
       if (window.location.pathname === '/delivery-challans') return 'delivery-challans';
+      if (window.location.pathname === '/categories') return 'categories';
       const stored = localStorage.getItem('nivopos_active_tab');
       if (
         stored &&
         [
           'pos',
           'products',
+          'categories',
           'purchase-bills',
           'purchases',
           'sales',
@@ -45,12 +47,14 @@ function StoreOwnerApp({ currentPath, setCurrentPath }: StoreOwnerAppProps) {
     return 'pos';
   });
 
-  // Sync /credit-notes and /delivery-challans URLs cleanly with activeTab & browser back/forward
+  // Sync /credit-notes, /delivery-challans, and /categories URLs cleanly with activeTab & browser back/forward
   useEffect(() => {
     if (currentPath === '/credit-notes' && activeTab !== 'credit-notes') {
       setActiveTab('credit-notes');
     } else if (currentPath === '/delivery-challans' && activeTab !== 'delivery-challans') {
       setActiveTab('delivery-challans');
+    } else if (currentPath === '/categories' && activeTab !== 'categories') {
+      setActiveTab('categories');
     }
   }, [currentPath]);
 
@@ -66,11 +70,16 @@ function StoreOwnerApp({ currentPath, setCurrentPath }: StoreOwnerAppProps) {
       ) {
         window.history.pushState({}, '', '/delivery-challans');
         setCurrentPath('/delivery-challans');
+      } else if (nextTab === 'categories' && window.location.pathname !== '/categories') {
+        window.history.pushState({}, '', '/categories');
+        setCurrentPath('/categories');
       } else if (
         nextTab !== 'credit-notes' &&
         nextTab !== 'delivery-challans' &&
+        nextTab !== 'categories' &&
         (window.location.pathname === '/credit-notes' ||
-          window.location.pathname === '/delivery-challans')
+          window.location.pathname === '/delivery-challans' ||
+          window.location.pathname === '/categories')
       ) {
         window.history.pushState({}, '', '/');
         setCurrentPath('/');

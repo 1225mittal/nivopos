@@ -21,10 +21,12 @@ import {
   X,
   FileMinus2,
   Truck,
+  Layers,
 } from 'lucide-react';
 import { StoreProfile, ActiveTab } from '../types';
 import { PosBilling } from './PosBilling';
 import { ProductMaster } from './ProductMaster';
+import { ProductCategories } from './ProductCategories';
 import { SalesHistory } from './SalesHistory';
 import { StoreSettings } from './StoreSettings';
 import { PurchaseBills } from './PurchaseBills';
@@ -62,12 +64,14 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       const path = window.location.pathname;
       if (path === '/credit-notes') return 'credit-notes';
       if (path === '/delivery-challans') return 'delivery-challans';
+      if (path === '/categories') return 'categories';
       const stored = localStorage.getItem('nivopos_active_tab');
       if (
         stored &&
         [
           'pos',
           'products',
+          'categories',
           'purchase-bills',
           'purchases',
           'sales',
@@ -115,16 +119,28 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   };
 
   const isPurchaseTab = (tab: string) => tab === 'purchases' || tab === 'purchase-bills';
+  const isProductsTab = (tab: string) => tab === 'products' || tab === 'categories';
   const isSaleTab = (tab: string) =>
     tab === 'pos' ||
     tab === 'sales' ||
     tab === 'credit-notes' ||
     tab === 'delivery-challans';
   const isPurchaseActive = isPurchaseTab(activeTab);
+  const isProductsActive = isProductsTab(activeTab);
   const isSaleActive = isSaleTab(activeTab);
 
   // Sale section is expanded by default
   const [isSaleExpanded, setIsSaleExpanded] = useState<boolean>(true);
+
+  // If the restored activeTab is 'products' or 'categories', keep Products expanded on reload
+  const [isProductsExpanded, setIsProductsExpanded] = useState<boolean>(() => {
+    try {
+      const stored = localStorage.getItem('nivopos_active_tab') || controlledActiveTab || initialTab;
+      return isProductsTab(stored);
+    } catch {
+      return isProductsTab(controlledActiveTab || initialTab);
+    }
+  });
 
   // If the restored activeTab is 'purchases' (or 'purchase-bills'), keep the Purchase dropdown expanded on reload
   const [isPurchaseExpanded, setIsPurchaseExpanded] = useState<boolean>(() => {
@@ -157,13 +173,16 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     });
   }, []);
 
-  // Auto-expand Sale or Purchase accordion when activeTab changes into it
+  // Auto-expand Sale, Purchase, or Products accordion when activeTab changes into it
   useEffect(() => {
     if (isSaleTab(activeTab)) {
       setIsSaleExpanded(true);
     }
     if (isPurchaseTab(activeTab)) {
       setIsPurchaseExpanded(true);
+    }
+    if (isProductsTab(activeTab)) {
+      setIsProductsExpanded(true);
     }
   }, [activeTab]);
 
@@ -210,7 +229,9 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   return (
     <div
       className={`w-full max-w-full overflow-x-hidden bg-[#F4F6F9] text-slate-800 flex flex-col justify-between selection:bg-indigo-500/20 selection:text-indigo-700 ${
-        activeTab === 'pos' ? 'min-h-screen md:h-dvh md:overflow-hidden' : 'min-h-screen'
+        activeTab === 'pos' || activeTab === 'categories'
+          ? 'min-h-screen md:h-dvh md:overflow-hidden'
+          : 'min-h-screen'
       }`}
     >
       {/* ================= 1. CLEAN TOP HEADER ================= */}
@@ -536,22 +557,72 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               )}
             </div>
 
-            {/* 3. Products */}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('products');
-                setIsMobileDrawerOpen(false);
-              }}
-              className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
-                activeTab === 'products'
-                  ? 'bg-[#4338CA] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <Package className="w-4 h-4 shrink-0" />
-              <span className="truncate">Products</span>
-            </button>
+            {/* 3. Expandable Products Accordion (All Products + Categories) */}
+            <div className="pt-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isProductsActive) {
+                    setActiveTab('products');
+                    setIsProductsExpanded(true);
+                    setIsMobileDrawerOpen(false);
+                  } else {
+                    setIsProductsExpanded((prev) => !prev);
+                  }
+                }}
+                className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
+                  isProductsActive
+                    ? 'bg-indigo-50 text-[#4338CA] border border-indigo-100/80 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Package className="w-4 h-4 text-[#4338CA] shrink-0" />
+                  <span className="truncate">Products</span>
+                </div>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${
+                    isProductsExpanded ? 'rotate-180 text-[#4338CA]' : ''
+                  }`}
+                />
+              </button>
+
+              {isProductsExpanded && (
+                <div className="ml-3 pl-2.5 my-1 space-y-0.5 border-l-2 border-indigo-200">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('products');
+                      setIsMobileDrawerOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
+                      activeTab === 'products'
+                        ? 'bg-[#4338CA] text-white shadow-xs font-bold'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Package className="w-3 h-3 shrink-0" />
+                    <span className="truncate">All Products</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('categories');
+                      setIsMobileDrawerOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
+                      activeTab === 'categories'
+                        ? 'bg-[#4338CA] text-white shadow-xs font-bold'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Layers className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Categories</span>
+                  </button>
+                </div>
+              )}
+            </div>
 
             {/* 4. Suppliers */}
             <button
@@ -603,7 +674,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         {/* ================= 3. MAIN ACTIVE VIEW ================= */}
         <main
           className={`flex-1 w-full min-w-0 max-w-full overflow-x-hidden ${
-            activeTab === 'pos'
+            activeTab === 'pos' || activeTab === 'categories'
               ? 'p-2.5 sm:p-3 lg:p-4 md:h-full md:min-h-0 md:overflow-hidden flex flex-col'
               : 'p-3 sm:p-6 lg:p-8 overflow-y-auto'
           }`}
@@ -621,6 +692,14 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
           {activeTab === 'products' && (
             <ProductMaster
               currentUser={currentUser}
+              onNavigateToPos={navigateToPos}
+            />
+          )}
+
+          {activeTab === 'categories' && (
+            <ProductCategories
+              currentUser={currentUser}
+              onNavigateToProducts={navigateToProducts}
               onNavigateToPos={navigateToPos}
             />
           )}
@@ -676,7 +755,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       {/* ================= FOOTER ================= */}
       <footer
         className={`w-full max-w-full border-t border-slate-200 bg-white py-3 px-3 text-center text-[11px] text-slate-500 shrink-0 ${
-          activeTab === 'pos' ? 'md:hidden' : ''
+          activeTab === 'pos' || activeTab === 'categories' ? 'md:hidden' : ''
         }`}
       >
         Nivo POS • Module 3 (Counter POS Billing, Product Master & Sales History) • Multi-Tenant Active

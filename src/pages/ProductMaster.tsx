@@ -26,13 +26,14 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { Product } from '../types';
+import { Product, ProductCategory, ProductSubcategory } from '../types';
 import { uploadToR2 } from '../lib/r2Upload';
 import {
   standardizeProductImage,
   ensureWebDecodableImage,
   StandardizedProductImageResult,
 } from '../utils/standardizeProductImage';
+import { guessCategoryIconKey } from '../utils/categoryIcons';
 
 interface WebImageCandidate {
   title: string;
@@ -114,6 +115,8 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
   onNavigateToPos,
 }) => {
   const [products, setProducts] = useState<Product[]>([]);
+  const [storeCategories, setStoreCategories] = useState<ProductCategory[]>([]);
+  const [storeSubcategories, setStoreSubcategories] = useState<ProductSubcategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -130,6 +133,8 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
   const [isCustomCategory, setIsCustomCategory] = useState(false);
   const [customCategory, setCustomCategory] = useState('');
   const [subCategory, setSubCategory] = useState('');
+  const [isCustomSubCategory, setIsCustomSubCategory] = useState(false);
+  const [customSubCategory, setCustomSubCategory] = useState('');
   const [unit, setUnit] = useState('pcs');
   const [mrp, setMrp] = useState<string>('');
   const [sellingPrice, setSellingPrice] = useState<string>('');
@@ -172,21 +177,41 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
   const [bulkUpdating, setBulkUpdating] = useState<boolean>(false);
   const [bulkDeleting, setBulkDeleting] = useState<boolean>(false);
 
-  // Fetch real products for this store
+  // Fetch real products, product_categories, and product_subcategories for this store
   const fetchProducts = async () => {
     try {
       setLoading(true);
-      const { data, error } = await supabase
-        .from('products')
-        .select('*')
-        .eq('store_id', currentUser.id)
-        .order('name', { ascending: true });
+      const [prodRes, catRes, subRes] = await Promise.all([
+        supabase
+          .from('products')
+          .select('*')
+          .eq('store_id', currentUser.id)
+          .order('name', { ascending: true }),
+        supabase
+          .from('product_categories')
+          .select('id, store_id, name, icon_key, sort_order, created_at')
+          .eq('store_id', currentUser.id)
+          .order('sort_order', { ascending: true })
+          .order('name', { ascending: true }),
+        supabase
+          .from('product_subcategories')
+          .select('id, store_id, category_id, name, sort_order, created_at')
+          .eq('store_id', currentUser.id)
+          .order('sort_order', { ascending: true })
+          .order('name', { ascending: true }),
+      ]);
 
-      if (error) {
-        throw error;
+      if (prodRes.error) {
+        throw prodRes.error;
       }
 
-      setProducts(data || []);
+      setProducts(prodRes.data || []);
+      if (!catRes.error && catRes.data) {
+        setStoreCategories(catRes.data);
+      }
+      if (!subRes.error && subRes.data) {
+        setStoreSubcategories(subRes.data);
+      }
     } catch (err: any) {
       console.error('[ProductMaster] Error fetching products:', err);
       setFeedback({ type: 'error', message: err.message || 'Failed to load store products.' });
@@ -201,26 +226,83 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
     }
   }, [currentUser?.id]);
 
-  // Dynamic categories available across existing products and defaults
+  // Dynamic categories sourced from product_categories (ordered by sort_order), plus any existing product tags
   const availableCategories = useMemo(() => {
-    const set = new Set<string>(DEFAULT_CATEGORIES);
+    const ordered: string[] = [];
+    const seenLower = new Set<string>();
+
+    for (const c of storeCategories) {
+      const trimmed = (c.name || '').trim();
+      if (trimmed && !seenLower.has(trimmed.toLowerCase())) {
+        seenLower.add(trimmed.toLowerCase());
+        ordered.push(trimmed);
+      }
+    }
+
     products.forEach((p) => {
-      if (p.category && p.category.trim()) {
-        set.add(p.category.trim());
+      const trimmed = (p.category || '').trim();
+      if (trimmed && !seenLower.has(trimmed.toLowerCase())) {
+        seenLower.add(trimmed.toLowerCase());
+        ordered.push(trimmed);
       }
     });
-    return Array.from(set);
-  }, [products]);
+
+    if (ordered.length === 0) {
+      return [...DEFAULT_CATEGORIES];
+    }
+    return ordered;
+  }, [storeCategories, products]);
+
+  // Subcategories filtered to the currently selected category in Add/Edit modal
+  const activeModalCategoryName = isCustomCategory ? customCategory.trim() : category.trim();
+
+  const availableSubcategoriesForCategory = useMemo(() => {
+    const catLower = activeModalCategoryName.toLowerCase();
+    if (!catLower) return [];
+
+    const matchedCategory = storeCategories.find(
+      (c) => (c.name || '').trim().toLowerCase() === catLower
+    );
+
+    const list: string[] = [];
+    const seenLower = new Set<string>();
+
+    if (matchedCategory) {
+      for (const s of storeSubcategories) {
+        if (s.category_id === matchedCategory.id) {
+          const trimmed = (s.name || '').trim();
+          if (trimmed && !seenLower.has(trimmed.toLowerCase())) {
+            seenLower.add(trimmed.toLowerCase());
+            list.push(trimmed);
+          }
+        }
+      }
+    }
+
+    products.forEach((p) => {
+      if ((p.category || '').trim().toLowerCase() === catLower) {
+        const sub = (p.sub_category || '').trim();
+        if (sub && !seenLower.has(sub.toLowerCase())) {
+          seenLower.add(sub.toLowerCase());
+          list.push(sub);
+        }
+      }
+    });
+
+    return list;
+  }, [activeModalCategoryName, storeCategories, storeSubcategories, products]);
 
   const openAddModal = () => {
     setEditingProduct(null);
     setName('');
     setBarcode('');
     setHsnCode('');
-    setCategory(DEFAULT_CATEGORIES[0]);
+    setCategory(availableCategories[0] || DEFAULT_CATEGORIES[0]);
     setIsCustomCategory(false);
     setCustomCategory('');
     setSubCategory('');
+    setIsCustomSubCategory(false);
+    setCustomSubCategory('');
     setUnit('pcs');
     setMrp('');
     setSellingPrice('');
@@ -239,9 +321,12 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
     setBarcode(p.barcode || '');
     setHsnCode(p.hsn_code || '');
 
-    const cat = p.category || DEFAULT_CATEGORIES[0];
-    if (availableCategories.includes(cat)) {
-      setCategory(cat);
+    const cat = (p.category || '').trim() || availableCategories[0] || DEFAULT_CATEGORIES[0];
+    const matchedCatName = availableCategories.find(
+      (c) => c.toLowerCase() === cat.toLowerCase()
+    );
+    if (matchedCatName) {
+      setCategory(matchedCatName);
       setIsCustomCategory(false);
       setCustomCategory('');
     } else {
@@ -250,7 +335,32 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
       setCustomCategory(cat);
     }
 
-    setSubCategory(p.sub_category || '');
+    const sub = (p.sub_category || '').trim();
+    const matchedCatObj = storeCategories.find(
+      (c) => (c.name || '').trim().toLowerCase() === cat.toLowerCase()
+    );
+    const knownSubs = new Set<string>();
+    if (matchedCatObj) {
+      storeSubcategories
+        .filter((s) => s.category_id === matchedCatObj.id)
+        .forEach((s) => knownSubs.add((s.name || '').trim().toLowerCase()));
+    }
+    products
+      .filter((pr) => (pr.category || '').trim().toLowerCase() === cat.toLowerCase())
+      .forEach((pr) => {
+        if (pr.sub_category?.trim()) knownSubs.add(pr.sub_category.trim().toLowerCase());
+      });
+
+    if (!sub || knownSubs.has(sub.toLowerCase())) {
+      setSubCategory(sub);
+      setIsCustomSubCategory(false);
+      setCustomSubCategory('');
+    } else {
+      setSubCategory('__custom__');
+      setIsCustomSubCategory(true);
+      setCustomSubCategory(sub);
+    }
+
     setUnit((p.unit || 'pcs').trim().toLowerCase());
     setMrp(p.mrp !== undefined && p.mrp !== null ? String(p.mrp) : '');
     setSellingPrice(p.selling_price !== undefined && p.selling_price !== null ? String(p.selling_price) : '');
@@ -672,13 +782,17 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
       ? customCategory.trim() || 'General Retail'
       : category.trim();
 
+    const finalSubCategory = isCustomSubCategory
+      ? customSubCategory.trim() || null
+      : subCategory.trim() || null;
+
     const payload: any = {
       store_id: currentUser.id,
       name: name.trim(),
       barcode: barcode.trim() || null,
       hsn_code: hsnCode.trim() || null,
       category: finalCategory,
-      sub_category: subCategory.trim() || null,
+      sub_category: finalSubCategory,
       unit,
       mrp: mrpVal,
       selling_price: spVal,
@@ -754,6 +868,57 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
 
         setProducts((prev) => [data, ...prev]);
         setFeedback({ type: 'success', message: `Product "${name}" added to master catalog!` });
+      }
+
+      // Silently sync any newly created category / subcategory into product_categories & product_subcategories
+      try {
+        let catObj = storeCategories.find(
+          (c) => c.name.trim().toLowerCase() === finalCategory.toLowerCase()
+        );
+        if (!catObj && finalCategory) {
+          const nextOrder =
+            storeCategories.reduce((m, c) => Math.max(m, Number(c.sort_order) || 0), 0) + 1;
+          const { data: newCatRow } = await supabase
+            .from('product_categories')
+            .insert({
+              store_id: currentUser.id,
+              name: finalCategory,
+              icon_key: guessCategoryIconKey(finalCategory),
+              sort_order: nextOrder,
+            })
+            .select('id, store_id, name, icon_key, sort_order, created_at')
+            .single();
+          if (newCatRow) {
+            catObj = newCatRow;
+            setStoreCategories((prev) => [...prev, newCatRow]);
+          }
+        }
+        if (catObj && finalSubCategory) {
+          const subExists = storeSubcategories.some(
+            (s) =>
+              s.category_id === catObj!.id &&
+              s.name.trim().toLowerCase() === finalSubCategory.toLowerCase()
+          );
+          if (!subExists) {
+            const nextSubOrder =
+              storeSubcategories.reduce((m, s) => Math.max(m, Number(s.sort_order) || 0), 0) + 1;
+            const { data: newSubRow } = await supabase
+              .from('product_subcategories')
+              .insert({
+                store_id: currentUser.id,
+                category_id: catObj.id,
+                name: finalSubCategory,
+                sort_order: nextSubOrder,
+              })
+              .select('id, store_id, category_id, name, sort_order, created_at')
+              .single();
+            if (newSubRow) {
+              setStoreSubcategories((prev) => [...prev, newSubRow]);
+            }
+          }
+        }
+      } catch (syncErr) {
+        console.warn('[ProductMaster] Category table sync skipped:', syncErr);
       }
 
       setModalOpen(false);
@@ -1511,6 +1676,9 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                             } else {
                               setCategory(e.target.value);
                             }
+                            setSubCategory('');
+                            setIsCustomSubCategory(false);
+                            setCustomSubCategory('');
                           }}
                           className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:bg-white font-medium"
                         >
@@ -1525,16 +1693,54 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                        Subcategory (Product Type)
-                      </label>
-                      <input
-                        type="text"
-                        value={subCategory}
-                        onChange={(e) => setSubCategory(e.target.value)}
-                        placeholder="e.g. Butter, Fresh Cream, Wheat Atta"
-                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-                      />
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
+                          Subcategory
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsCustomSubCategory(!isCustomSubCategory);
+                            if (!isCustomSubCategory) {
+                              setCustomSubCategory('');
+                            }
+                          }}
+                          className="text-[11px] font-semibold text-[#4338CA] hover:underline"
+                        >
+                          {isCustomSubCategory ? 'Choose Preset' : '+ Custom Subcategory'}
+                        </button>
+                      </div>
+
+                      {isCustomSubCategory ? (
+                        <input
+                          type="text"
+                          value={customSubCategory}
+                          onChange={(e) => setCustomSubCategory(e.target.value)}
+                          placeholder="e.g. Butter, Fresh Cream, Wheat Atta"
+                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                        />
+                      ) : (
+                        <select
+                          value={subCategory}
+                          onChange={(e) => {
+                            if (e.target.value === '__custom__') {
+                              setIsCustomSubCategory(true);
+                              setCustomSubCategory('');
+                            } else {
+                              setSubCategory(e.target.value);
+                            }
+                          }}
+                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA] focus:bg-white font-medium"
+                        >
+                          <option value="">— No Subcategory —</option>
+                          {availableSubcategoriesForCategory.map((sc) => (
+                            <option key={sc} value={sc}>
+                              {sc}
+                            </option>
+                          ))}
+                          <option value="__custom__">+ Enter Custom Subcategory...</option>
+                        </select>
+                      )}
                     </div>
                   </div>
 
