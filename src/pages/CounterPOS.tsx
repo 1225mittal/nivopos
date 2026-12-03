@@ -9,6 +9,7 @@ export interface CounterPOSProps {
   userProfile: StoreProfile | null;
   onNavigateToProducts: () => void;
   onNavigateToSettings: () => void;
+  isSidebarCollapsed?: boolean;
 }
 
 export const CounterPOS: React.FC<CounterPOSProps> = (props) => {

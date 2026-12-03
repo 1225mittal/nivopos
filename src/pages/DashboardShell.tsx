@@ -13,6 +13,10 @@ import {
   Building2,
   RotateCcw,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ShoppingBag,
+  Users,
   Menu,
   X,
 } from 'lucide-react';
@@ -93,8 +97,12 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
 
   const isPurchaseTab = (tab: string) => tab === 'purchases' || tab === 'purchase-bills';
   const isPurchaseActive = isPurchaseTab(activeTab);
+  const isSaleActive = activeTab === 'pos' || activeTab === 'sales';
 
-  // If the restored activeTab is 'purchases' (or 'purchase-bills'), keep the Purchase Bills dropdown expanded on reload
+  // Sale section is expanded by default
+  const [isSaleExpanded, setIsSaleExpanded] = useState<boolean>(true);
+
+  // If the restored activeTab is 'purchases' (or 'purchase-bills'), keep the Purchase dropdown expanded on reload
   const [isPurchaseExpanded, setIsPurchaseExpanded] = useState<boolean>(() => {
     try {
       const stored = localStorage.getItem('nivopos_active_tab') || controlledActiveTab || initialTab;
@@ -104,12 +112,32 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     }
   });
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
+  // Persist collapsed sidebar state in localStorage ('nivo_sidebar_collapsed')
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('nivo_sidebar_collapsed') !== 'true';
+    } catch {
+      return true;
+    }
+  });
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState<boolean>(false);
   const [editedProfile, setEditedProfile] = useState<StoreProfile | null>(null);
 
-  // Auto-expand purchase accordion when activeTab becomes 'purchases' or 'purchase-bills'
+  const toggleDesktopSidebar = useCallback(() => {
+    setIsSidebarOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('nivo_sidebar_collapsed', next ? 'false' : 'true');
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  // Auto-expand Sale or Purchase accordion when activeTab changes into it
   useEffect(() => {
+    if (activeTab === 'pos' || activeTab === 'sales') {
+      setIsSaleExpanded(true);
+    }
     if (isPurchaseTab(activeTab)) {
       setIsPurchaseExpanded(true);
     }
@@ -169,7 +197,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                 if (window.innerWidth < 768) {
                   setIsMobileDrawerOpen((prev) => !prev);
                 } else {
-                  setIsSidebarOpen((prev) => !prev);
+                  toggleDesktopSidebar();
                 }
               }}
               className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors shrink-0"
@@ -229,23 +257,49 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
           />
         )}
 
-        {/* Left Vertical Sidebar (~240px wide, collapsible on smaller screens) */}
+        {/* Floating Expand Sidebar Button pinned to far-left edge when collapsed on desktop */}
+        {!isSidebarOpen && (
+          <button
+            type="button"
+            onClick={toggleDesktopSidebar}
+            className="hidden md:flex items-center justify-center fixed left-0 top-[77px] z-30 rounded-r-xl bg-white border border-l-0 border-slate-300 shadow-md px-1.5 py-2.5 text-slate-700 hover:text-indigo-700 transition-colors"
+            title="Expand Navigation Sidebar"
+            aria-label="Expand Navigation Sidebar"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        )}
+
+        {/* Slim Collapsible Left Vertical Sidebar (176px / w-44 on desktop, collapsible to w-0) */}
         <aside
           className={`
             fixed md:sticky top-0 md:top-[57px] left-0 z-50 md:z-30
-            h-screen md:h-[calc(100vh-57px)] w-60 shrink-0
+            h-screen md:h-[calc(100vh-57px)] shrink-0
             bg-white border-r border-slate-200
             flex flex-col justify-between
-            transition-transform duration-200 ease-in-out
-            ${isMobileDrawerOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
-            ${isSidebarOpen ? 'md:flex' : 'md:hidden'}
+            transition-all duration-200 ease-in-out
+            ${isMobileDrawerOpen ? 'translate-x-0 w-56' : '-translate-x-full md:translate-x-0'}
+            ${isSidebarOpen ? 'md:w-44' : 'md:w-0 md:overflow-hidden md:border-r-0'}
           `}
         >
-          {/* Top Section: Navigation Items */}
-          <div className="flex-1 overflow-y-auto p-3 space-y-1">
+          {/* High-contrast Circular Toggle Arrow pinned on right vertical edge when expanded */}
+          {isSidebarOpen && (
+            <button
+              type="button"
+              onClick={toggleDesktopSidebar}
+              className="hidden md:flex items-center justify-center w-7 h-7 rounded-full bg-white border border-slate-300 shadow-md text-slate-700 hover:text-indigo-700 absolute -right-3.5 top-5 z-30 transition-colors"
+              title="Collapse Navigation Sidebar"
+              aria-label="Collapse Navigation Sidebar"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          )}
+
+          {/* Top Section: Restructured Navigation Tree */}
+          <div className="flex-1 overflow-y-auto p-2.5 space-y-1">
             {/* Mobile-only close button */}
             <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100 md:hidden">
-              <span className="text-xs font-bold text-[#0F172A]">Menu Navigation</span>
+              <span className="text-xs font-bold text-[#0F172A]">Menu</span>
               <button
                 type="button"
                 onClick={() => setIsMobileDrawerOpen(false)}
@@ -255,41 +309,74 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               </button>
             </div>
 
-            {/* 1. Counter POS */}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('pos');
-                setIsMobileDrawerOpen(false);
-              }}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-left ${
-                activeTab === 'pos'
-                  ? 'bg-[#4338CA] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <CreditCard className="w-4 h-4 shrink-0" />
-              <span>Counter POS</span>
-            </button>
+            {/* 1. Expandable Sale Parent (POS + Sale History) */}
+            <div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isSaleActive) {
+                    setActiveTab('pos');
+                    setIsSaleExpanded(true);
+                    setIsMobileDrawerOpen(false);
+                  } else {
+                    setIsSaleExpanded((prev) => !prev);
+                  }
+                }}
+                className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
+                  isSaleActive
+                    ? 'bg-indigo-50 text-[#4338CA] border border-indigo-100/80 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <ShoppingBag className="w-4 h-4 text-[#4338CA] shrink-0" />
+                  <span className="truncate">Sale</span>
+                </div>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${
+                    isSaleExpanded ? 'rotate-180 text-[#4338CA]' : ''
+                  }`}
+                />
+              </button>
 
-            {/* 2. Product Master */}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('products');
-                setIsMobileDrawerOpen(false);
-              }}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-left ${
-                activeTab === 'products'
-                  ? 'bg-[#4338CA] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <Package className="w-4 h-4 shrink-0" />
-              <span>Product Master</span>
-            </button>
+              {isSaleExpanded && (
+                <div className="ml-3 pl-2.5 my-1 space-y-0.5 border-l-2 border-indigo-200">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('pos');
+                      setIsMobileDrawerOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-left ${
+                      activeTab === 'pos'
+                        ? 'bg-[#4338CA] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    }`}
+                  >
+                    <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">POS</span>
+                  </button>
 
-            {/* 3. Purchase Bills Expandable Dropdown Accordion */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('sales');
+                      setIsMobileDrawerOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-left ${
+                      activeTab === 'sales'
+                        ? 'bg-[#4338CA] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    }`}
+                  >
+                    <History className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Sale History</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* 2. Purchase Expandable Accordion */}
             <div className="pt-0.5">
               <button
                 type="button"
@@ -301,156 +388,170 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                     setIsPurchaseExpanded((prev) => !prev);
                   }
                 }}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-left ${
+                className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
                   isPurchaseActive
                     ? 'bg-indigo-50 text-[#4338CA] border border-indigo-100/80 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                 }`}
               >
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
                   <Receipt className="w-4 h-4 text-[#4338CA] shrink-0" />
-                  <span className="truncate">Purchase Bills</span>
+                  <span className="truncate">Purchase</span>
                 </div>
                 <ChevronDown
-                  className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
+                  className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${
                     isPurchaseExpanded ? 'rotate-180 text-[#4338CA]' : ''
                   }`}
                 />
               </button>
 
-              {/* Indented Sub-Items */}
               {isPurchaseExpanded && (
-                <div className="ml-3.5 pl-3 my-1 space-y-0.5 border-l-2 border-indigo-200">
-                  {/* + Add New Purchase */}
+                <div className="ml-3 pl-2.5 my-1 space-y-0.5 border-l-2 border-indigo-200">
                   <button
                     type="button"
                     onClick={() => handlePurchaseSubTabSelect('new')}
-                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-left ${
+                    className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
                       isPurchaseActive && activePurchaseSubTab === 'new'
                         ? 'bg-[#4338CA] text-white shadow-xs font-bold'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                     }`}
                   >
-                    <Plus className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">+ Add New Purchase</span>
+                    <Plus className="w-3 h-3 shrink-0" />
+                    <span className="truncate">New Purchase</span>
                   </button>
 
-                  {/* Invoices Ledger */}
                   <button
                     type="button"
                     onClick={() => handlePurchaseSubTabSelect('ledger')}
-                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-left ${
+                    className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
                       isPurchaseActive && activePurchaseSubTab === 'ledger'
                         ? 'bg-[#4338CA] text-white shadow-xs font-bold'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                     }`}
                   >
-                    <FileText className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">Invoices Ledger</span>
+                    <FileText className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Bills Ledger</span>
                   </button>
 
-                  {/* Vendors Directory */}
                   <button
                     type="button"
                     onClick={() => handlePurchaseSubTabSelect('vendors')}
-                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-left ${
+                    className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
                       isPurchaseActive && activePurchaseSubTab === 'vendors'
                         ? 'bg-[#4338CA] text-white shadow-xs font-bold'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                     }`}
                   >
-                    <Building2 className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">Vendors Directory</span>
+                    <Building2 className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Vendors</span>
                   </button>
 
-                  {/* Payments */}
                   <button
                     type="button"
                     onClick={() => handlePurchaseSubTabSelect('payments')}
-                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-left ${
+                    className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
                       isPurchaseActive && activePurchaseSubTab === 'payments'
                         ? 'bg-[#4338CA] text-white shadow-xs font-bold'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                     }`}
                   >
-                    <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                    <CreditCard className="w-3 h-3 shrink-0" />
                     <span className="truncate">Payments</span>
                   </button>
 
-                  {/* Sale Return / Debit Note */}
                   <button
                     type="button"
                     onClick={() => handlePurchaseSubTabSelect('returns')}
-                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-left ${
+                    className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
                       isPurchaseActive && activePurchaseSubTab === 'returns'
                         ? 'bg-[#4338CA] text-white shadow-xs font-bold'
                         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                     }`}
                   >
-                    <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">Sale Return / Debit Note</span>
+                    <RotateCcw className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Debit Notes</span>
                   </button>
                 </div>
               )}
             </div>
 
-            {/* 4. Sales History */}
+            {/* 3. Products */}
             <button
               type="button"
               onClick={() => {
-                setActiveTab('sales');
+                setActiveTab('products');
                 setIsMobileDrawerOpen(false);
               }}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-left ${
-                activeTab === 'sales'
+              className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
+                activeTab === 'products'
                   ? 'bg-[#4338CA] text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
-              <History className="w-4 h-4 shrink-0" />
-              <span>Sales History</span>
+              <Package className="w-4 h-4 shrink-0" />
+              <span className="truncate">Products</span>
             </button>
 
-            {/* 5. Store Setup */}
+            {/* 4. Suppliers */}
+            <button
+              type="button"
+              onClick={() => handlePurchaseSubTabSelect('vendors')}
+              className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
+                isPurchaseActive && activePurchaseSubTab === 'vendors'
+                  ? 'bg-[#4338CA] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <Users className="w-4 h-4 shrink-0" />
+              <span className="truncate">Suppliers</span>
+            </button>
+          </div>
+
+          {/* Bottom Section: Settings/Profile & Status Pill */}
+          <div className="p-2 border-t border-slate-200 space-y-2 bg-white">
             <button
               type="button"
               onClick={() => {
                 setActiveTab('settings');
                 setIsMobileDrawerOpen(false);
               }}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-left ${
+              className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
                 activeTab === 'settings'
                   ? 'bg-[#4338CA] text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
               <Settings className="w-4 h-4 shrink-0" />
-              <span>Store Setup</span>
+              <span className="truncate">Settings / Profile</span>
             </button>
-          </div>
 
-          {/* Bottom Sidebar Brand Status Card */}
-          <div className="p-3 border-t border-slate-200 bg-slate-50/70 m-2 rounded-xl">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700">
-              <span className="truncate">Nivo Retail POS</span>
-              <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-teal-50 text-[#0D9488] border border-teal-200 font-mono shrink-0">
-                Live
-              </span>
+            <div className="p-2 border border-slate-200 bg-slate-50/70 rounded-xl">
+              <div className="flex items-center justify-between text-[10px] font-semibold text-slate-700">
+                <span className="truncate">Nivo POS</span>
+                <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-teal-50 text-[#0D9488] border border-teal-200 font-mono shrink-0">
+                  Live
+                </span>
+              </div>
+              <p className="text-[9px] text-slate-400 mt-0.5 font-mono truncate">
+                Store Multi-Tenant
+              </p>
             </div>
-            <p className="text-[10px] text-slate-400 mt-0.5 font-mono">
-              Store Engine • Multi-Tenant
-            </p>
           </div>
         </aside>
 
         {/* ================= 3. MAIN ACTIVE VIEW ================= */}
-        <main className="flex-1 w-full min-w-0 max-w-full p-3 sm:p-6 lg:p-8 overflow-y-auto overflow-x-hidden">
+        <main
+          className={`flex-1 w-full min-w-0 max-w-full overflow-y-auto overflow-x-hidden ${
+            activeTab === 'pos' ? 'p-2.5 sm:p-4 lg:p-5' : 'p-3 sm:p-6 lg:p-8'
+          }`}
+        >
           {activeTab === 'pos' && (
             <PosBilling
               currentUser={currentUser}
               userProfile={activeProfile}
               onNavigateToProducts={navigateToProducts}
               onNavigateToSettings={navigateToSettings}
+              isSidebarCollapsed={!isSidebarOpen}
             />
           )}
 
