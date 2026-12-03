@@ -530,78 +530,83 @@ export const ChequePrinter: React.FC<ChequePrinterProps> = ({
   const cal = calibration;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-800/40 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-4">
-        {/* Header Bar */}
-        <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA]">
-              <Printer className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                CTS-2010 Cheque Printer Workspace
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-50 text-[#4338CA] border border-indigo-200 font-bold">
-                  202mm × 92mm Standard
-                </span>
-              </h2>
-              <p className="text-xs text-slate-500">
-                Pre-printed bank cheque leaf alignment, live Indian words conversion & settlement audit
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Content Body */}
-        <div className="p-6 space-y-6">
-          {feedback && (
-            <div
-              className={`p-3.5 rounded-xl border flex items-center gap-2.5 text-xs font-medium ${
-                feedback.type === 'success'
-                  ? 'bg-teal-50 border-teal-200 text-[#0D9488]'
-                  : 'bg-rose-50 border-rose-200 text-rose-600'
-              }`}
-            >
-              {feedback.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-              ) : (
-                <AlertCircle className="w-4 h-4 shrink-0" />
-              )}
-              <span>{feedback.message}</span>
-            </div>
-          )}
-
-          {/* Top Form Controls Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* Bank Account Selector */}
-            <div>
-              <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                Store Bank Account
-              </label>
-              {bankAccounts.length > 0 ? (
-                <select
-                  value={selectedAccountId}
-                  onChange={(e) => handleBankChange(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none focus:border-[#4338CA]"
-                >
-                  {bankAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.bank_name} — {acc.account_number.slice(-4)} {acc.is_default ? '(Default)' : ''}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <div className="px-3 py-2 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-700">
-                  No bank accounts in Store Setup. Add one in Store Settings.
+    <>
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] bg-slate-800/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+            <div className="w-full max-w-4xl max-h-[90dvh] bg-white rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+              {/* Pinned Modal Header */}
+              <div className="shrink-0 px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-white gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA] shrink-0">
+                    <Printer className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-base font-bold text-[#0F172A] flex items-center gap-2 flex-wrap">
+                      <span>Print Cheque</span>
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-50 text-[#4338CA] border border-indigo-200 font-bold">
+                        202mm × 92mm Standard
+                      </span>
+                    </h2>
+                    <p className="text-xs text-slate-500 truncate">
+                      CTS-2010 Cheque Leaf Calibration &amp; Printing
+                    </p>
+                  </div>
                 </div>
-              )}
-            </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close Print Cheque Modal"
+                  className="w-9 h-9 rounded-xl text-slate-500 hover:text-[#0F172A] hover:bg-slate-100 flex items-center justify-center transition-colors shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Scrollable Modal Body */}
+              <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
+                {feedback && (
+                  <div
+                    className={`p-3.5 rounded-xl border flex items-center gap-2.5 text-xs font-medium ${
+                      feedback.type === 'success'
+                        ? 'bg-teal-50 border-teal-200 text-[#0D9488]'
+                        : 'bg-rose-50 border-rose-200 text-rose-600'
+                    }`}
+                  >
+                    {feedback.type === 'success' ? (
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>{feedback.message}</span>
+                  </div>
+                )}
+
+                {/* Top Form Controls Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {/* Bank Cheque Format Selector */}
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
+                      Bank Cheque Format
+                    </label>
+                    {bankAccounts.length > 0 ? (
+                      <select
+                        value={selectedAccountId}
+                        onChange={(e) => handleBankChange(e.target.value)}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-[#0F172A] focus:bg-white focus:outline-none focus:border-[#4338CA]"
+                      >
+                        {bankAccounts.map((acc) => (
+                          <option key={acc.id} value={acc.id}>
+                            {acc.bank_name} — {acc.account_number.slice(-4)} {acc.is_default ? '(Default)' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="px-3 py-2 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-800">
+                        No bank saved in Store Setup — using standard CTS-2010 format.
+                      </div>
+                    )}
+                  </div>
 
             {/* Cheque Date */}
             <div>
@@ -1048,50 +1053,53 @@ export const ChequePrinter: React.FC<ChequePrinterProps> = ({
           )}
         </div>
 
-        {/* Footer Actions Bar */}
-        <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-slate-500 flex items-center gap-2">
-            {printedAt && (
-              <span className="flex items-center gap-1 text-[#0D9488] font-semibold">
-                <CheckCircle2 className="w-4 h-4" />
-                Printed at {new Date(printedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-              </span>
-            )}
-          </div>
+              {/* Pinned Modal Footer Actions Bar */}
+              <div className="shrink-0 px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs text-slate-500 flex items-center gap-2">
+                  {printedAt && (
+                    <span className="flex items-center gap-1 text-[#0D9488] font-semibold">
+                      <CheckCircle2 className="w-4 h-4" />
+                      Printed at {new Date(printedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  )}
+                </div>
 
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors"
-            >
-              Cancel
-            </button>
+                <div className="flex items-center gap-3 ml-auto">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100 transition-colors"
+                  >
+                    Cancel
+                  </button>
 
-            {/* Print Cheque Button */}
-            <button
-              type="button"
-              onClick={handlePrint}
-              disabled={parsedAmount <= 0}
-              className="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-2 shadow-sm transition-colors disabled:opacity-50"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Print Cheque (CTS-2010)</span>
-            </button>
+                  {/* Confirm & Save Payment */}
+                  <button
+                    type="button"
+                    onClick={handleSavePayment}
+                    disabled={isSavingPayment || paymentSaved || parsedAmount <= 0}
+                    className="px-4 py-2 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold flex items-center gap-2 shadow-sm transition-colors disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>{isSavingPayment ? 'Recording…' : paymentSaved ? 'Saved' : 'Confirm & Save Payment'}</span>
+                  </button>
 
-            {/* Confirm & Save Payment */}
-            <button
-              type="button"
-              onClick={handleSavePayment}
-              disabled={isSavingPayment || paymentSaved || parsedAmount <= 0}
-              className="px-5 py-2 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold flex items-center gap-2 shadow-sm transition-colors disabled:opacity-50"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>{isSavingPayment ? 'Recording…' : paymentSaved ? 'Saved' : 'Confirm & Save Payment'}</span>
-            </button>
-          </div>
-        </div>
-      </div>
+                  {/* Primary Print Cheque Button */}
+                  <button
+                    type="button"
+                    onClick={handlePrint}
+                    disabled={parsedAmount <= 0}
+                    className="px-5 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold flex items-center gap-2 shadow-sm transition-colors disabled:opacity-50"
+                  >
+                    <Printer className="w-4 h-4" />
+                    <span>Print Cheque</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/*
         ACTUAL PRINT SHEET PORTAL (#nivo-print-root -> .cheque-print-sheet)
@@ -1225,6 +1233,6 @@ export const ChequePrinter: React.FC<ChequePrinterProps> = ({
           </div>,
           document.body
         )}
-    </div>
+    </>
   );
 };
