@@ -32,6 +32,16 @@ import {
   Calendar,
   FileText,
   Package,
+  Camera,
+  LayoutGrid,
+  Milk,
+  Droplets,
+  Cookie,
+  CupSoda,
+  Wheat,
+  SprayCan,
+  UtensilsCrossed,
+  Minus,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Product, StoreProfile, Invoice, InvoiceItem, StoreBankAccount } from '../types';
@@ -80,7 +90,53 @@ interface PosBillingProps {
   userProfile: StoreProfile | null;
   onNavigateToProducts: () => void;
   onNavigateToSettings: () => void;
+  isSidebarCollapsed?: boolean;
 }
+
+const getCategoryVisual = (categoryName: string) => {
+  const lower = categoryName.toLowerCase();
+  if (categoryName === '__ALL__') {
+    return { Icon: LayoutGrid, bgClass: 'bg-indigo-50', textClass: 'text-[#4338CA]' };
+  }
+  if (lower.includes('dairy') || lower.includes('milk') || lower.includes('bakery') || lower.includes('egg')) {
+    return { Icon: Milk, bgClass: 'bg-sky-50', textClass: 'text-sky-700' };
+  }
+  if (lower.includes('oil') || lower.includes('ghee')) {
+    return { Icon: Droplets, bgClass: 'bg-amber-50', textClass: 'text-amber-700' };
+  }
+  if (lower.includes('snack') || lower.includes('biscuit') || lower.includes('confec') || lower.includes('sweet')) {
+    return { Icon: Cookie, bgClass: 'bg-rose-50', textClass: 'text-rose-600' };
+  }
+  if (lower.includes('beverage') || lower.includes('tea') || lower.includes('coffee') || lower.includes('drink')) {
+    return { Icon: CupSoda, bgClass: 'bg-teal-50', textClass: 'text-[#0D9488]' };
+  }
+  if (lower.includes('grain') || lower.includes('rice') || lower.includes('atta') || lower.includes('staple') || lower.includes('grocery')) {
+    return { Icon: Wheat, bgClass: 'bg-amber-50', textClass: 'text-amber-700' };
+  }
+  if (lower.includes('clean') || lower.includes('household') || lower.includes('personal') || lower.includes('hygiene')) {
+    return { Icon: SprayCan, bgClass: 'bg-indigo-50', textClass: 'text-[#4338CA]' };
+  }
+  if (lower.includes('spice') || lower.includes('masala') || lower.includes('food') || lower.includes('packaged')) {
+    return { Icon: UtensilsCrossed, bgClass: 'bg-teal-50', textClass: 'text-[#0D9488]' };
+  }
+  return { Icon: Package, bgClass: 'bg-slate-100', textClass: 'text-slate-700' };
+};
+
+const INITIAL_FALLBACK_STYLES = [
+  'bg-indigo-50 text-[#4338CA] border-indigo-100',
+  'bg-teal-50 text-[#0D9488] border-teal-100',
+  'bg-amber-50 text-amber-700 border-amber-100',
+  'bg-sky-50 text-sky-700 border-sky-100',
+  'bg-rose-50 text-rose-600 border-rose-100',
+];
+
+const getProductInitialStyle = (productName: string) => {
+  let hash = 0;
+  for (let i = 0; i < productName.length; i += 1) {
+    hash = (hash * 31 + productName.charCodeAt(i)) >>> 0;
+  }
+  return INITIAL_FALLBACK_STYLES[hash % INITIAL_FALLBACK_STYLES.length];
+};
 
 // Pure helper to compute line item values based on tax mode (zero allocations during re-renders)
 const calculateItemValues = (
@@ -119,16 +175,18 @@ export const PosBilling: React.FC<PosBillingProps> = ({
   userProfile,
   onNavigateToProducts,
   onNavigateToSettings,
+  isSidebarCollapsed = false,
 }) => {
   // Store products from public.products
   const [storeProducts, setStoreProducts] = useState<Product[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(true);
+  const [selectedCategory, setSelectedCategory] = useState<string>('__ALL__');
 
   // Tax Mode: 'inclusive' (MRP includes GST) vs 'exclusive' (+GST on base price)
   const [taxMode, setTaxMode] = useState<'inclusive' | 'exclusive'>('inclusive');
 
-  // Dispatch preference: 'both' | 'print' | 'whatsapp'
-  const [dispatchPref, setDispatchPref] = useState<'both' | 'print' | 'whatsapp'>('both');
+  // Dispatch preference: 'print' (default for PAY & PRINT BILL) | 'both' | 'whatsapp'
+  const [dispatchPref, setDispatchPref] = useState<'both' | 'print' | 'whatsapp'>('print');
 
   // Helper to format today's local date (YYYY-MM-DD)
   const getTodayLocalDate = () => {
@@ -263,6 +321,15 @@ export const PosBilling: React.FC<PosBillingProps> = ({
   const [showDropdown, setShowDropdown] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  // Live Camera Barcode Scanner Modal State
+  const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
+  const [cameraScannerError, setCameraScannerError] = useState<string | null>(null);
+  const [cameraScannerHint, setCameraScannerHint] = useState<string>(
+    'Point mobile/counter camera at product barcode...'
+  );
+  const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
+  const cameraStreamRef = useRef<MediaStream | null>(null);
+
   // Quick Custom Item Modal State
   const [customItemModal, setCustomItemModal] = useState(false);
   const [customName, setCustomName] = useState('');
@@ -279,6 +346,120 @@ export const PosBilling: React.FC<PosBillingProps> = ({
 
   // Modal WhatsApp Phone Input
   const [modalPhone, setModalPhone] = useState('');
+
+  // Stop active camera stream helper
+  const stopCameraStream = useCallback(() => {
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getTracks().forEach((track) => track.stop());
+      cameraStreamRef.current = null;
+    }
+  }, []);
+
+  // Live Camera Barcode Scanner lifecycle
+  useEffect(() => {
+    if (!cameraScannerOpen) {
+      stopCameraStream();
+      return;
+    }
+
+    let cancelled = false;
+    let rafId: number | null = null;
+
+    const startScanner = async () => {
+      setCameraScannerError(null);
+      setCameraScannerHint('Starting rear camera...');
+
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setCameraScannerError(
+          'Camera access is not supported in this browser or requires HTTPS.'
+        );
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false,
+        });
+
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+
+        cameraStreamRef.current = stream;
+        if (cameraVideoRef.current) {
+          cameraVideoRef.current.srcObject = stream;
+          await cameraVideoRef.current.play().catch(() => {});
+        }
+
+        const DetectorCtor = (window as any).BarcodeDetector;
+        if (!DetectorCtor) {
+          setCameraScannerHint(
+            'Camera active. Live auto-decode requires Chrome/Android BarcodeDetector; enter barcode below or use USB scanner.'
+          );
+          return;
+        }
+
+        setCameraScannerHint('Align product barcode inside frame...');
+        const detector = new DetectorCtor({
+          formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code'],
+        });
+
+        const scanFrame = async () => {
+          if (cancelled || !cameraVideoRef.current) return;
+          try {
+            if (cameraVideoRef.current.readyState >= 2) {
+              const barcodes = await detector.detect(cameraVideoRef.current);
+              if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+                const scannedCode = String(barcodes[0].rawValue).trim();
+                const matched = storeProducts.find(
+                  (p) =>
+                    p.barcode && String(p.barcode).toLowerCase() === scannedCode.toLowerCase()
+                );
+                if (matched) {
+                  addItemToCart(matched);
+                  setFeedback({
+                    type: 'success',
+                    message: `Scanned "${matched.name}" (${scannedCode}) — added +1 to bill`,
+                  });
+                  setTimeout(() => setFeedback(null), 2500);
+                  setCameraScannerOpen(false);
+                  return;
+                } else {
+                  setSearchInput(scannedCode);
+                  setCameraScannerHint(
+                    `Read "${scannedCode}" — no exact SKU barcode match. Search populated.`
+                  );
+                }
+              }
+            }
+          } catch {
+            // Continue scanning next frame
+          }
+          if (!cancelled) {
+            rafId = window.setTimeout(scanFrame, 250);
+          }
+        };
+
+        rafId = window.setTimeout(scanFrame, 300);
+      } catch (err: any) {
+        if (!cancelled) {
+          setCameraScannerError(
+            err?.message || 'Unable to access camera. Please allow camera permission.'
+          );
+        }
+      }
+    };
+
+    void startScanner();
+
+    return () => {
+      cancelled = true;
+      if (rafId !== null) clearTimeout(rafId);
+      stopCameraStream();
+    };
+  }, [cameraScannerOpen, storeProducts, stopCameraStream]);
 
   // Fetch only this store's real products - stable callback scoped to currentUser.id
   const fetchProducts = useCallback(async () => {
@@ -909,7 +1090,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
     window.open(url, '_blank');
   };
 
-  // Filtered product suggestions for search (null-safe and type-safe)
+  // Filtered product suggestions for search dropdown (null-safe and type-safe)
   const filteredProducts = useMemo(() => {
     const q = searchInput.trim().toLowerCase();
     if (!q) return [];
@@ -922,8 +1103,52 @@ export const PosBilling: React.FC<PosBillingProps> = ({
       .slice(0, 8);
   }, [storeProducts, searchInput]);
 
+  // Dynamic Categories Sidebar entries from store's public.products
+  const dynamicCategories = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of storeProducts) {
+      const cat = String(p?.category || '').trim() || 'General Retail';
+      counts.set(cat, (counts.get(cat) || 0) + 1);
+    }
+    const entries = Array.from(counts.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([cat, count]) => ({
+        id: cat,
+        label: cat,
+        count,
+      }));
+    return [{ id: '__ALL__', label: 'All Items', count: storeProducts.length }, ...entries];
+  }, [storeProducts]);
+
+  // Visual product cards filtered by active category and live search query
+  const gridProducts = useMemo(() => {
+    const q = searchInput.trim().toLowerCase();
+    return storeProducts.filter((p) => {
+      if (selectedCategory !== '__ALL__') {
+        const cat = String(p?.category || '').trim() || 'General Retail';
+        if (cat !== selectedCategory) return false;
+      }
+      if (!q) return true;
+      const nameMatch = p?.name ? String(p.name).toLowerCase().includes(q) : false;
+      const barcodeMatch = p?.barcode ? String(p.barcode).toLowerCase().includes(q) : false;
+      const hsnMatch = p?.hsn_code ? String(p.hsn_code).toLowerCase().includes(q) : false;
+      return nameMatch || barcodeMatch || hsnMatch;
+    });
+  }, [storeProducts, selectedCategory, searchInput]);
+
+  // O(1) lookup for live cart quantity badge per product card
+  const cartQtyMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of cart) {
+      if (item.product_id) {
+        map.set(item.product_id, (map.get(item.product_id) || 0) + item.qty);
+      }
+    }
+    return map;
+  }, [cart]);
+
   return (
-    <div className="w-full max-w-full overflow-x-hidden space-y-6">
+    <div className="w-full max-w-full overflow-x-hidden space-y-3">
       {/* Notifications */}
       {feedback && (
         <div
@@ -943,7 +1168,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
 
       {/* Held / Parked Bills Bar */}
       {heldBills.length > 0 && (
-        <div className="w-full max-w-full flex flex-wrap items-center gap-2 overflow-x-auto py-2.5 px-3.5 bg-amber-50/80 border border-amber-200 rounded-2xl text-xs">
+        <div className="w-full max-w-full flex flex-wrap items-center gap-2 overflow-x-auto py-2 px-3 bg-amber-50/80 border border-amber-200 rounded-2xl text-xs">
           <div className="flex items-center gap-1.5 font-bold text-nivo-amber shrink-0">
             <PauseCircle className="w-4 h-4 text-nivo-amber" />
             <span>Held Bills ({heldBills.length}):</span>
@@ -979,60 +1204,153 @@ export const PosBilling: React.FC<PosBillingProps> = ({
         </div>
       )}
 
-      {/* Main Billing Grid */}
-      <div className="w-full max-w-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* ================= LEFT 7 COLS: SCANNER, TAX TOGGLE & CART ================= */}
-        <div className="lg:col-span-7 min-w-0 w-full max-w-full space-y-4">
-          {/* Top Bar: Barcode Scanner & Tax Mode Toggle */}
-          <div className="w-full max-w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex-1 min-w-0 relative">
-              <div className="w-full min-w-0 flex items-center gap-2 p-2 rounded-2xl bg-white border border-slate-200 shadow-sm">
-                <ScanLine className="w-5 h-5 text-[#4338CA] ml-1 sm:ml-2 shrink-0 animate-pulse" />
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  value={searchInput}
-                  onChange={(e) => {
-                    setSearchInput(e.target.value);
-                    setShowDropdown(true);
-                  }}
-                  onKeyDown={handleBarcodeKeyDown}
-                  placeholder="Scan barcode or type item..."
-                  className="w-full min-w-0 flex-1 bg-transparent text-xs text-slate-900 placeholder-slate-400 focus:outline-none"
-                />
+      {/* ================= VISUAL 3-COLUMN TOUCH POS WORKSPACE ================= */}
+      <div className="w-full max-w-full flex flex-col lg:flex-row gap-3 lg:gap-4 items-start min-w-0">
+        {/* LEFT + CENTER AREA: CATEGORIES SIDEBAR + VISUAL PRODUCT GRID */}
+        <div className="flex-1 min-w-0 w-full flex flex-col md:flex-row gap-3 items-start">
+          {/* Mobile Categories Horizontal Touch Strip (< 768px) */}
+          <div className="flex md:hidden items-stretch gap-2 overflow-x-auto pb-1.5 w-full max-w-full min-w-0">
+            {dynamicCategories.map((cat) => {
+              const isActive = selectedCategory === cat.id;
+              const { Icon, bgClass, textClass } = getCategoryVisual(cat.id);
+              return (
                 <button
+                  key={`mobile-cat-${cat.id}`}
                   type="button"
-                  onClick={() => setCustomItemModal(true)}
-                  className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#4338CA] border border-indigo-200 text-xs font-bold transition-colors shrink-0 flex items-center gap-1"
+                  onClick={() => setSelectedCategory(cat.id)}
+                  className={`min-w-[88px] max-w-[104px] min-h-[78px] rounded-2xl bg-white p-2 flex flex-col items-center justify-center gap-1.5 shadow-sm transition-all shrink-0 ${
+                    isActive
+                      ? 'border-2 border-[#4338CA] bg-indigo-50/70'
+                      : 'border border-slate-200 hover:border-indigo-200'
+                  }`}
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Custom Item</span>
+                  <span
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                      isActive ? 'bg-[#4338CA] text-white' : `${bgClass} ${textClass}`
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </span>
+                  <span
+                    className={`text-xs font-semibold leading-tight text-center line-clamp-2 ${
+                      isActive ? 'text-[#4338CA]' : 'text-slate-800'
+                    }`}
+                  >
+                    {cat.label}
+                  </span>
                 </button>
-              </div>
+              );
+            })}
+          </div>
 
-              {/* Dropdown product matches */}
-              {showDropdown && searchInput.trim() && (
-                <div className="absolute top-full left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-2xl shadow-xl z-30 divide-y divide-slate-100 overflow-hidden">
-                  {filteredProducts.length === 0 ? (
-                    <div className="p-3 text-xs text-slate-500 text-center">
-                      No matching products. Press "Custom Item" to add directly.
-                    </div>
-                  ) : (
-                    filteredProducts.map((p) => {
+          {/* Desktop / Tablet Vertical Categories Sidebar (md+) */}
+          <aside
+            aria-label="Product Categories"
+            className="hidden md:flex flex-col w-24 sm:w-28 shrink-0 gap-2 max-h-[calc(100vh-135px)] overflow-y-auto pr-0.5"
+          >
+            {dynamicCategories.map((cat) => {
+              const isActive = selectedCategory === cat.id;
+              const { Icon, bgClass, textClass } = getCategoryVisual(cat.id);
+              return (
+                <button
+                  key={`desktop-cat-${cat.id}`}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat.id)}
+                  className={`w-full min-h-[78px] rounded-2xl bg-white p-2 flex flex-col items-center justify-center gap-1.5 shadow-sm transition-all shrink-0 ${
+                    isActive
+                      ? 'border-2 border-[#4338CA] bg-indigo-50/70'
+                      : 'border border-slate-200 hover:border-indigo-200'
+                  }`}
+                >
+                  <span
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                      isActive ? 'bg-[#4338CA] text-white' : `${bgClass} ${textClass}`
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </span>
+                  <span
+                    className={`text-xs sm:text-sm font-semibold leading-tight text-center line-clamp-2 ${
+                      isActive ? 'text-[#4338CA]' : 'text-slate-800'
+                    }`}
+                  >
+                    {cat.label}
+                  </span>
+                </button>
+              );
+            })}
+          </aside>
+
+          {/* CENTER WORKSPACE: SEARCH / BARCODE / CAMERA SCAN + 1-TAP VISUAL PRODUCT GRID */}
+          <div className="flex-1 min-w-0 w-full space-y-3">
+            {/* Search, Camera Barcode Scanner & Tax Mode Bar */}
+            <div className="w-full max-w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex-1 min-w-0 relative">
+                <div className="w-full min-w-0 flex items-center gap-1.5 p-1.5 sm:p-2 rounded-2xl bg-white border border-slate-200 shadow-sm">
+                  <ScanLine className="w-5 h-5 text-[#4338CA] ml-1.5 shrink-0" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchInput}
+                    onChange={(e) => {
+                      setSearchInput(e.target.value);
+                      setShowDropdown(true);
+                    }}
+                    onKeyDown={handleBarcodeKeyDown}
+                    placeholder="Scan barcode or search item..."
+                    className="w-full min-w-0 flex-1 bg-transparent text-xs sm:text-sm text-[#0F172A] placeholder-slate-400 focus:outline-none px-1"
+                  />
+                  {searchInput && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchInput('');
+                        setShowDropdown(false);
+                      }}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0"
+                      title="Clear search"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setCameraScannerOpen(true)}
+                    className="px-2.5 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#0D9488] border border-teal-200 text-xs font-bold transition-colors shrink-0 flex items-center gap-1.5"
+                    title="Live Camera Barcode Scan"
+                  >
+                    <Camera className="w-4 h-4 shrink-0" />
+                    <span className="hidden sm:inline">Scan</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCustomItemModal(true)}
+                    className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#4338CA] border border-indigo-200 text-xs font-bold transition-colors shrink-0 flex items-center gap-1"
+                    title="Add unlisted custom item"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Custom</span>
+                  </button>
+                </div>
+
+                {/* Quick Barcode/Name Dropdown Suggestions */}
+                {showDropdown && searchInput.trim() && filteredProducts.length > 0 && (
+                  <div className="absolute top-full left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-2xl shadow-xl z-30 divide-y divide-slate-100 overflow-hidden max-h-72 overflow-y-auto">
+                    {filteredProducts.map((p) => {
                       const isLowStock = p.stock_qty <= (p.low_stock_alert || 5);
                       const isOutOfStock = p.stock_qty <= 0;
                       return (
                         <div
-                          key={p.id}
+                          key={`drop-${p.id}`}
                           onClick={() => {
                             addItemToCart(p);
                             setSearchInput('');
                             setShowDropdown(false);
                           }}
-                          className="p-3 hover:bg-slate-50 cursor-pointer flex items-center justify-between gap-3 text-xs transition-colors"
+                          className="p-2.5 hover:bg-slate-50 cursor-pointer flex items-center justify-between gap-3 text-xs transition-colors"
                         >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-12 h-12 aspect-square bg-white border border-slate-200 rounded-lg p-1 overflow-hidden flex items-center justify-center shrink-0">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-11 h-11 aspect-square bg-white border border-slate-200 rounded-lg p-1 overflow-hidden flex items-center justify-center shrink-0">
                               {p.image_url ? (
                                 <img
                                   src={p.image_url}
@@ -1044,20 +1362,20 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                               )}
                             </div>
                             <div className="min-w-0">
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-1.5">
                                 <p className="font-bold text-[#0F172A] truncate">{p.name}</p>
                                 {isOutOfStock ? (
                                   <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 shrink-0">
-                                    Out of Stock
+                                    Out
                                   </span>
                                 ) : isLowStock ? (
                                   <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
-                                    Low: {p.stock_qty} {p.unit}
+                                    Low: {p.stock_qty}
                                   </span>
                                 ) : null}
                               </div>
                               <p className="text-[10px] text-slate-500 font-mono truncate">
-                                {p.barcode ? `Barcode: ${p.barcode} • ` : ''}Stock: {p.stock_qty} {p.unit}
+                                {p.barcode ? `${p.barcode} • ` : ''}Stock: {p.stock_qty} {p.unit}
                               </p>
                             </div>
                           </div>
@@ -1069,425 +1387,504 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                           </div>
                         </div>
                       );
-                    })
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Tax Mode Segment Switcher */}
-            <div className="flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 text-xs shrink-0 w-full sm:w-auto max-w-full overflow-x-auto">
-              <button
-                type="button"
-                onClick={() => handleToggleTaxMode('inclusive')}
-                className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap ${taxMode === 'inclusive'
-                  ? 'bg-white text-[#4338CA] shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                title="Selling price already includes GST"
-              >
-                Tax Inclusive (MRP)
-              </button>
-              <button
-                type="button"
-                onClick={() => handleToggleTaxMode('exclusive')}
-                className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap ${taxMode === 'exclusive'
-                  ? 'bg-white text-[#4338CA] shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                title="Add GST on top of item base price"
-              >
-                Tax Exclusive (+GST)
-              </button>
-            </div>
-          </div>
-
-          {/* Cart Items Table */}
-          <div className="w-full max-w-full rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
-            <div className="w-full max-w-full overflow-x-auto">
-              <div className="min-w-[440px]">
-                <div className="px-4 py-2.5 bg-slate-50 text-[10px] font-semibold text-slate-600 uppercase tracking-wider grid grid-cols-12 border-b border-slate-200">
-                  <span className="col-span-5">Item</span>
-                  <span className="col-span-2 text-right">Price</span>
-                  <span className="col-span-2 text-center">Qty</span>
-                  <span className="col-span-2 text-right">Total</span>
-                  <span className="col-span-1 text-center">Del</span>
-                </div>
-
-                {cart.length === 0 ? (
-                  <div className="p-12 text-center space-y-3">
-                    <p className="text-xs text-slate-500">Cart is empty. Scan an item or select a product above.</p>
-                    {storeProducts.length === 0 && !loadingProducts && (
-                      <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 max-w-sm mx-auto text-center space-y-2">
-                        <p className="text-xs text-amber-800 font-medium">No products in your catalog yet.</p>
-                        <button
-                          onClick={onNavigateToProducts}
-                          className="px-3 py-1.5 rounded-lg bg-[#4338CA] hover:bg-[#3730A3] text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-sm"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>Go to Product Master</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="divide-y divide-slate-100 max-h-[380px] overflow-y-auto">
-                    {cart.map((item) => {
-                      const itemImageUrl =
-                        item.image_url ||
-                        (item.product_id
-                          ? storeProducts.find((sp) => sp.id === item.product_id)?.image_url
-                          : null);
-
-                      return (
-                      <div
-                        key={item.cart_id}
-                        className="px-4 py-3 grid grid-cols-12 items-center hover:bg-slate-50/60 text-xs transition-colors"
-                      >
-                        <div className="col-span-5 min-w-0 pr-2 flex items-center gap-2.5">
-                          <div className="w-12 h-12 aspect-square bg-white border border-slate-200 rounded-lg p-1 overflow-hidden flex items-center justify-center shrink-0">
-                            {itemImageUrl ? (
-                              <img
-                                src={itemImageUrl}
-                                alt={item.name}
-                                className="w-full h-full object-contain"
-                              />
-                            ) : (
-                              <Package className="w-5 h-5 text-slate-400" />
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="font-semibold text-[#0F172A] truncate">{item.name}</p>
-                            <p className="text-[10px] text-slate-500">
-                              GST: {item.gst_rate}% (₹{item.gst_amount.toFixed(2)}) • {taxMode === 'inclusive' ? 'Incl' : 'Excl'}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="col-span-2 text-right font-mono text-slate-700">
-                          ₹{item.price.toFixed(2)}
-                        </div>
-
-                        <div className="col-span-2 flex items-center justify-center gap-1 font-mono">
-                          <button
-                            onClick={() => updateItemQty(item.cart_id, item.qty - 1)}
-                            className="w-5 h-5 rounded bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 font-bold border border-slate-200"
-                          >
-                            -
-                          </button>
-                          <span className="font-bold text-[#0F172A] px-1">{item.qty}</span>
-                          <button
-                            onClick={() => updateItemQty(item.cart_id, item.qty + 1)}
-                            className="w-5 h-5 rounded bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 font-bold border border-slate-200"
-                          >
-                            +
-                          </button>
-                        </div>
-
-                        <div className="col-span-2 text-right font-mono font-bold text-[#4338CA]">
-                          ₹{item.line_total.toFixed(2)}
-                        </div>
-
-                        <div className="col-span-1 text-center">
-                          <button
-                            onClick={() => removeItemFromCart(item.cart_id)}
-                            className="text-slate-400 hover:text-rose-600 transition-colors p-1"
-                            title="Remove Item"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                      );
                     })}
                   </div>
                 )}
               </div>
-            </div>
-          </div>
 
-          {/* Quick Clear, Hold Bill & Active Items Count */}
-          {cart.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 px-1">
-              <span>
-                {cart.reduce((a, b) => a + b.qty, 0)} units across {cart.length} line items ({taxMode === 'inclusive' ? 'Tax Inclusive' : 'Tax Exclusive'})
+              {/* Tax Mode Switcher */}
+              <div className="flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 text-xs shrink-0 w-full sm:w-auto max-w-full overflow-x-auto">
+                <button
+                  type="button"
+                  onClick={() => handleToggleTaxMode('inclusive')}
+                  className={`flex-1 sm:flex-initial px-2.5 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap ${
+                    taxMode === 'inclusive'
+                      ? 'bg-white text-[#4338CA] shadow-sm'
+                      : 'text-slate-600 hover:text-[#0F172A]'
+                  }`}
+                  title="Selling price already includes GST"
+                >
+                  Tax Incl.
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleToggleTaxMode('exclusive')}
+                  className={`flex-1 sm:flex-initial px-2.5 py-1.5 rounded-xl font-bold transition-all whitespace-nowrap ${
+                    taxMode === 'exclusive'
+                      ? 'bg-white text-[#4338CA] shadow-sm'
+                      : 'text-slate-600 hover:text-[#0F172A]'
+                  }`}
+                  title="Add GST on top of item base price"
+                >
+                  Tax Excl.
+                </button>
+              </div>
+            </div>
+
+            {/* 1-Tap Visual Product Grid */}
+            {loadingProducts ? (
+              <div className="p-16 bg-white rounded-2xl border border-slate-200 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-[#4338CA]" />
+                <span>Loading store products...</span>
+              </div>
+            ) : storeProducts.length === 0 ? (
+              <div className="p-12 bg-white rounded-2xl border border-slate-200 text-center space-y-3">
+                <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA] mx-auto">
+                  <Package className="w-6 h-6" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-sm font-bold text-[#0F172A]">No products in your store catalog yet</h3>
+                  <p className="text-xs text-slate-500">
+                    Add products in Product Master to enable 1-tap visual counter billing.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onNavigateToProducts}
+                  className="px-4 py-2 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-sm"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Go to Product Master</span>
+                </button>
+              </div>
+            ) : gridProducts.length === 0 ? (
+              <div className="p-12 bg-white rounded-2xl border border-slate-200 text-center space-y-2.5">
+                <p className="text-xs text-slate-500">
+                  No products found in {selectedCategory === '__ALL__' ? 'catalog' : `"${selectedCategory}"`}
+                  {searchInput.trim() ? ` matching "${searchInput.trim()}"` : ''}.
+                </p>
+                <div className="flex items-center justify-center gap-2">
+                  {selectedCategory !== '__ALL__' && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCategory('__ALL__')}
+                      className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
+                    >
+                      Show All Items
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setCustomItemModal(true)}
+                    className="px-3 py-1.5 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Custom Item</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div
+                className={
+                  isSidebarCollapsed
+                    ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3'
+                    : 'grid grid-cols-2 sm:grid-cols-3 gap-3'
+                }
+              >
+                {gridProducts.map((p) => {
+                  const inCartQty = cartQtyMap.get(p.id) || 0;
+                  const priceNum = Number(p.selling_price) || 0;
+                  const initialChar = (p.name || 'P').trim().charAt(0).toUpperCase();
+                  const fallbackBadgeStyle = getProductInitialStyle(p.name || 'P');
+                  const isOutOfStock = p.stock_qty <= 0;
+
+                  return (
+                    <div
+                      key={p.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => addItemToCart(p)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          addItemToCart(p);
+                        }
+                      }}
+                      className={`group relative flex flex-col justify-between bg-white rounded-2xl border p-2.5 text-left transition-all active:scale-[0.98] cursor-pointer shadow-xs hover:shadow-md ${
+                        inCartQty > 0
+                          ? 'border-[#0D9488] ring-1 ring-teal-200'
+                          : 'border-slate-200 hover:border-[#4338CA]'
+                      }`}
+                    >
+                      {/* Top-right Live Quantity Badge */}
+                      {inCartQty > 0 && (
+                        <span className="absolute top-2 right-2 z-10 px-2 py-0.5 rounded-full bg-[#0D9488] text-white text-xs font-extrabold font-mono shadow-sm">
+                          x{inCartQty}
+                        </span>
+                      )}
+
+                      {/* Top-left Low/Out Stock Indicator */}
+                      {isOutOfStock && (
+                        <span className="absolute top-2 left-2 z-10 px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-[9px] font-bold">
+                          Out
+                        </span>
+                      )}
+
+                      {/* Centered 1000x1000 Studio Square Image Frame */}
+                      <div className="w-full aspect-square bg-white rounded-xl p-2 flex items-center justify-center overflow-hidden border border-slate-100 mb-2">
+                        {p.image_url ? (
+                          <img
+                            src={p.image_url}
+                            alt={p.name}
+                            loading="lazy"
+                            className="w-full h-full object-contain"
+                          />
+                        ) : (
+                          <div
+                            className={`w-16 h-16 rounded-2xl border flex flex-col items-center justify-center ${fallbackBadgeStyle}`}
+                          >
+                            <span className="text-xl font-black leading-none">{initialChar}</span>
+                            <Package className="w-3.5 h-3.5 opacity-70 mt-0.5" />
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Product Title & Bottom Price + 40x40 Plus Button */}
+                      <div className="space-y-1.5">
+                        <p className="text-sm font-semibold text-[#0F172A] line-clamp-2 leading-snug min-h-[2.5rem]">
+                          {p.name}
+                        </p>
+                        <div className="flex items-end justify-between gap-2 pt-0.5">
+                          <div className="min-w-0">
+                            <span className="text-lg font-extrabold text-[#0F172A] font-mono leading-none block">
+                              ₹{Number.isInteger(priceNum) ? priceNum : priceNum.toFixed(2)}
+                            </span>
+                            <span className="text-[10px] text-slate-500 font-mono">
+                              {p.stock_qty} {p.unit || 'pcs'} • {p.gst_rate || 0}%
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              addItemToCart(p);
+                            }}
+                            aria-label={`Add ${p.name}`}
+                            className="w-10 h-10 bg-[#0D9488] hover:bg-[#0F766E] text-white rounded-xl flex items-center justify-center shrink-0 shadow-xs transition-colors"
+                          >
+                            <Plus className="w-5 h-5 stroke-[2.5]" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* ================= RIGHT-HAND TOUCH BILLING CART & PAY & PRINT BILL ================= */}
+        <div className="w-full lg:w-[340px] xl:w-[360px] shrink-0 bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 sm:p-4 space-y-3.5 lg:sticky lg:top-[73px]">
+          {/* Cart Header & Hold / Clear Actions */}
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-sm font-bold text-[#0F172A]">Active Bill</span>
+              <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-[#4338CA] border border-indigo-100 text-[11px] font-bold font-mono">
+                {cart.reduce((a, b) => a + b.qty, 0)} qty
               </span>
-              <div className="flex items-center gap-3">
+            </div>
+            {cart.length > 0 && (
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handleHoldCurrentBill}
-                  className="text-[#4338CA] hover:text-[#3730A3] flex items-center gap-1 font-bold transition-colors"
+                  className="text-[#4338CA] hover:bg-indigo-50 px-2 py-1 rounded-lg flex items-center gap-1 text-xs font-bold transition-colors"
                   title="Hold / park current bill and bill next customer"
                 >
-                  <PauseCircle className="w-3.5 h-3.5" /> Hold Bill
+                  <PauseCircle className="w-3.5 h-3.5" />
+                  <span>Hold</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleClearCart}
-                  className="text-rose-600 hover:underline flex items-center gap-1 font-medium"
+                  className="text-rose-600 hover:bg-rose-50 px-2 py-1 rounded-lg flex items-center gap-1 text-xs font-semibold transition-colors"
                 >
-                  <RotateCcw className="w-3 h-3" /> Clear Active Bill
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Clear</span>
                 </button>
               </div>
+            )}
+          </div>
+
+          {/* Bill Metadata Strip (Editable Bill / Invoice # & Bill Date) */}
+          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-600 mb-0.5">
+                Bill / Invoice #
+              </label>
+              <input
+                type="text"
+                value={billNumber}
+                onChange={(e) => setBillNumber(e.target.value)}
+                placeholder="INV-2026-0001"
+                className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs text-[#0F172A] font-mono font-bold focus:outline-none focus:border-[#4338CA]"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-600 mb-0.5">
+                Bill Date
+              </label>
+              <input
+                type="date"
+                value={billDate}
+                onChange={(e) => setBillDate(e.target.value)}
+                className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs text-[#0F172A] font-mono font-bold focus:outline-none focus:border-[#4338CA]"
+              />
+            </div>
+          </div>
+
+          {/* Cart Items Scroll List with Touch +/- Buttons */}
+          {cart.length === 0 ? (
+            <div className="py-8 px-4 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60">
+              <p className="text-xs font-medium text-slate-500">
+                Tap any product card or scan a barcode to start billing.
+              </p>
+            </div>
+          ) : (
+            <div className="max-h-[260px] overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
+              {cart.map((item) => {
+                const itemImageUrl =
+                  item.image_url ||
+                  (item.product_id
+                    ? storeProducts.find((sp) => sp.id === item.product_id)?.image_url
+                    : null);
+
+                return (
+                  <div
+                    key={item.cart_id}
+                    className="p-2.5 flex items-center justify-between gap-2 hover:bg-slate-50/70 transition-colors"
+                  >
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <div className="w-11 h-11 aspect-square bg-white border border-slate-200 rounded-lg p-1 overflow-hidden flex items-center justify-center shrink-0">
+                        {itemImageUrl ? (
+                          <img
+                            src={itemImageUrl}
+                            alt={item.name}
+                            className="w-full h-full object-contain"
+                          />
+                        ) : (
+                          <Package className="w-4 h-4 text-slate-400" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold text-[#0F172A] truncate">
+                          {item.name}
+                        </p>
+                        <p className="text-[10px] text-slate-500 font-mono">
+                          ₹{item.price.toFixed(2)} • GST {item.gst_rate}%
+                        </p>
+                        <p className="text-xs font-extrabold text-[#4338CA] font-mono">
+                          ₹{item.line_total.toFixed(2)}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* 36x36px Touch Quantity Stepper + Remove */}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => updateItemQty(item.cart_id, item.qty - 1)}
+                        aria-label={`Decrease quantity for ${item.name}`}
+                        className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-[#0F172A] font-bold border border-slate-200 active:scale-95 transition-all"
+                      >
+                        <Minus className="w-4 h-4" />
+                      </button>
+                      <span className="w-6 text-center text-xs font-extrabold font-mono text-[#0F172A]">
+                        {item.qty}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => updateItemQty(item.cart_id, item.qty + 1)}
+                        aria-label={`Increase quantity for ${item.name}`}
+                        className="w-9 h-9 rounded-xl bg-indigo-50 hover:bg-indigo-100 flex items-center justify-center text-[#4338CA] font-bold border border-indigo-200 active:scale-95 transition-all"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeItemFromCart(item.cart_id)}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 transition-colors ml-0.5"
+                        title="Remove Item"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
-        </div>
 
-        {/* ================= RIGHT 5 COLS: CUSTOMER, TOTALS & PAYMENT ================= */}
-        <div className="lg:col-span-5 min-w-0 w-full max-w-full space-y-4">
-          <div className="p-4 sm:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-5">
-            {/* Bill Metadata Strip (Bill / Invoice # & Bill Date) */}
-            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] uppercase font-bold text-slate-700 tracking-wider flex items-center gap-1.5">
-                  <FileText className="w-3.5 h-3.5 text-[#4338CA]" />
-                  <span>Bill Metadata</span>
-                </span>
-                <span className="text-[10px] font-mono text-slate-500">Backdating & override enabled</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
-                    Bill / Invoice #
-                  </label>
-                  <input
-                    type="text"
-                    value={billNumber}
-                    onChange={(e) => setBillNumber(e.target.value)}
-                    placeholder="e.g. INV-2026-0001"
-                    className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 font-mono font-bold focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
-                    Bill Date
-                  </label>
-                  <input
-                    type="date"
-                    value={billDate}
-                    onChange={(e) => setBillDate(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-900 font-mono font-bold focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA]"
-                  />
-                </div>
-              </div>
+          {/* Customer Inputs & B2B GST Details */}
+          <div className="space-y-2 pt-1 border-t border-slate-100">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">
+                Customer Details
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowGstFields((prev) => !prev)}
+                className="text-[11px] font-bold text-[#4338CA] hover:text-[#3730A3] transition-colors"
+              >
+                {showGstFields ? '− Hide GST' : '+ Add GST Details'}
+              </button>
             </div>
-
-            {/* Customer Inputs & B2B GST Details */}
-            <div className="space-y-3 pb-4 border-b border-slate-200">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">
-                  Customer Details (Optional)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowGstFields((prev) => !prev)}
-                  className="text-[11px] font-bold text-nivo-indigo hover:text-nivo-indigoHover flex items-center gap-1 transition-colors"
-                >
-                  {showGstFields ? '− Hide GST Details' : '+ Add GST Bill Details'}
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div className="relative">
-                  <User className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                  <input
-                    type="text"
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="Customer Name"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-2 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-                  />
-                </div>
-
-                <div className="relative">
-                  <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                  <input
-                    type="tel"
-                    maxLength={10}
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, ''))}
-                    placeholder="10-digit Mobile"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-2 py-2 text-xs text-slate-900 font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-                  />
-                </div>
-              </div>
-
-              {/* B2B GST Customer Details Toggle */}
-              {showGstFields && (
-                <div className="space-y-2 pt-2 border-t border-slate-100 animate-in fade-in duration-150">
-                  <div className="relative">
-                    <Building2 className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                    <input
-                      type="text"
-                      maxLength={15}
-                      value={customerGstin}
-                      onChange={(e) => handleGstinChange(e.target.value)}
-                      placeholder="Customer GSTIN (15-digit uppercase)"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-900 font-mono uppercase placeholder:normal-case placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-                    />
-                    {isSearchingGstin && (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#4338CA] absolute right-3 top-2.5" />
-                    )}
-                  </div>
-
-                  <div className="relative">
-                    <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                    <input
-                      type="text"
-                      value={customerAddress}
-                      onChange={(e) => setCustomerAddress(e.target.value)}
-                      placeholder="Billing Address (e.g. Shop 4, Market Yard, City)"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-2 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Calculations Breakdown */}
-            <div className="space-y-2 text-xs text-slate-600">
-              <div className="flex justify-between">
-                <span className="text-slate-500">
-                  {taxMode === 'inclusive' ? 'Subtotal (Gross):' : 'Taxable Subtotal:'}
-                </span>
-                <span className="font-mono text-slate-900">
-                  ₹{(taxMode === 'inclusive' ? rawSubtotal : taxableSubtotal).toFixed(2)}
-                </span>
-              </div>
-
-              {/* Discount Input */}
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">Flat Discount (₹):</span>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="relative">
+                <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
                 <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={discountInput}
-                  onChange={(e) =>
-                    setDiscountInput(e.target.value === '' ? '' : parseFloat(e.target.value))
-                  }
-                  placeholder="0"
-                  className="w-20 text-right bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-900 font-mono focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                  type="text"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="Customer Name"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-2 py-2 text-xs text-[#0F172A] placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
                 />
               </div>
 
-              <div className="flex justify-between">
-                <span className="text-slate-500">
-                  Total GST ({taxMode === 'inclusive' ? 'Embedded' : 'Added'}):
-                </span>
-                <span className="font-mono text-[#0D9488] font-semibold">+₹{totalGst.toFixed(2)}</span>
+              <div className="relative">
+                <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                <input
+                  type="tel"
+                  maxLength={10}
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, ''))}
+                  placeholder="10-digit Mobile"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-2 py-2 text-xs text-[#0F172A] font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                />
               </div>
             </div>
 
-            {/* Grand Total Display */}
-            <div className="p-4 rounded-xl bg-indigo-50/70 border border-indigo-100">
-              <div className="flex items-baseline justify-between">
-                <span className="text-xs font-bold text-indigo-900 uppercase tracking-wider">
-                  Grand Total:
-                </span>
-                <div className="text-right">
-                  <span className="text-3xl font-black text-[#0F172A] font-mono tracking-tight">
-                    ₹{grandTotal.toLocaleString('en-IN')}
-                  </span>
-                  <p className="text-[10px] text-indigo-700 font-medium">Net Payable Amount</p>
+            {showGstFields && (
+              <div className="space-y-2 pt-1">
+                <div className="relative">
+                  <Building2 className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                  <input
+                    type="text"
+                    maxLength={15}
+                    value={customerGstin}
+                    onChange={(e) => handleGstinChange(e.target.value)}
+                    placeholder="Customer GSTIN (15-digit uppercase)"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-7 py-2 text-xs text-[#0F172A] font-mono uppercase placeholder:normal-case placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                  />
+                  {isSearchingGstin && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#4338CA] absolute right-2.5 top-2.5" />
+                  )}
+                </div>
+
+                <div className="relative">
+                  <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                  <input
+                    type="text"
+                    value={customerAddress}
+                    onChange={(e) => setCustomerAddress(e.target.value)}
+                    placeholder="Billing Address"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-2 py-2 text-xs text-[#0F172A] placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                  />
                 </div>
               </div>
+            )}
+          </div>
+
+          {/* Totals Breakdown: Subtotal, GST (CGST+SGST), Discount, Total */}
+          <div className="space-y-1.5 pt-2 border-t border-slate-200 text-xs">
+            <div className="flex justify-between">
+              <span className="text-slate-500">Subtotal</span>
+              <span className="font-mono font-semibold text-[#0F172A]">
+                ₹{(taxMode === 'inclusive' ? rawSubtotal : taxableSubtotal).toFixed(2)}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">GST (CGST+SGST)</span>
+              <span className="font-mono font-semibold text-[#0D9488]">
+                +₹{totalGst.toFixed(2)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500">Discount (₹)</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={discountInput === '' ? '' : String(discountInput)}
+                onChange={(e) => {
+                  const cleaned = e.target.value.replace(/[^0-9.]/g, '');
+                  setDiscountInput(cleaned === '' ? '' : parseFloat(cleaned) || 0);
+                }}
+                placeholder="0"
+                className="w-20 text-right bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs text-[#0F172A] font-mono focus:outline-none focus:border-[#4338CA] focus:bg-white"
+              />
+            </div>
+            <div className="flex items-baseline justify-between pt-2 border-t border-slate-100">
+              <span className="text-sm font-bold text-[#0F172A]">Total</span>
+              <span className="text-2xl font-black text-[#0F172A] font-mono">
+                ₹{grandTotal.toLocaleString('en-IN')}
+              </span>
+            </div>
+          </div>
+
+          {/* Payment Mode Toggle Pills (Cash, UPI, Card + Udhar Khata) */}
+          <div className="space-y-2">
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                { id: 'Cash', label: 'Cash', icon: Banknote },
+                { id: 'UPI', label: 'UPI', icon: Smartphone },
+                { id: 'Card', label: 'Card', icon: CreditCard },
+              ].map((mode) => {
+                const Icon = mode.icon;
+                const isSelected = paymentMode === mode.id;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => setPaymentMode(mode.id as any)}
+                    className={`flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl border text-xs font-bold transition-all ${
+                      isSelected
+                        ? 'bg-[#4338CA] text-white border-[#4338CA] shadow-xs'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{mode.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Dispatch Preference Selector & A4 Print Checkbox */}
-            <div className="space-y-2 pb-2">
-              <span className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider block">
-                Bill Action on Save:
-              </span>
-              <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setDispatchPref('both')}
-                  className={`py-1.5 rounded-lg font-bold transition-all text-center ${dispatchPref === 'both'
-                    ? 'bg-white text-[#4338CA] shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                >
-                  Both / Modal
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDispatchPref('print')}
-                  className={`py-1.5 rounded-lg font-bold transition-all text-center ${dispatchPref === 'print'
-                    ? 'bg-white text-[#4338CA] shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                >
-                  Auto-Print
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDispatchPref('whatsapp')}
-                  className={`py-1.5 rounded-lg font-bold transition-all text-center ${dispatchPref === 'whatsapp'
-                    ? 'bg-white text-[#0D9488] shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                >
-                  Auto-WhatsApp
-                </button>
-              </div>
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setPaymentMode('Udhar Khata')}
+                className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 transition-all ${
+                  paymentMode === 'Udhar Khata'
+                    ? 'bg-amber-50 text-amber-800 border-amber-400'
+                    : 'bg-white text-slate-500 border-slate-200 hover:text-slate-800'
+                }`}
+              >
+                <BookOpen className="w-3 h-3" />
+                <span>Udhar Khata</span>
+              </button>
 
-              {/* Print in A4 format checkbox */}
-              <label className="flex items-center gap-2 pt-1 cursor-pointer select-none">
+              <label className="flex items-center gap-1.5 cursor-pointer select-none text-[11px] font-semibold text-slate-700">
                 <input
                   type="checkbox"
                   checked={printA4Format}
                   onChange={(e) => setPrintA4Format(e.target.checked)}
                   className="rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA]"
                 />
-                <span className="text-xs font-semibold text-slate-800">
-                  Print bill in A4 format (instead of 58mm Thermal)
-                </span>
+                <span>Print in A4</span>
               </label>
             </div>
 
-            {/* Payment Mode Selector */}
-            <div className="space-y-2">
-              <span className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">
-                Select Payment Mode:
-              </span>
-              <div className="grid grid-cols-2 gap-2">
-                {[
-                  { id: 'UPI', label: 'UPI', icon: Smartphone },
-                  { id: 'Cash', label: 'Cash', icon: Banknote },
-                  { id: 'Card', label: 'Card / POS', icon: CreditCard },
-                  { id: 'Udhar Khata', label: 'Udhar Khata', icon: BookOpen },
-                ].map((mode) => {
-                  const Icon = mode.icon;
-                  const isSelected = paymentMode === mode.id;
-                  return (
-                    <button
-                      key={mode.id}
-                      type="button"
-                      onClick={() => setPaymentMode(mode.id as any)}
-                      className={`flex items-center gap-2 p-2.5 rounded-xl border text-xs font-bold transition-all ${isSelected
-                        ? 'bg-teal-50 text-[#0D9488] border-teal-500 shadow-sm'
-                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                        }`}
-                    >
-                      <Icon className="w-4 h-4 shrink-0" />
-                      <span>{mode.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Deposit Into Bank Account selector for UPI and Card / POS */}
             {(paymentMode === 'UPI' || paymentMode === 'Card') && bankAccounts.length > 0 && (
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-1.5 text-slate-700 font-bold text-[11px] shrink-0">
+              <div className="p-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-1 text-slate-700 font-bold text-[10px] shrink-0">
                   <Landmark className="w-3.5 h-3.5 text-[#4338CA]" />
-                  <span>Deposit Into:</span>
+                  <span>Bank:</span>
                 </div>
                 <select
                   value={selectedBankAccountLabel}
                   onChange={(e) => setSelectedBankAccountLabel(e.target.value)}
-                  className="bg-white border border-slate-200 text-slate-800 text-[11px] font-semibold rounded-lg px-2.5 py-1 focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA] max-w-[220px] truncate"
+                  className="bg-white border border-slate-200 text-slate-800 text-[11px] font-semibold rounded-lg px-2 py-1 focus:outline-none focus:border-[#4338CA] max-w-[190px] truncate"
                 >
                   {bankAccounts.map((acc) => {
                     const label = `${acc.bank_name} - ••••${acc.account_number.slice(-4)}`;
@@ -1500,31 +1897,110 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                 </select>
               </div>
             )}
+          </div>
 
-            {/* Generate & Save Bill Button: Primary #4338CA */}
+          {/* Action Selector (Print vs Modal vs WhatsApp) */}
+          <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 text-[11px]">
             <button
-              onClick={handleGenerateAndSaveBill}
-              disabled={isProcessing || cart.length === 0}
-              className="w-full py-3.5 px-4 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-md hover:shadow-lg disabled:opacity-50"
+              type="button"
+              onClick={() => setDispatchPref('print')}
+              className={`py-1 rounded-lg font-bold transition-all text-center ${
+                dispatchPref === 'print' ? 'bg-white text-[#4338CA] shadow-xs' : 'text-slate-600'
+              }`}
             >
-              {isProcessing ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Processing & Saving Bill...</span>
-                </>
-              ) : (
-                <>
-                  <Receipt className="w-4 h-4" />
-                  <span>Generate & Save Bill (₹{grandTotal})</span>
-                  <span className="ml-1 text-[10px] font-mono font-medium opacity-80 bg-white/20 px-1.5 py-0.5 rounded tracking-normal lowercase">
-                    (Enter)
-                  </span>
-                </>
-              )}
+              Auto-Print
+            </button>
+            <button
+              type="button"
+              onClick={() => setDispatchPref('both')}
+              className={`py-1 rounded-lg font-bold transition-all text-center ${
+                dispatchPref === 'both' ? 'bg-white text-[#4338CA] shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              Preview
+            </button>
+            <button
+              type="button"
+              onClick={() => setDispatchPref('whatsapp')}
+              className={`py-1 rounded-lg font-bold transition-all text-center ${
+                dispatchPref === 'whatsapp' ? 'bg-white text-[#0D9488] shadow-xs' : 'text-slate-600'
+              }`}
+            >
+              WhatsApp
             </button>
           </div>
+
+          {/* Primary Full-Width PAY & PRINT BILL Button */}
+          <button
+            type="button"
+            onClick={handleGenerateAndSaveBill}
+            disabled={isProcessing || cart.length === 0}
+            className="w-full min-h-[54px] px-4 rounded-xl bg-[#0D9488] hover:bg-teal-700 text-white text-base font-bold flex items-center justify-center gap-2 transition-all shadow-md hover:shadow-lg disabled:opacity-50"
+          >
+            {isProcessing ? (
+              <>
+                <Loader2 className="w-5 h-5 animate-spin" />
+                <span>Saving &amp; Printing...</span>
+              </>
+            ) : (
+              <>
+                <Printer className="w-5 h-5" />
+                <span>PAY &amp; PRINT BILL</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
+
+      {/* ================= MODAL: LIVE CAMERA BARCODE SCANNER ================= */}
+      {cameraScannerOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-800/40 backdrop-blur-sm">
+          <div className="relative w-full max-w-md bg-white border border-slate-200 rounded-3xl p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+              <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
+                <Camera className="w-4 h-4 text-[#0D9488]" />
+                <span>Live Barcode Scanner</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCameraScannerOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {cameraScannerError ? (
+              <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{cameraScannerError}</span>
+              </div>
+            ) : (
+              <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-slate-100 border border-slate-200">
+                <video
+                  ref={cameraVideoRef}
+                  playsInline
+                  muted
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute inset-6 border-2 border-dashed border-[#0D9488] rounded-xl pointer-events-none" />
+              </div>
+            )}
+
+            <p className="text-xs text-slate-600 text-center">{cameraScannerHint}</p>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setCameraScannerOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+              >
+                Close Scanner
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ================= MODAL: QUICK CUSTOM ITEM ================= */}
       {customItemModal && (
