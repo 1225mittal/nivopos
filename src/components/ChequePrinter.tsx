@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Printer,
   CheckCircle2,
@@ -308,7 +309,7 @@ export const ChequePrinter: React.FC<ChequePrinterProps> = ({
   }, [parsedAmount]);
 
   const { line1: wordsLine1, line2: wordsLine2 } = useMemo(() => {
-    return splitWordsIntoTwoLines(amountWords, 48);
+    return splitWordsIntoTwoLines(amountWords, 38);
   }, [amountWords]);
 
   // Format Cheque Date into 8 spaced digits (DD MM YYYY)
@@ -359,25 +360,22 @@ export const ChequePrinter: React.FC<ChequePrinterProps> = ({
     }
   };
 
-  // Print Cheque Leaf
+  // Print Cheque Leaf via #nivo-print-root React Portal
   const handlePrint = () => {
     const nowIso = new Date().toISOString();
     setPrintedAt(nowIso);
-
-    // Apply class to body for print styles
-    document.body.classList.add('printing-cheque');
-
-    const cleanup = () => {
-      document.body.classList.remove('printing-cheque');
-      window.removeEventListener('afterprint', cleanup);
-    };
-
-    window.addEventListener('afterprint', cleanup);
     window.print();
-
-    // Fallback cleanup
-    setTimeout(cleanup, 2000);
   };
+
+  // Ensure any legacy body class is cleared on close/unmount
+  useEffect(() => {
+    if (!isOpen) {
+      document.body.classList.remove('printing-cheque');
+    }
+    return () => {
+      document.body.classList.remove('printing-cheque');
+    };
+  }, [isOpen]);
 
   // Confirm and Save Payment to database
   const handleSavePayment = async () => {
@@ -975,7 +973,7 @@ export const ChequePrinter: React.FC<ChequePrinterProps> = ({
 
               {/* Payee Name */}
               <div
-                className="absolute font-bold text-xs uppercase tracking-wide text-black"
+                className="absolute font-bold text-[11px] sm:text-xs uppercase tracking-wide text-black max-w-[78%] truncate leading-tight"
                 style={{
                   left: `${(baseCoords.payee.x + (cal.payee_x || 0)) / 2.02}%`,
                   top: `${(baseCoords.payee.y + (cal.payee_y || 0)) / 0.92}%`,
@@ -984,9 +982,9 @@ export const ChequePrinter: React.FC<ChequePrinterProps> = ({
                 {payeeName ? `*** ${payeeName.trim()} ***` : <span className="text-slate-300">*** PAYEE NAME ***</span>}
               </div>
 
-              {/* Amount in Words Line 1 */}
+              {/* Amount in Words Line 1 (bounded left of the rupee amount box) */}
               <div
-                className="absolute font-semibold text-xs tracking-wide text-black max-w-[50%]"
+                className="absolute font-semibold text-[11px] sm:text-xs leading-snug tracking-wide text-black max-w-[54%] truncate"
                 style={{
                   left: `${(baseCoords.wordsLine1.x + (cal.words_x || 0)) / 2.02}%`,
                   top: `${(baseCoords.wordsLine1.y + (cal.words_y || 0)) / 0.92}%`,
@@ -995,9 +993,9 @@ export const ChequePrinter: React.FC<ChequePrinterProps> = ({
                 {wordsLine1 ? `*** ${wordsLine1}` : <span className="text-slate-300">*** Amount in words line 1</span>}
               </div>
 
-              {/* Amount in Words Line 2 */}
+              {/* Amount in Words Line 2 (strictly bounded left of the 73.2% rupee amount box) */}
               <div
-                className="absolute font-semibold text-xs tracking-wide text-black max-w-[65%]"
+                className="absolute font-semibold text-[11px] sm:text-xs leading-snug tracking-wide text-black max-w-[58%] truncate"
                 style={{
                   left: `${(baseCoords.wordsLine2.x + (cal.words_x || 0)) / 2.02}%`,
                   top: `${(baseCoords.wordsLine2.y + (cal.words_y || 0)) / 0.92}%`,
@@ -1008,7 +1006,7 @@ export const ChequePrinter: React.FC<ChequePrinterProps> = ({
 
               {/* Amount in Figures (Rupee Box) */}
               <div
-                className="absolute font-bold text-sm tracking-wider text-black bg-white/70 px-2 py-0.5 border border-slate-400/60"
+                className="absolute font-bold text-xs sm:text-sm tracking-wide text-black bg-white/85 px-1.5 sm:px-2 py-0.5 border border-slate-400/60 whitespace-nowrap"
                 style={{
                   left: `${(baseCoords.amount.x + (cal.amount_x || 0)) / 2.02}%`,
                   top: `${(baseCoords.amount.y + (cal.amount_y || 0)) / 0.92}%`,
@@ -1095,131 +1093,138 @@ export const ChequePrinter: React.FC<ChequePrinterProps> = ({
         </div>
       </div>
 
-      {/* 
-        ACTUAL PRINT AREA: #cheque-print-area
-        Rendered with exact millimeter positioning for 202mm x 92mm leaf.
-        Only visible when window.print() is triggered with body.printing-cheque.
+      {/*
+        ACTUAL PRINT SHEET PORTAL (#nivo-print-root -> .cheque-print-sheet)
+        Mounted directly under document.body and strictly hidden on screen via @media screen.
+        Automatically removed when modal closes or unmounts.
       */}
-      <div id="cheque-print-area" aria-hidden="true">
-        {/* A/C PAYEE ONLY */}
-        {isAcPayee && (
-          <div
-            style={{
-              position: 'absolute',
-              left: `${baseCoords.acPayee.x + (cal.ac_payee_x || 0)}mm`,
-              top: `${baseCoords.acPayee.y + (cal.ac_payee_y || 0)}mm`,
-              transform: 'rotate(-12deg)',
-              borderTop: '1.5pt solid #000000',
-              borderBottom: '1.5pt solid #000000',
-              padding: '1mm 2mm',
-              fontFamily: "'Courier New', Courier, monospace",
-              fontWeight: 'bold',
-              fontSize: '10pt',
-              letterSpacing: '1pt',
-              color: '#000000',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            A/C PAYEE ONLY
-          </div>
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <div id="nivo-print-root">
+            <style>{`@page { size: 202mm 92mm; margin: 0; }`}</style>
+            <div id="cheque-print-area" className="cheque-print-sheet print-only" aria-hidden="true">
+              {/* A/C PAYEE ONLY */}
+              {isAcPayee && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: `${baseCoords.acPayee.x + (cal.ac_payee_x || 0)}mm`,
+                    top: `${baseCoords.acPayee.y + (cal.ac_payee_y || 0)}mm`,
+                    transform: 'rotate(-12deg)',
+                    borderTop: '1.5pt solid #000000',
+                    borderBottom: '1.5pt solid #000000',
+                    padding: '1mm 2mm',
+                    fontFamily: "'Courier New', Courier, monospace",
+                    fontWeight: 'bold',
+                    fontSize: '10pt',
+                    letterSpacing: '1pt',
+                    color: '#000000',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  A/C PAYEE ONLY
+                </div>
+              )}
+
+              {/* Date Digits (DD MM YYYY) */}
+              <div
+                style={{
+                  position: 'absolute',
+                  left: `${baseCoords.date.x + (cal.date_x || 0)}mm`,
+                  top: `${baseCoords.date.y + (cal.date_y || 0)}mm`,
+                  display: 'flex',
+                  gap: '1.5mm',
+                  fontFamily: "'Courier New', Courier, monospace",
+                  fontWeight: 'bold',
+                  fontSize: '11pt',
+                  color: '#000000',
+                }}
+              >
+                {dateDigits.map((digit, idx) => (
+                  <span
+                    key={idx}
+                    style={{
+                      display: 'inline-block',
+                      width: '3.6mm',
+                      textAlign: 'center',
+                    }}
+                  >
+                    {digit}
+                  </span>
+                ))}
+              </div>
+
+              {/* Payee Name */}
+              <div
+                style={{
+                  position: 'absolute',
+                  left: `${baseCoords.payee.x + (cal.payee_x || 0)}mm`,
+                  top: `${baseCoords.payee.y + (cal.payee_y || 0)}mm`,
+                  fontFamily: "'Courier New', Courier, monospace",
+                  fontWeight: 'bold',
+                  fontSize: '11pt',
+                  color: '#000000',
+                  whiteSpace: 'nowrap',
+                  textTransform: 'uppercase',
+                }}
+              >
+                {payeeName ? `*** ${payeeName.trim()} ***` : ''}
+              </div>
+
+              {/* Words Line 1 */}
+              <div
+                style={{
+                  position: 'absolute',
+                  left: `${baseCoords.wordsLine1.x + (cal.words_x || 0)}mm`,
+                  top: `${baseCoords.wordsLine1.y + (cal.words_y || 0)}mm`,
+                  fontFamily: "'Courier New', Courier, monospace",
+                  fontWeight: 'bold',
+                  fontSize: '10.5pt',
+                  color: '#000000',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {wordsLine1 ? `*** ${wordsLine1}` : ''}
+              </div>
+
+              {/* Words Line 2 */}
+              <div
+                style={{
+                  position: 'absolute',
+                  left: `${baseCoords.wordsLine2.x + (cal.words_x || 0)}mm`,
+                  top: `${baseCoords.wordsLine2.y + (cal.words_y || 0)}mm`,
+                  fontFamily: "'Courier New', Courier, monospace",
+                  fontWeight: 'bold',
+                  fontSize: '10.5pt',
+                  color: '#000000',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {wordsLine2 ? `${wordsLine2} ***` : wordsLine1 ? '***' : ''}
+              </div>
+
+              {/* Amount in Figures */}
+              <div
+                style={{
+                  position: 'absolute',
+                  left: `${baseCoords.amount.x + (cal.amount_x || 0)}mm`,
+                  top: `${baseCoords.amount.y + (cal.amount_y || 0)}mm`,
+                  fontFamily: "'Courier New', Courier, monospace",
+                  fontWeight: 'bold',
+                  fontSize: '12pt',
+                  letterSpacing: '0.5pt',
+                  color: '#000000',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {parsedAmount > 0
+                  ? `₹ ${parsedAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} /-`
+                  : ''}
+              </div>
+            </div>
+          </div>,
+          document.body
         )}
-
-        {/* Date Digits (DD MM YYYY) */}
-        <div
-          style={{
-            position: 'absolute',
-            left: `${baseCoords.date.x + (cal.date_x || 0)}mm`,
-            top: `${baseCoords.date.y + (cal.date_y || 0)}mm`,
-            display: 'flex',
-            gap: '1.5mm',
-            fontFamily: "'Courier New', Courier, monospace",
-            fontWeight: 'bold',
-            fontSize: '11pt',
-            color: '#000000',
-          }}
-        >
-          {dateDigits.map((digit, idx) => (
-            <span
-              key={idx}
-              style={{
-                display: 'inline-block',
-                width: '3.6mm',
-                textAlign: 'center',
-              }}
-            >
-              {digit}
-            </span>
-          ))}
-        </div>
-
-        {/* Payee Name */}
-        <div
-          style={{
-            position: 'absolute',
-            left: `${baseCoords.payee.x + (cal.payee_x || 0)}mm`,
-            top: `${baseCoords.payee.y + (cal.payee_y || 0)}mm`,
-            fontFamily: "'Courier New', Courier, monospace",
-            fontWeight: 'bold',
-            fontSize: '11pt',
-            color: '#000000',
-            whiteSpace: 'nowrap',
-            textTransform: 'uppercase',
-          }}
-        >
-          {payeeName ? `*** ${payeeName.trim()} ***` : ''}
-        </div>
-
-        {/* Words Line 1 */}
-        <div
-          style={{
-            position: 'absolute',
-            left: `${baseCoords.wordsLine1.x + (cal.words_x || 0)}mm`,
-            top: `${baseCoords.wordsLine1.y + (cal.words_y || 0)}mm`,
-            fontFamily: "'Courier New', Courier, monospace",
-            fontWeight: 'bold',
-            fontSize: '10.5pt',
-            color: '#000000',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {wordsLine1 ? `*** ${wordsLine1}` : ''}
-        </div>
-
-        {/* Words Line 2 */}
-        <div
-          style={{
-            position: 'absolute',
-            left: `${baseCoords.wordsLine2.x + (cal.words_x || 0)}mm`,
-            top: `${baseCoords.wordsLine2.y + (cal.words_y || 0)}mm`,
-            fontFamily: "'Courier New', Courier, monospace",
-            fontWeight: 'bold',
-            fontSize: '10.5pt',
-            color: '#000000',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {wordsLine2 ? `${wordsLine2} ***` : wordsLine1 ? '***' : ''}
-        </div>
-
-        {/* Amount in Figures */}
-        <div
-          style={{
-            position: 'absolute',
-            left: `${baseCoords.amount.x + (cal.amount_x || 0)}mm`,
-            top: `${baseCoords.amount.y + (cal.amount_y || 0)}mm`,
-            fontFamily: "'Courier New', Courier, monospace",
-            fontWeight: 'bold',
-            fontSize: '12pt',
-            letterSpacing: '0.5pt',
-            color: '#000000',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {parsedAmount > 0
-            ? `₹ ${parsedAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} /-`
-            : ''}
-        </div>
-      </div>
     </div>
   );
 };

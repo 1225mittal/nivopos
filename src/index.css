@@ -68,9 +68,23 @@
   border: 1px solid #e2e8f0;
 }
 
-/* Dedicated React Portal Print Container (#nivo-print-root) */
-#nivo-print-root {
+/* Strictly hide print-only containers (#nivo-print-root, .print-only, .cheque-print-sheet) on screen */
+#nivo-print-root,
+.print-only,
+.cheque-print-sheet,
+#cheque-print-area {
   display: none !important;
+  visibility: hidden !important;
+}
+
+@media screen {
+  #nivo-print-root,
+  .print-only,
+  .cheque-print-sheet,
+  #cheque-print-area {
+    display: none !important;
+    visibility: hidden !important;
+  }
 }
 
 @media print {
@@ -85,13 +99,14 @@
   }
 
   /* Hide everything else completely from layout flow (never visibility: hidden) */
-  body:not(.printing-cheque) > *:not(#nivo-print-root) {
+  body > *:not(#nivo-print-root) {
     display: none !important;
   }
 
-  /* Show ONLY the single active invoice portal container */
-  body:not(.printing-cheque) #nivo-print-root {
+  /* Show ONLY the active #nivo-print-root portal container */
+  #nivo-print-root {
     display: block !important;
+    visibility: visible !important;
     position: static !important;
     width: 100% !important;
     margin: 0 !important;
@@ -100,6 +115,21 @@
     color: #000000 !important;
     box-shadow: none !important;
     border: none !important;
+  }
+
+  /* CTS-2010 Cheque Print Sheet inside #nivo-print-root */
+  #nivo-print-root .cheque-print-sheet,
+  .cheque-print-sheet {
+    display: block !important;
+    visibility: visible !important;
+    position: fixed !important;
+    inset: 0 !important;
+    width: 202mm !important;
+    height: 92mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
   }
 
   /* A4 Tax Invoice wrapper inside #nivo-print-root (@page has margin: 0 so Chrome headers are suppressed) */
@@ -137,15 +167,6 @@
     box-shadow: none !important;
     font-family: 'Courier New', Courier, monospace !important;
     background: #ffffff !important;
-  }
-
-  /* CTS-2010 Cheque Printer Compatibility */
-  body.printing-cheque > * {
-    visibility: hidden;
-  }
-  body.printing-cheque #cheque-print-area,
-  body.printing-cheque #cheque-print-area * {
-    visibility: visible !important;
   }
 
   .no-print {
