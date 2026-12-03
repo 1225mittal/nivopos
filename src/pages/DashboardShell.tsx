@@ -184,9 +184,13 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   };
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#F4F6F9] text-slate-800 flex flex-col justify-between selection:bg-indigo-500/20 selection:text-indigo-700">
+    <div
+      className={`w-full max-w-full overflow-x-hidden bg-[#F4F6F9] text-slate-800 flex flex-col justify-between selection:bg-indigo-500/20 selection:text-indigo-700 ${
+        activeTab === 'pos' ? 'min-h-screen md:h-dvh md:overflow-hidden' : 'min-h-screen'
+      }`}
+    >
       {/* ================= 1. CLEAN TOP HEADER ================= */}
-      <header className="w-full max-w-full overflow-hidden border-b border-slate-200 bg-white sticky top-0 z-40 px-3 sm:px-6 py-2.5 shadow-xs">
+      <header className="w-full max-w-full overflow-hidden border-b border-slate-200 bg-white sticky top-0 z-40 px-3 sm:px-6 py-2.5 shadow-xs shrink-0">
         <div className="flex items-center justify-between gap-2 sm:gap-4 min-w-0">
           {/* Left: Mobile/Desktop Sidebar Toggle + Store Brand */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
@@ -274,10 +278,11 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         <aside
           className={`
             fixed md:sticky top-0 md:top-[57px] left-0 z-50 md:z-30
-            h-screen md:h-[calc(100vh-57px)] shrink-0
+            h-screen shrink-0
             bg-white border-r border-slate-200
             flex flex-col justify-between
             transition-all duration-200 ease-in-out
+            ${activeTab === 'pos' ? 'md:h-full' : 'md:h-[calc(100vh-57px)]'}
             ${isMobileDrawerOpen ? 'translate-x-0 w-56' : '-translate-x-full md:translate-x-0'}
             ${isSidebarOpen ? 'md:w-44' : 'md:w-0 md:overflow-hidden md:border-r-0'}
           `}
@@ -541,8 +546,10 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
 
         {/* ================= 3. MAIN ACTIVE VIEW ================= */}
         <main
-          className={`flex-1 w-full min-w-0 max-w-full overflow-y-auto overflow-x-hidden ${
-            activeTab === 'pos' ? 'p-2.5 sm:p-4 lg:p-5' : 'p-3 sm:p-6 lg:p-8'
+          className={`flex-1 w-full min-w-0 max-w-full overflow-x-hidden ${
+            activeTab === 'pos'
+              ? 'p-2.5 sm:p-3 lg:p-4 md:h-full md:min-h-0 md:overflow-hidden flex flex-col'
+              : 'p-3 sm:p-6 lg:p-8 overflow-y-auto'
           }`}
         >
           {activeTab === 'pos' && (
@@ -597,7 +604,11 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       </div>
 
       {/* ================= FOOTER ================= */}
-      <footer className="w-full max-w-full border-t border-slate-200 bg-white py-3 px-3 text-center text-[11px] text-slate-500">
+      <footer
+        className={`w-full max-w-full border-t border-slate-200 bg-white py-3 px-3 text-center text-[11px] text-slate-500 shrink-0 ${
+          activeTab === 'pos' ? 'md:hidden' : ''
+        }`}
+      >
         Nivo POS • Module 3 (Counter POS Billing, Product Master & Sales History) • Multi-Tenant Active
       </footer>
     </div>
