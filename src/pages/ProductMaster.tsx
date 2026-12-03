@@ -19,11 +19,19 @@ import {
   Layers2,
   Globe,
   Check,
+  ExternalLink,
+  ClipboardPaste,
+  Wand2,
+  Sparkles,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Product } from '../types';
 import { uploadToR2 } from '../lib/r2Upload';
-import { standardizeProductImage } from '../utils/standardizeProductImage';
+import {
+  standardizeProductImage,
+  ensureWebDecodableImage,
+  StandardizedProductImageResult,
+} from '../utils/standardizeProductImage';
 
 interface WebImageCandidate {
   title: string;
@@ -32,7 +40,43 @@ interface WebImageCandidate {
   width: number | null;
   height: number | null;
   source: string;
+  domain?: string;
+  isPool?: boolean;
 }
+
+interface PastedStudioPreview {
+  standardized: StandardizedProductImageResult;
+  sourceLabel: string;
+}
+
+const cleanProductSearchQuery = (rawName: string): string => {
+  return rawName
+    .replace(/\s*@\s*\d+(?:\.\d+)?\s*(?:mrp|rs|inr)?/gi, '')
+    .replace(/\b(?:mrp|g\/p)\b[:\s-]*(?:\d+(?:\.\d+)?)?/gi, '')
+    .replace(/[|•]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+};
+
+const normalizeProductName = (rawName: string): string => {
+  return cleanProductSearchQuery(rawName)
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+};
+
+const formatRetailSourceLabel = (domain?: string, source?: string): string => {
+  const haystack = `${domain || ''} ${source || ''}`.toLowerCase();
+  if (haystack.includes('bigbasket') || haystack.includes('bbassets')) return 'BigBasket';
+  if (haystack.includes('blinkit') || haystack.includes('grofers')) return 'Blinkit';
+  if (haystack.includes('zepto')) return 'Zepto';
+  if (haystack.includes('jiomart')) return 'JioMart';
+  if (haystack.includes('amazon')) return 'Amazon.in';
+  if (haystack.includes('flipkart')) return 'Flipkart';
+  if (haystack.includes('1mg')) return '1mg';
+  return (domain || source || 'Web').replace(/^www\./i, '');
+};
 
 export interface ProductMasterProps {
   currentUser: any;
@@ -94,6 +138,8 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
   const [lowStockAlert, setLowStockAlert] = useState<string>('10');
   const [imageUrl, setImageUrl] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadStatusLabel, setUploadStatusLabel] = useState<string | null>(null);
+  const [removeBgStudioWhite, setRemoveBgStudioWhite] = useState(false);
   const [imageStandardizedNote, setImageStandardizedNote] = useState<string | null>(null);
 
   // Find Web Image Modal State
@@ -103,10 +149,16 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
   const [webSearchQuery, setWebSearchQuery] = useState('');
   const [webSearchBarcode, setWebSearchBarcode] = useState('');
   const [webSearchLoading, setWebSearchLoading] = useState(false);
+  const [poolCandidates, setPoolCandidates] = useState<WebImageCandidate[]>([]);
   const [webSearchCandidates, setWebSearchCandidates] = useState<WebImageCandidate[]>([]);
   const [webSearchMissingApiKey, setWebSearchMissingApiKey] = useState(false);
+  const [webSearchQuotaExhausted, setWebSearchQuotaExhausted] = useState(false);
+  const [webSearchHasQueriedApi, setWebSearchHasQueriedApi] = useState(false);
   const [webSearchError, setWebSearchError] = useState<string | null>(null);
-  const [selectedWebCandidateUrl, setSelectedWebCandidateUrl] = useState<string | null>(null);
+  const [selectedCandidate, setSelectedCandidate] = useState<WebImageCandidate | null>(null);
+  const [pastedUrlInput, setPastedUrlInput] = useState('');
+  const [pastingLoading, setPastingLoading] = useState(false);
+  const [pastedPreview, setPastedPreview] = useState<PastedStudioPreview | null>(null);
   const [savingWebImage, setSavingWebImage] = useState(false);
 
   const [saving, setSaving] = useState(false);
@@ -210,15 +262,28 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
     setModalOpen(true);
   };
 
-  // Standardize manual/camera product photo to 1000x1000 WebP before uploading to Cloudflare R2
+  // Standardize manual/camera product photo (with optional Studio White BG removal) before uploading to R2
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     setUploadingImage(true);
     setImageStandardizedNote(null);
+    setUploadStatusLabel(
+      removeBgStudioWhite ? 'Removing background (Studio White)...' : 'Standardizing to 1000×1000...'
+    );
+
     try {
-      const standardized = await standardizeProductImage(file);
+      let workingBlob: Blob = file;
+
+      if (removeBgStudioWhite) {
+        const decodableBlob = await ensureWebDecodableImage(file);
+        const { removeBackground } = await import('@imgly/background-removal');
+        workingBlob = await removeBackground(decodableBlob);
+      }
+
+      setUploadStatusLabel('Packing 1000×1000 WebP...');
+      const standardized = await standardizeProductImage(workingBlob);
       const ext = standardized.mimeType === 'image/jpeg' ? 'jpg' : 'webp';
       const baseName =
         file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9._-]/g, '_') || 'product';
@@ -226,6 +291,7 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
         type: standardized.mimeType,
       });
 
+      setUploadStatusLabel('Uploading to R2...');
       const { publicUrl, fileKey } = await uploadToR2({
         file: stdFile,
         storeId: currentUser.id,
@@ -233,7 +299,8 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
       });
       setImageUrl(publicUrl || fileKey);
       setImageStandardizedNote(
-        `Auto-sized to 1000×1000 ${ext === 'webp' ? 'WebP' : 'JPEG'} (${standardized.sizeKB} KB)`
+        `Auto-sized to 1000×1000 ${ext === 'webp' ? 'WebP' : 'JPEG'} (${standardized.sizeKB} KB)${removeBgStudioWhite ? ' • Studio White Cutout' : ''
+        }`
       );
     } catch (err: any) {
       console.error('[ProductMaster] Error standardizing/uploading product image:', err);
@@ -243,10 +310,86 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
       });
     } finally {
       setUploadingImage(false);
+      setUploadStatusLabel(null);
     }
   };
 
-  // Execute web product image search
+  // Query Step 1: Zero-cost Shared Nivo POS R2 Pool (public.global_product_images)
+  const fetchSharedPoolImages = async (
+    queryText: string,
+    barcodeText: string
+  ): Promise<WebImageCandidate[]> => {
+    const cleanBarcode = barcodeText.trim();
+    const normName = normalizeProductName(queryText);
+    if (!cleanBarcode && !normName) return [];
+
+    try {
+      let poolQuery = supabase.from('global_product_images').select('*').limit(8);
+      if (cleanBarcode && normName) {
+        poolQuery = poolQuery.or(`barcode.eq.${cleanBarcode},normalized_name.eq.${normName}`);
+      } else if (cleanBarcode) {
+        poolQuery = poolQuery.eq('barcode', cleanBarcode);
+      } else {
+        poolQuery = poolQuery.eq('normalized_name', normName);
+      }
+
+      const { data, error } = await poolQuery;
+      if (error || !Array.isArray(data)) return [];
+
+      const seen = new Set<string>();
+      const mapped: WebImageCandidate[] = [];
+      for (const row of data) {
+        const url = String(row?.image_url || '').trim();
+        if (!url || seen.has(url)) continue;
+        seen.add(url);
+        mapped.push({
+          title: queryText || row.normalized_name || 'Nivo Studio Product Image',
+          imageUrl: url,
+          thumbnailUrl: url,
+          width: 1000,
+          height: 1000,
+          source: String(row?.source || 'Nivo Studio Pool'),
+          domain: String(row?.source || 'Nivo Studio Pool'),
+          isPool: true,
+        });
+      }
+      return mapped;
+    } catch {
+      return [];
+    }
+  };
+
+  // Upsert standardized image into shared Nivo Studio Pool for future ₹0 reuse across stores
+  const saveToSharedPool = async (
+    barcodeText: string,
+    productNameText: string,
+    r2ImageUrl: string,
+    sourceLabel: string
+  ) => {
+    const cleanBarcode = barcodeText.trim() || null;
+    const normName = normalizeProductName(productNameText);
+    if (!r2ImageUrl || (!cleanBarcode && !normName)) return;
+
+    try {
+      const payload = {
+        barcode: cleanBarcode,
+        normalized_name: normName || cleanBarcode || 'product',
+        image_url: r2ImageUrl,
+        source: sourceLabel || 'Web',
+      };
+      const { error } = await supabase
+        .from('global_product_images')
+        .upsert(payload, { onConflict: cleanBarcode ? 'barcode' : 'normalized_name' });
+
+      if (error) {
+        await supabase.from('global_product_images').insert(payload);
+      }
+    } catch (poolErr) {
+      console.warn('[ProductMaster] Shared pool cache note:', poolErr);
+    }
+  };
+
+  // Execute Step 2: Indian Quick-Commerce & E-Commerce Web Search via Serper
   const executeWebImageSearch = async (queryText: string, barcodeText: string) => {
     const cleanQuery = queryText.trim();
     const cleanBarcode = barcodeText.trim();
@@ -257,7 +400,9 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
 
     setWebSearchLoading(true);
     setWebSearchError(null);
-    setSelectedWebCandidateUrl(null);
+    setSelectedCandidate(null);
+    setPastedPreview(null);
+    setWebSearchHasQueriedApi(true);
 
     try {
       const res = await fetch('/api/search-product-images', {
@@ -275,68 +420,188 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
 
       setWebSearchCandidates(Array.isArray(data.candidates) ? data.candidates : []);
       setWebSearchMissingApiKey(Boolean(data.missingApiKey));
+      setWebSearchQuotaExhausted(Boolean(data.quotaExhausted));
     } catch (err: any) {
       console.error('[ProductMaster] Web image search error:', err);
-      setWebSearchError(err?.message || 'Failed to fetch web product images.');
+      setWebSearchError(err?.message || 'Failed to fetch quick-commerce product images.');
       setWebSearchCandidates([]);
     } finally {
       setWebSearchLoading(false);
     }
   };
 
-  // Open Find Web Image Modal from product row or Edit Product modal
-  const openWebSearchModal = (product: Product | null, fromEditModal = false) => {
-    const initialQuery = product ? product.name || '' : name.trim();
+  // Open Find Studio Image Modal from product row or Edit Product modal
+  const openWebSearchModal = async (product: Product | null, fromEditModal = false) => {
+    const rawName = product ? product.name || '' : name.trim();
+    const initialQuery = cleanProductSearchQuery(rawName);
     const initialBarcode = product ? product.barcode || '' : barcode.trim();
 
     setWebSearchTargetProduct(product);
     setWebSearchFromEditModal(fromEditModal);
     setWebSearchQuery(initialQuery);
     setWebSearchBarcode(initialBarcode);
+    setPoolCandidates([]);
     setWebSearchCandidates([]);
     setWebSearchMissingApiKey(false);
+    setWebSearchQuotaExhausted(false);
+    setWebSearchHasQueriedApi(false);
     setWebSearchError(null);
-    setSelectedWebCandidateUrl(null);
+    setSelectedCandidate(null);
+    setPastedUrlInput('');
+    setPastedPreview(null);
     setWebSearchModalOpen(true);
 
-    if (initialQuery.trim() || initialBarcode.trim()) {
-      void executeWebImageSearch(initialQuery, initialBarcode);
+    if (!initialQuery && !initialBarcode) return;
+
+    setWebSearchLoading(true);
+    const poolMatches = await fetchSharedPoolImages(initialQuery || rawName, initialBarcode);
+    if (poolMatches.length > 0) {
+      setPoolCandidates(poolMatches);
+      setSelectedCandidate(poolMatches[0]);
+      setWebSearchLoading(false);
+      // Zero API calls when pool matches! User can still click "Search E-Commerce" if needed.
+      return;
+    }
+
+    await executeWebImageSearch(initialQuery || rawName, initialBarcode);
+  };
+
+  // Step 3: Process pasted clipboard image OR external image URL -> 1000x1000 preview
+  const processPastedBlobForPreview = async (blob: Blob, sourceLabel: string) => {
+    setPastingLoading(true);
+    setWebSearchError(null);
+    try {
+      const standardized = await standardizeProductImage(blob);
+      setPastedPreview({ standardized, sourceLabel });
+      setSelectedCandidate(null);
+    } catch (err: any) {
+      setWebSearchError(err?.message || 'Could not decode pasted image.');
+    } finally {
+      setPastingLoading(false);
     }
   };
 
-  // Confirm selected web image: proxy download -> 1000x1000 WebP -> R2 upload -> scoped DB update
+  const handleLoadPastedImageUrl = async (urlToLoad?: string) => {
+    const targetUrl = (urlToLoad ?? pastedUrlInput).trim();
+    if (!targetUrl || (!targetUrl.startsWith('https://') && !targetUrl.startsWith('http://'))) {
+      setWebSearchError('Paste a valid http:// or https:// image URL, or press Ctrl+V with a copied image.');
+      return;
+    }
+
+    setPastingLoading(true);
+    setWebSearchError(null);
+    try {
+      const proxyRes = await fetch(`/api/proxy-image?url=${encodeURIComponent(targetUrl)}`);
+      if (!proxyRes.ok) {
+        const errBody = await proxyRes.json().catch(() => null);
+        throw new Error(errBody?.error || `Failed to fetch URL image (HTTP ${proxyRes.status}).`);
+      }
+      const rawBlob = await proxyRes.blob();
+      const standardized = await standardizeProductImage(rawBlob);
+      setPastedPreview({ standardized, sourceLabel: 'Pasted URL' });
+      setSelectedCandidate(null);
+    } catch (err: any) {
+      setWebSearchError(err?.message || 'Failed to load image from pasted URL.');
+    } finally {
+      setPastingLoading(false);
+    }
+  };
+
+  const handleModalPaste = async (e: React.ClipboardEvent) => {
+    const items = Array.from(e.clipboardData?.items || []);
+    const imageItem = items.find((item) => item.type.startsWith('image/'));
+    if (imageItem) {
+      e.preventDefault();
+      const file = imageItem.getAsFile();
+      if (file) {
+        await processPastedBlobForPreview(file, 'Clipboard Image');
+      }
+      return;
+    }
+
+    const pastedText = e.clipboardData?.getData('text')?.trim() || '';
+    if (pastedText.startsWith('https://') || pastedText.startsWith('http://')) {
+      setPastedUrlInput(pastedText);
+      if (e.target instanceof HTMLInputElement && e.target.dataset.pasteInput === 'true') {
+        e.preventDefault();
+        await handleLoadPastedImageUrl(pastedText);
+      }
+    }
+  };
+
+  // Persist confirmed 1000x1000 WebP (or Pool R2 URL) to R2, public.products (scoped by store_id), & global_product_images
   const handleConfirmAndSaveWebImage = async () => {
-    if (!selectedWebCandidateUrl || !currentUser?.id) return;
+    if ((!selectedCandidate && !pastedPreview) || !currentUser?.id) return;
 
     setSavingWebImage(true);
     setWebSearchError(null);
 
     try {
-      const proxyUrl = `/api/proxy-image?url=${encodeURIComponent(selectedWebCandidateUrl)}`;
-      const proxyRes = await fetch(proxyUrl);
-      if (!proxyRes.ok) {
-        const errBody = await proxyRes.json().catch(() => null);
-        throw new Error(
-          errBody?.error || `Failed to download selected web image (HTTP ${proxyRes.status}).`
-        );
-      }
-
-      const rawBlob = await proxyRes.blob();
-      const standardized = await standardizeProductImage(rawBlob);
-      const ext = standardized.mimeType === 'image/jpeg' ? 'jpg' : 'webp';
       const labelSource =
         webSearchTargetProduct?.name || webSearchQuery || webSearchBarcode || 'product';
-      const slug = labelSource.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 40) || 'product';
-      const stdFile = new File([standardized.blob], `${slug}-1000x1000.${ext}`, {
-        type: standardized.mimeType,
-      });
+      const barcodeForPool = webSearchTargetProduct?.barcode || webSearchBarcode || '';
+      let finalUrl = '';
+      let savedSizeKB: number | null = null;
+      let savedExt: 'webp' | 'jpg' = 'webp';
 
-      const { publicUrl, fileKey } = await uploadToR2({
-        file: stdFile,
-        storeId: currentUser.id,
-        folder: 'products',
-      });
-      const finalUrl = publicUrl || fileKey;
+      if (selectedCandidate?.isPool && !pastedPreview) {
+        // Save R2 Pool URL straight to public.products without re-downloading or re-uploading
+        finalUrl = selectedCandidate.imageUrl;
+      } else {
+        let standardized: StandardizedProductImageResult;
+        let sourceLabel = 'Web';
+
+        if (pastedPreview) {
+          standardized = pastedPreview.standardized;
+          sourceLabel = pastedPreview.sourceLabel;
+        } else if (selectedCandidate) {
+          sourceLabel = formatRetailSourceLabel(selectedCandidate.domain, selectedCandidate.source);
+          let proxyRes = await fetch(
+            `/api/proxy-image?url=${encodeURIComponent(selectedCandidate.imageUrl)}`
+          );
+
+          // Fallback to thumbnailUrl if origin blocks hotlinking full imageUrl
+          if (
+            !proxyRes.ok &&
+            selectedCandidate.thumbnailUrl &&
+            selectedCandidate.thumbnailUrl !== selectedCandidate.imageUrl
+          ) {
+            proxyRes = await fetch(
+              `/api/proxy-image?url=${encodeURIComponent(selectedCandidate.thumbnailUrl)}`
+            );
+          }
+
+          if (!proxyRes.ok) {
+            const errBody = await proxyRes.json().catch(() => null);
+            throw new Error(
+              errBody?.error ||
+              `Failed to download selected web image (HTTP ${proxyRes.status}). Try another tile or paste an image below.`
+            );
+          }
+
+          const rawBlob = await proxyRes.blob();
+          standardized = await standardizeProductImage(rawBlob);
+        } else {
+          throw new Error('No image selected.');
+        }
+
+        savedExt = standardized.mimeType === 'image/jpeg' ? 'jpg' : 'webp';
+        savedSizeKB = standardized.sizeKB;
+        const slug = labelSource.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 40) || 'product';
+        const stdFile = new File([standardized.blob], `${slug}-1000x1000.${savedExt}`, {
+          type: standardized.mimeType,
+        });
+
+        const { publicUrl, fileKey } = await uploadToR2({
+          file: stdFile,
+          storeId: currentUser.id,
+          folder: 'products',
+        });
+        finalUrl = publicUrl || fileKey;
+
+        // Share into public.global_product_images for future ₹0 hits across stores
+        await saveToSharedPool(barcodeForPool, labelSource, finalUrl, sourceLabel);
+      }
 
       if (webSearchTargetProduct?.id) {
         const { data: updatedRow, error: updErr } = await supabase
@@ -361,17 +626,18 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
       if (webSearchFromEditModal) {
         setImageUrl(finalUrl);
         setImageStandardizedNote(
-          `Auto-sized to 1000×1000 ${ext === 'webp' ? 'WebP' : 'JPEG'} (${standardized.sizeKB} KB)`
+          savedSizeKB
+            ? `Auto-sized to 1000×1000 ${savedExt === 'webp' ? 'WebP' : 'JPEG'} (${savedSizeKB} KB)`
+            : 'Linked from Nivo Studio R2 Pool (1000×1000)'
         );
       }
 
       setWebSearchModalOpen(false);
       setFeedback({
         type: 'success',
-        message:
-          standardized.mimeType === 'image/jpeg'
-            ? `Saved 1000×1000 JPEG image (${standardized.sizeKB} KB)`
-            : `Saved 1000×1000 WebP image (${standardized.sizeKB} KB)`,
+        message: savedSizeKB
+          ? `Saved 1000×1000 ${savedExt === 'jpg' ? 'JPEG' : 'WebP'} image (${savedSizeKB} KB)`
+          : 'Saved 1000×1000 image from Nivo Studio R2 Pool',
       });
       setTimeout(() => setFeedback(null), 4000);
     } catch (err: any) {
@@ -688,11 +954,10 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
       {/* Notifications */}
       {feedback && (
         <div
-          className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
-            feedback.type === 'success'
-              ? 'bg-teal-50 border-teal-200 text-[#0D9488]'
-              : 'bg-rose-50 border-rose-200 text-rose-700'
-          }`}
+          className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${feedback.type === 'success'
+            ? 'bg-teal-50 border-teal-200 text-[#0D9488]'
+            : 'bg-rose-50 border-rose-200 text-rose-700'
+            }`}
         >
           {feedback.type === 'success' ? (
             <CheckCircle2 className="w-4 h-4 shrink-0 text-[#0D9488]" />
@@ -981,11 +1246,10 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                       {/* STOCK QTY */}
                       <td className="px-4 py-3 text-right font-mono font-bold">
                         <span
-                          className={`inline-block px-2.5 py-1 rounded-lg text-[11px] ${
-                            isLowStock
-                              ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                              : 'bg-slate-100 text-slate-800 border border-slate-200'
-                          }`}
+                          className={`inline-block px-2.5 py-1 rounded-lg text-[11px] ${isLowStock
+                            ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                            : 'bg-slate-100 text-slate-800 border border-slate-200'
+                            }`}
                         >
                           {prod.stock_qty} {(prod.unit || 'PCS').toUpperCase()}
                         </span>
@@ -1100,7 +1364,7 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                         {uploadingImage ? (
                           <>
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            <span>Standardizing & Uploading...</span>
+                            <span>{uploadStatusLabel || 'Standardizing & Uploading...'}</span>
                           </>
                         ) : (
                           <>
@@ -1137,6 +1401,17 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                         </button>
                       )}
                     </div>
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-700 font-medium cursor-pointer select-none pt-0.5">
+                      <input
+                        type="checkbox"
+                        checked={removeBgStudioWhite}
+                        onChange={(e) => setRemoveBgStudioWhite(e.target.checked)}
+                        disabled={uploadingImage}
+                        className="w-3.5 h-3.5 rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA]"
+                      />
+                      <Wand2 className="w-3 h-3 text-[#4338CA]" />
+                      <span>Remove Background (Studio White)</span>
+                    </label>
                     <p className="text-[10px] text-[#0D9488] font-medium">
                       {imageStandardizedNote || 'Auto-sized to 1000×1000 WebP (48px white padding)'}
                     </p>
@@ -1385,18 +1660,23 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
           </div>
         </div>
       )}
-      {/* ================= MODAL: FIND WEB PRODUCT IMAGE ================= */}
+      {/* ================= MODAL: FIND STUDIO PRODUCT IMAGE ================= */}
       {webSearchModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-800/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-3xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+        <div
+          onPaste={handleModalPaste}
+          className="fixed inset-0 z-50 bg-slate-800/40 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-3xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <div className="min-w-0">
                 <h3 className="text-base font-bold text-[#0F172A] flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-[#4338CA] shrink-0" />
-                  <span>Find Web Product Image</span>
+                  <Sparkles className="w-4 h-4 text-[#4338CA] shrink-0" />
+                  <span>Find Studio Image</span>
                 </h3>
                 <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                  {webSearchTargetProduct?.name || name || 'Clean internal codes and select a clean product shot (saved as 1000×1000 WebP)'}
+                  {webSearchTargetProduct?.name ||
+                    name ||
+                    'Shared Studio Pool + Indian Quick-Commerce Packshots (1000×1000 WebP)'}
                 </p>
               </div>
               <button
@@ -1409,8 +1689,8 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto space-y-4">
-              {/* Editable Search Bar */}
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-4">
+              {/* Editable Search Bar (Pre-cleaned of @ MRP / G/P codes) */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -1424,7 +1704,7 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                     type="text"
                     value={webSearchQuery}
                     onChange={(e) => setWebSearchQuery(e.target.value)}
-                    placeholder="Edit product query (e.g., Amul Butter 500g)..."
+                    placeholder="Edit product name (e.g., Amul Butter 500g)..."
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs text-[#0F172A] placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
                   />
                 </div>
@@ -1438,7 +1718,7 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                 <button
                   type="submit"
                   disabled={webSearchLoading || savingWebImage}
-                  className="px-4 py-2 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-50 shrink-0"
+                  className="px-4 py-2 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-50 shrink-0 whitespace-nowrap"
                 >
                   {webSearchLoading ? (
                     <>
@@ -1447,19 +1727,29 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                     </>
                   ) : (
                     <>
-                      <Search className="w-3.5 h-3.5" />
-                      <span>Search</span>
+                      <Globe className="w-3.5 h-3.5" />
+                      <span>Search E-Commerce</span>
                     </>
                   )}
                 </button>
               </form>
 
-              {webSearchMissingApiKey && (
+              {(webSearchMissingApiKey || webSearchQuotaExhausted) && (
                 <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
-                    <strong className="font-semibold">Serper Google Images key not configured:</strong>{' '}
-                    Showing barcode lookup results from OpenFoodFacts only. Add <code className="font-mono">SERPER_API_KEY</code> in Vercel environment variables for full India web search.
+                    {webSearchQuotaExhausted ? (
+                      <>
+                        <strong className="font-semibold">E-Commerce Search Quota Reached:</strong>{' '}
+                        Use <strong className="font-semibold">Search Google Images ↗</strong> and{' '}
+                        <strong className="font-semibold">Paste Image (Ctrl+V)</strong> below at ₹0 cost.
+                      </>
+                    ) : (
+                      <>
+                        <strong className="font-semibold">Serper API key not configured:</strong>{' '}
+                        Add <code className="font-mono">SERPER_API_KEY</code> in Vercel env for automatic Blinkit/BigBasket/Amazon.in search, or use the ₹0 Paste/Google Images bar below.
+                      </>
+                    )}
                   </span>
                 </div>
               )}
@@ -1471,94 +1761,259 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                 </div>
               )}
 
-              {webSearchLoading ? (
-                <div className="py-14 text-center text-xs text-slate-500 flex flex-col items-center gap-2">
-                  <Loader2 className="w-6 h-6 animate-spin text-[#4338CA]" />
-                  <span>Searching OpenFoodFacts & India retail imagery...</span>
-                </div>
-              ) : webSearchCandidates.length === 0 ? (
-                <div className="py-12 text-center border border-dashed border-slate-200 rounded-2xl bg-slate-50/60 space-y-1.5 px-4">
-                  <ImageIcon className="w-7 h-7 text-slate-300 mx-auto" />
-                  <p className="text-xs font-semibold text-[#0F172A]">No product images found</p>
-                  <p className="text-[11px] text-slate-500">
-                    Remove internal store codes (like G/P or @ 495 MRP) above and click Search again.
-                  </p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {webSearchCandidates.map((candidate) => {
-                    const isSelected = selectedWebCandidateUrl === candidate.imageUrl;
-                    const hasDimensions =
-                      typeof candidate.width === 'number' &&
-                      candidate.width > 0 &&
-                      typeof candidate.height === 'number' &&
-                      candidate.height > 0;
-                    const isHighRes =
-                      hasDimensions &&
-                      Math.min(candidate.width as number, candidate.height as number) >= 500;
+              {/* Step 1: Shared Nivo POS R2 Pool Matches */}
+              {poolCandidates.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-50 text-[#0D9488] border border-teal-200 text-[11px] font-bold">
+                      <Sparkles className="w-3 h-3" />
+                      <span>Instant • Nivo Studio Pool</span>
+                    </span>
+                    <span className="text-[10px] text-slate-500">
+                      Zero API credits • Click to select or search web above
+                    </span>
+                  </div>
 
-                    return (
-                      <button
-                        key={candidate.imageUrl}
-                        type="button"
-                        onClick={() => setSelectedWebCandidateUrl(candidate.imageUrl)}
-                        className={`group relative text-left flex flex-col gap-1.5 p-2 rounded-xl border transition-all bg-white ${
-                          isSelected
-                            ? 'border-[#4338CA] ring-2 ring-indigo-200 shadow-sm'
-                            : 'border-slate-200 hover:border-indigo-300'
-                        }`}
-                      >
-                        <div className="w-full aspect-square bg-white border border-slate-100 rounded-xl p-2 flex items-center justify-center overflow-hidden relative">
-                          <img
-                            src={candidate.thumbnailUrl || candidate.imageUrl}
-                            alt={candidate.title}
-                            onError={(e) => {
-                              const img = e.currentTarget;
-                              if (!img.dataset.proxied) {
-                                img.dataset.proxied = '1';
-                                img.src = `/api/proxy-image?url=${encodeURIComponent(candidate.imageUrl)}`;
-                              }
-                            }}
-                            className="w-full h-full object-contain"
-                          />
-                          {isSelected && (
-                            <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#4338CA] text-white flex items-center justify-center shadow-xs">
-                              <Check className="w-3 h-3" />
-                            </span>
-                          )}
-                        </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {poolCandidates.map((candidate) => {
+                      const isSelected =
+                        !pastedPreview &&
+                        selectedCandidate?.imageUrl === candidate.imageUrl &&
+                        Boolean(selectedCandidate?.isPool);
 
-                        <div className="flex items-center justify-between gap-1 flex-wrap">
-                          {hasDimensions ? (
-                            <span
-                              className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold border ${
-                                isHighRes
-                                  ? 'bg-teal-50 text-[#0D9488] border-teal-200'
-                                  : 'bg-amber-50 text-amber-700 border-amber-200'
-                              }`}
-                            >
-                              {isHighRes
-                                ? `${candidate.width}×${candidate.height}`
-                                : `Low Res • ${candidate.width}×${candidate.height}`}
+                      return (
+                        <button
+                          key={`pool-${candidate.imageUrl}`}
+                          type="button"
+                          onClick={() => {
+                            setSelectedCandidate(candidate);
+                            setPastedPreview(null);
+                          }}
+                          className={`group relative text-left flex flex-col gap-1.5 p-2 rounded-xl border transition-all bg-white ${isSelected
+                            ? 'border-[#0D9488] ring-2 ring-teal-200 shadow-sm'
+                            : 'border-slate-200 hover:border-teal-300'
+                            }`}
+                        >
+                          <div className="w-full aspect-square bg-white border border-slate-100 rounded-xl p-2 flex items-center justify-center overflow-hidden relative">
+                            <img
+                              src={candidate.imageUrl}
+                              alt={candidate.title}
+                              className="w-full h-full object-contain"
+                            />
+                            {isSelected && (
+                              <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#0D9488] text-white flex items-center justify-center shadow-xs">
+                                <Check className="w-3 h-3" />
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between gap-1 flex-wrap">
+                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-teal-50 text-[#0D9488] border border-teal-200 truncate max-w-full">
+                              Instant • Pool
                             </span>
-                          ) : (
-                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 truncate max-w-full">
-                              {candidate.source}
+                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                              1000×1000
                             </span>
-                          )}
-                        </div>
-
-                        <p className="text-[10px] text-slate-600 line-clamp-2 leading-snug">
-                          {candidate.title}
-                        </p>
-                      </button>
-                    );
-                  })}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
+
+              {/* Step 2: Quick-Commerce Web Packshots Grid */}
+              {webSearchLoading ? (
+                <div className="py-12 text-center text-xs text-slate-500 flex flex-col items-center gap-2">
+                  <Loader2 className="w-6 h-6 animate-spin text-[#4338CA]" />
+                  <span>Searching Blinkit, Zepto, BigBasket, JioMart & Amazon.in packshots...</span>
+                </div>
+              ) : webSearchCandidates.length > 0 ? (
+                <div className="space-y-2">
+                  {poolCandidates.length > 0 && (
+                    <p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
+                      Quick-Commerce & E-Commerce Results
+                    </p>
+                  )}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {webSearchCandidates.map((candidate) => {
+                      const isSelected =
+                        !pastedPreview &&
+                        !selectedCandidate?.isPool &&
+                        selectedCandidate?.imageUrl === candidate.imageUrl;
+                      const hasDimensions =
+                        typeof candidate.width === 'number' &&
+                        candidate.width > 0 &&
+                        typeof candidate.height === 'number' &&
+                        candidate.height > 0;
+                      const isHighRes =
+                        hasDimensions &&
+                        Math.min(candidate.width as number, candidate.height as number) >= 500;
+                      const sourceBadgeLabel = formatRetailSourceLabel(
+                        candidate.domain,
+                        candidate.source
+                      );
+
+                      return (
+                        <button
+                          key={candidate.imageUrl}
+                          type="button"
+                          onClick={() => {
+                            setSelectedCandidate(candidate);
+                            setPastedPreview(null);
+                          }}
+                          className={`group relative text-left flex flex-col gap-1.5 p-2 rounded-xl border transition-all bg-white ${isSelected
+                            ? 'border-[#4338CA] ring-2 ring-indigo-200 shadow-sm'
+                            : 'border-slate-200 hover:border-indigo-300'
+                            }`}
+                        >
+                          <div className="w-full aspect-square bg-white border border-slate-100 rounded-xl p-2 flex items-center justify-center overflow-hidden relative">
+                            <img
+                              src={candidate.thumbnailUrl || candidate.imageUrl}
+                              alt={candidate.title}
+                              onError={(e) => {
+                                const img = e.currentTarget;
+                                if (!img.dataset.proxied) {
+                                  img.dataset.proxied = '1';
+                                  img.src = `/api/proxy-image?url=${encodeURIComponent(
+                                    candidate.imageUrl
+                                  )}`;
+                                }
+                              }}
+                              className="w-full h-full object-contain"
+                            />
+                            {isSelected && (
+                              <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#4338CA] text-white flex items-center justify-center shadow-xs">
+                                <Check className="w-3 h-3" />
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center justify-between gap-1 flex-wrap">
+                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-50 text-[#4338CA] border border-indigo-200 truncate max-w-[90px]">
+                              {sourceBadgeLabel}
+                            </span>
+                            {hasDimensions && (
+                              <span
+                                className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold border ${isHighRes
+                                  ? 'bg-teal-50 text-[#0D9488] border-teal-200'
+                                  : 'bg-amber-50 text-amber-700 border-amber-200'
+                                  }`}
+                              >
+                                {isHighRes
+                                  ? `${candidate.width}×${candidate.height}`
+                                  : `Low • ${candidate.width}×${candidate.height}`}
+                              </span>
+                            )}
+                          </div>
+
+                          <p className="text-[10px] text-slate-600 line-clamp-2 leading-snug">
+                            {candidate.title}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : webSearchHasQueriedApi && poolCandidates.length === 0 ? (
+                <div className="py-8 text-center border border-dashed border-slate-200 rounded-2xl bg-slate-50/60 space-y-1.5 px-4">
+                  <ImageIcon className="w-7 h-7 text-slate-300 mx-auto" />
+                  <p className="text-xs font-semibold text-[#0F172A]">No quick-commerce images found</p>
+                  <p className="text-[11px] text-slate-500">
+                    Try simplifying the query above, or paste any product image / URL below.
+                  </p>
+                </div>
+              ) : null}
+
+              {/* Pasted Image Standardized 1000x1000 Preview */}
+              {pastedPreview && (
+                <div className="p-3 rounded-xl border-2 border-[#4338CA] bg-indigo-50/30 flex items-center gap-3">
+                  <div className="w-16 h-16 aspect-square bg-white border border-slate-200 rounded-xl p-1 flex items-center justify-center shrink-0 overflow-hidden">
+                    <img
+                      src={pastedPreview.standardized.dataUrl}
+                      alt="Pasted studio preview"
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="px-2 py-0.5 rounded-full bg-teal-50 text-[#0D9488] border border-teal-200 text-[10px] font-bold">
+                        Ready: 1000×1000 {pastedPreview.standardized.mimeType === 'image/jpeg' ? 'JPEG' : 'WebP'} • {pastedPreview.standardized.sizeKB} KB
+                      </span>
+                      <span className="text-[10px] font-semibold text-[#4338CA]">
+                        {pastedPreview.sourceLabel}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 mt-1">
+                      Selected for upload — click <strong className="text-[#0F172A]">Confirm &amp; Save (1000×1000)</strong> below.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPastedPreview(null)}
+                    className="p-1 text-slate-400 hover:text-rose-600"
+                    title="Discard pasted image"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+
+              {/* Step 3: Always-Visible ₹0 Paste & Google Images Fallback Bar */}
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#0F172A]">
+                    <ClipboardPaste className="w-3.5 h-3.5 text-[#4338CA]" />
+                    <span>Zero-Cost Fallback: Paste Image (Ctrl+V) or Image URL</span>
+                  </div>
+                  <a
+                    href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(
+                      (webSearchQuery || webSearchTargetProduct?.name || name || 'product') +
+                      ' india product'
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-[#4338CA] hover:underline"
+                  >
+                    <span>Search Google Images</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    data-paste-input="true"
+                    value={pastedUrlInput}
+                    onChange={(e) => setPastedUrlInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleLoadPastedImageUrl();
+                      }
+                    }}
+                    placeholder="Press Ctrl+V to paste a copied image or paste an https:// image URL..."
+                    className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-[#0F172A] placeholder-slate-400 focus:outline-none focus:border-[#4338CA]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleLoadPastedImageUrl()}
+                    disabled={pastingLoading || !pastedUrlInput.trim()}
+                    className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-[#0F172A] text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50 shrink-0"
+                  >
+                    {pastingLoading ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#4338CA]" />
+                        <span>Loading...</span>
+                      </>
+                    ) : (
+                      <span>Load URL</span>
+                    )}
+                  </button>
+                </div>
+              </div>
             </div>
 
-            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
               <span className="text-[11px] text-slate-500">
                 Standardized to <strong className="text-[#0F172A]">1000×1000 WebP</strong> on Cloudflare R2 before saving
               </span>
@@ -1574,18 +2029,18 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                 <button
                   type="button"
                   onClick={handleConfirmAndSaveWebImage}
-                  disabled={!selectedWebCandidateUrl || savingWebImage}
+                  disabled={(!selectedCandidate && !pastedPreview) || savingWebImage}
                   className="px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-50 transition-colors"
                 >
                   {savingWebImage ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Standardizing & Saving...</span>
+                      <span>Standardizing &amp; Saving...</span>
                     </>
                   ) : (
                     <>
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Confirm & Save (1000×1000)</span>
+                      <span>Confirm &amp; Save (1000×1000)</span>
                     </>
                   )}
                 </button>

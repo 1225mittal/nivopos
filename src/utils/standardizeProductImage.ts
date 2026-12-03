@@ -94,6 +94,36 @@ const dataUrlToBlob = (dataUrl: string, mimeType: string): Blob => {
 };
 
 /**
+ * Converts HEIC/HEIF mobile photos into browser-decodable JPEG Blobs;
+ * passes all other image Blobs through unchanged.
+ */
+export const ensureWebDecodableImage = async (input: File | Blob): Promise<Blob> => {
+  if (!input || input.size === 0) {
+    throw new Error('Selected product image is empty or unreadable.');
+  }
+
+  if (!isHeicOrHeif(input)) {
+    return input;
+  }
+
+  try {
+    const converted = await heic2any({
+      blob: input,
+      toType: 'image/jpeg',
+      quality: 0.9,
+    });
+    const resolvedBlob = Array.isArray(converted) ? converted[0] : converted;
+    if (!resolvedBlob || resolvedBlob.size === 0) {
+      throw new Error('HEIC conversion produced an empty image.');
+    }
+    return resolvedBlob;
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : 'Unknown HEIC conversion error';
+    throw new Error(`Could not convert HEIC/HEIF image (${detail}). Please try a JPEG/PNG photo.`);
+  }
+};
+
+/**
  * Standardizes any manually uploaded photo (including HEIC/HEIF) or web-fetched
  * product image into an exact 1000x1000px #FFFFFF square WebP (or JPEG fallback)
  * using contain fit inside a centered 904x904px inner box (48px padding all around).
@@ -101,29 +131,7 @@ const dataUrlToBlob = (dataUrl: string, mimeType: string): Blob => {
 export const standardizeProductImage = async (
   input: File | Blob
 ): Promise<StandardizedProductImageResult> => {
-  if (!input || input.size === 0) {
-    throw new Error('Selected product image is empty or unreadable.');
-  }
-
-  let workingBlob: Blob = input;
-
-  if (isHeicOrHeif(input)) {
-    try {
-      const converted = await heic2any({
-        blob: input,
-        toType: 'image/jpeg',
-        quality: 0.9,
-      });
-      const resolvedBlob = Array.isArray(converted) ? converted[0] : converted;
-      if (!resolvedBlob || resolvedBlob.size === 0) {
-        throw new Error('HEIC conversion produced an empty image.');
-      }
-      workingBlob = resolvedBlob;
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : 'Unknown HEIC conversion error';
-      throw new Error(`Could not convert HEIC/HEIF image (${detail}). Please try a JPEG/PNG photo.`);
-    }
-  }
+  const workingBlob = await ensureWebDecodableImage(input);
 
   const decoded = await decodeImageBlob(workingBlob);
 
