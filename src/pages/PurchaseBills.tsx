@@ -54,6 +54,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import QRCode from 'react-qr-code';
 import { supabase } from '../lib/supabase';
 import { uploadToR2 } from '../lib/r2Upload';
+import { convertToGroqJpeg } from '../utils/groqImageConverter';
 import { ChequePrinter } from '../components/ChequePrinter';
 import {
   StoreProfile,
@@ -164,6 +165,10 @@ interface SelectedFileInfo {
   previewUrl?: string;
   r2PublicUrl?: string;
   r2FileKey?: string;
+  groqDataUrl?: string;
+  width?: number;
+  height?: number;
+  sizeKB?: number;
 }
 
 interface PurchaseBillsProps {
@@ -302,16 +307,6 @@ export const reverseCalculateBuyExclTax = (
     const buyExclTax = buyInclTaxPerUnit / (discFactor * gstFactor);
     return Math.round(buyExclTax * 100) / 100;
   }
-};
-
-// Helper: Convert regular image file to base64 data URL
-const readFileAsDataUrl = (file: File): Promise<string> => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = (err) => reject(err);
-    reader.readAsDataURL(file);
-  });
 };
 
 // Helper: Render up to first 4 pages of a PDF file onto offscreen canvas at 1.5x scale
@@ -582,29 +577,49 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
             const blob = await res.blob();
             const uniqueId = crypto.randomUUID();
             const itemName = item.name || `bill-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.jpg`;
-            const file = new File([blob], itemName, {
+            const rawFile = new File([blob], itemName, {
               type: item.type || blob.type || 'image/jpeg',
             });
             const isPdf =
               item.type === 'application/pdf' || itemName.toLowerCase().endsWith('.pdf');
 
-            let previewUrl: string | undefined = undefined;
-            if (!isPdf) {
-              previewUrl = URL.createObjectURL(file);
+            if (isPdf) {
+              incomingFiles.push({
+                file: rawFile,
+                id: uniqueId,
+                name: itemName,
+                size: rawFile.size,
+                type: 'pdf',
+                r2PublicUrl: item.publicUrl,
+                r2FileKey: item.fileKey,
+              });
+            } else {
+              const converted = await convertToGroqJpeg(rawFile);
+              const jpegName = itemName.replace(/\.(heic|heif|png|webp|jpeg|jpg)$/i, '') + '.jpg';
+              const jpegFile = new File([converted.blob], jpegName, { type: 'image/jpeg' });
+              incomingFiles.push({
+                file: jpegFile,
+                id: uniqueId,
+                name: jpegName,
+                size: converted.blob.size,
+                type: 'image',
+                previewUrl: converted.dataUrl,
+                r2PublicUrl: item.publicUrl,
+                r2FileKey: item.fileKey,
+                groqDataUrl: converted.dataUrl,
+                width: converted.width,
+                height: converted.height,
+                sizeKB: converted.sizeKB,
+              });
             }
-
-            incomingFiles.push({
-              file,
-              id: uniqueId,
-              name: itemName,
-              size: file.size,
-              type: isPdf ? 'pdf' : 'image',
-              previewUrl,
-              r2PublicUrl: item.publicUrl,
-              r2FileKey: item.fileKey,
+          } catch (fetchErr: any) {
+            console.error('[PurchaseBills] Failed to fetch/convert file from phone upload URL:', fetchErr);
+            setFeedback({
+              type: 'error',
+              message:
+                fetchErr?.message ||
+                'Failed to process photo received from phone. Please recapture clearly.',
             });
-          } catch (fetchErr) {
-            console.error('[PurchaseBills] Failed to fetch file from phone upload URL:', fetchErr);
           }
         }
 
@@ -1580,45 +1595,79 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     fetchDebitNotes();
   }, [fetchSavedBills, loadExistingStoreCatalogCategories, fetchSuppliers, fetchPayments, fetchStoreBankAccounts, fetchDebitNotes]);
 
-  // Handle File Selection (multiple PDFs or images)
-  const handleFiles = (filesList: FileList | null) => {
+  // Handle File Selection (multiple PDFs or images including HEIC/HEIF)
+  const handleFiles = async (filesList: FileList | null) => {
     if (!filesList || filesList.length === 0) return;
     setFeedback(null);
 
     const newFiles: SelectedFileInfo[] = [];
-    Array.from(filesList).forEach((file) => {
-      const isPdf =
-        file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-      const isImage = file.type.startsWith('image/');
+    for (const file of Array.from(filesList)) {
+      const lowerName = file.name.toLowerCase();
+      const lowerType = (file.type || '').toLowerCase();
+      const isPdf = lowerType === 'application/pdf' || lowerName.endsWith('.pdf');
+      const isImage =
+        lowerType.startsWith('image/') ||
+        lowerName.endsWith('.heic') ||
+        lowerName.endsWith('.heif') ||
+        lowerName.endsWith('.jpg') ||
+        lowerName.endsWith('.jpeg') ||
+        lowerName.endsWith('.png') ||
+        lowerName.endsWith('.webp');
 
       if (!isPdf && !isImage) {
         setFeedback({
           type: 'error',
-          message: `Skipped "${file.name}": Only PDF documents or images (JPEG, PNG, WebP) are supported.`,
+          message: `Skipped "${file.name}": Only PDF documents or images (JPEG, PNG, WebP, HEIC/HEIF) are supported.`,
         });
-        return;
+        continue;
       }
 
-      const fileInfo: SelectedFileInfo = {
-        file,
-        id: `${file.name}-${Date.now()}-${Math.random()}`,
-        name: file.name,
-        size: file.size,
-        type: isPdf ? 'pdf' : 'image',
-      };
+      if (isPdf) {
+        newFiles.push({
+          file,
+          id: `${file.name}-${Date.now()}-${Math.random()}`,
+          name: file.name,
+          size: file.size,
+          type: 'pdf',
+        });
+      } else {
+        try {
+          const converted = await convertToGroqJpeg(file);
+          const baseName = file.name.replace(/\.[^/.]+$/, '') || `bill-${Date.now()}`;
+          const jpegName = `${baseName}.jpg`;
+          const jpegFile = new File([converted.blob], jpegName, { type: 'image/jpeg' });
 
-      if (isImage) {
-        fileInfo.previewUrl = URL.createObjectURL(file);
+          newFiles.push({
+            file: jpegFile,
+            id: `${jpegName}-${Date.now()}-${Math.random()}`,
+            name: jpegName,
+            size: converted.blob.size,
+            type: 'image',
+            previewUrl: converted.dataUrl,
+            groqDataUrl: converted.dataUrl,
+            width: converted.width,
+            height: converted.height,
+            sizeKB: converted.sizeKB,
+          });
+        } catch (convErr: any) {
+          console.error('[PurchaseBills] Image conversion error:', convErr);
+          setFeedback({
+            type: 'error',
+            message:
+              convErr?.message ||
+              `Failed to prepare "${file.name}" as Groq-ready JPEG. Please capture another photo.`,
+          });
+        }
       }
+    }
 
-      newFiles.push(fileInfo);
-    });
-
-    setSelectedFiles((prev) => [...prev, ...newFiles]);
+    if (newFiles.length > 0) {
+      setSelectedFiles((prev) => [...prev, ...newFiles]);
+    }
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    handleFiles(e.target.files);
+    void handleFiles(e.target.files);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -1627,7 +1676,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
   const removeSelectedFile = (id: string) => {
     setSelectedFiles((prev) => {
       const target = prev.find((f) => f.id === id);
-      if (target?.previewUrl) {
+      if (target?.previewUrl && target.previewUrl.startsWith('blob:')) {
         URL.revokeObjectURL(target.previewUrl);
       }
       const updated = prev.filter((f) => f.id !== id);
@@ -1641,7 +1690,9 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
   const clearAllSelectedFiles = () => {
     selectedFiles.forEach((f) => {
-      if (f.previewUrl) URL.revokeObjectURL(f.previewUrl);
+      if (f.previewUrl && f.previewUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(f.previewUrl);
+      }
     });
     setSelectedFiles([]);
     setActiveExtractedQueueIds([]);
@@ -1858,8 +1909,12 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
               throw new Error(`Failed to render PDF "${fileInfo.name}": ${pdfErr.message}`);
             }
           } else {
-            setParsingStatusText(`Reading image "${fileInfo.name}"...`);
-            const imgDataUrl = await readFileAsDataUrl(fileInfo.file);
+            setParsingStatusText(`Preparing Groq-ready JPEG for "${fileInfo.name}"...`);
+            let imgDataUrl = fileInfo.groqDataUrl;
+            if (!imgDataUrl) {
+              const converted = await convertToGroqJpeg(fileInfo.file);
+              imgDataUrl = converted.dataUrl;
+            }
             pageDataUrls.push(imgDataUrl);
           }
         }
@@ -3719,7 +3774,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/*,application/pdf"
+                    accept="image/*,.heic,.heif,application/pdf"
                     multiple
                     onChange={handleFileChange}
                     className="hidden"
@@ -3962,6 +4017,14 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                                       {fileInfo.type === 'pdf' ? 'PDF' : 'IMAGE'}
                                     </span>
                                     <span>{formatFileSize(fileInfo.size)}</span>
+                                    {fileInfo.type === 'image' &&
+                                      fileInfo.width &&
+                                      fileInfo.height &&
+                                      fileInfo.sizeKB && (
+                                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-teal-50 text-[#0D9488] border border-teal-200 font-semibold text-[9px]">
+                                          Groq Ready: JPEG • {fileInfo.width}×{fileInfo.height} • {fileInfo.sizeKB} KB
+                                        </span>
+                                      )}
                                     {fileInfo.r2PublicUrl && (
                                       <span className="text-[#0D9488] font-mono font-semibold">
                                         Synced (R2)

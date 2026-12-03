@@ -113,6 +113,39 @@ export default async function handler(req: any, res: any) {
       });
     }
 
+    const ALLOWED_IMAGE_PREFIXES = [
+      'data:image/jpeg;base64,',
+      'data:image/png;base64,',
+      'data:image/webp;base64,',
+    ];
+    const MAX_IMAGE_DATA_URL_SIZE = Math.floor(3.8 * 1024 * 1024);
+
+    for (let i = 0; i < imageList.length; i += 1) {
+      const imgEntry = imageList[i];
+      if (typeof imgEntry !== 'string') {
+        return res.status(400).json({
+          success: false,
+          error: `Image #${i + 1} is invalid. Expected a base64 data URL string.`,
+        });
+      }
+      const trimmedEntry = imgEntry.trim();
+      const hasValidPrefix = ALLOWED_IMAGE_PREFIXES.some((prefix) =>
+        trimmedEntry.startsWith(prefix)
+      );
+      if (!hasValidPrefix) {
+        return res.status(400).json({
+          success: false,
+          error: `Image #${i + 1} has an unsupported format. Only JPEG, PNG, or WebP base64 images are accepted by Groq Vision.`,
+        });
+      }
+      if (trimmedEntry.length > MAX_IMAGE_DATA_URL_SIZE) {
+        return res.status(400).json({
+          success: false,
+          error: `Image #${i + 1} exceeds the 3.8 MB limit for AI bill extraction. Please compress or retake the photo.`,
+        });
+      }
+    }
+
     const systemPrompt = `You are an expert Indian FMCG, Kirana, supermarket, and wholesale B2B invoice extraction engine.
 Analyze the provided wholesale purchase bill / tax invoice document and extract complete seller and line item details into strictly valid JSON.
 ${
@@ -289,10 +322,22 @@ Output schema strictly as valid JSON:
 
     if (!groqResponse.ok) {
       const errText = await groqResponse.text();
-      console.error('[Groq API Error]:', groqResponse.status, errText);
+      let groqErrorMessage = errText;
+      try {
+        const parsedErr = JSON.parse(errText);
+        if (parsedErr?.error?.message) {
+          groqErrorMessage = String(parsedErr.error.message);
+        } else if (parsedErr?.message) {
+          groqErrorMessage = String(parsedErr.message);
+        }
+      } catch {
+        // Keep raw errText when non-JSON
+      }
+      console.error('[Groq API Error]:', groqResponse.status, groqErrorMessage, errText);
       return res.status(groqResponse.status).json({
         success: false,
-        error: `Groq OCR failed with status ${groqResponse.status}: ${errText}`,
+        status: groqResponse.status,
+        error: `Groq OCR failed (${groqResponse.status}): ${groqErrorMessage}`,
       });
     }
 

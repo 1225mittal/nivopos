@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { uploadToR2 } from '../lib/r2Upload';
+import { convertToGroqJpeg } from '../utils/groqImageConverter';
 
 export interface UploadedFileItem {
   name: string;
@@ -17,6 +18,9 @@ export interface UploadedFileItem {
   publicUrl: string;
   fileKey: string;
   pageNumber: number;
+  width?: number;
+  height?: number;
+  sizeKB?: number;
 }
 
 export const MobileBillScan: React.FC = () => {
@@ -28,6 +32,11 @@ export const MobileBillScan: React.FC = () => {
   const [uploadedCount, setUploadedCount] = useState<number>(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [latestPreview, setLatestPreview] = useState<string | null>(null);
+  const [latestGroqMeta, setLatestGroqMeta] = useState<{
+    width: number;
+    height: number;
+    sizeKB: number;
+  } | null>(null);
   const [isConnected, setIsConnected] = useState(false);
 
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -62,63 +71,6 @@ export const MobileBillScan: React.FC = () => {
       }
     };
   }, []);
-
-  // Helper: Client-side compression to max 2200px at 0.85 JPEG quality with unique filename
-  const compressImage = async (file: File): Promise<File> => {
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const img = new Image();
-        img.onload = () => {
-          let { width, height } = img;
-          const maxDimension = 2200;
-
-          if (width > maxDimension || height > maxDimension) {
-            if (width > height) {
-              height = Math.round((height * maxDimension) / width);
-              width = maxDimension;
-            } else {
-              width = Math.round((width * maxDimension) / height);
-              height = maxDimension;
-            }
-          }
-
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-
-          if (!ctx) {
-            resolve(file);
-            return;
-          }
-
-          ctx.drawImage(img, 0, 0, width, height);
-
-          canvas.toBlob(
-            (blob) => {
-              if (!blob) {
-                resolve(file);
-                return;
-              }
-              // Generate unique filename per capture so Page 2 never overwrites Page 1 on Cloudflare R2
-              const uniqueFileName = `bill-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.jpg`;
-              const compressedFile = new File([blob], uniqueFileName, {
-                type: 'image/jpeg',
-              });
-              resolve(compressedFile);
-            },
-            'image/jpeg',
-            0.85
-          );
-        };
-        img.onerror = () => resolve(file);
-        img.src = event.target?.result as string;
-      };
-      reader.onerror = () => resolve(file);
-      reader.readAsDataURL(file);
-    });
-  };
 
   // Helper: Ensure Realtime channel is joined even if mobile camera suspended the WebSocket
   const ensureChannelJoined = async (sId: string): Promise<any> => {
@@ -181,20 +133,28 @@ export const MobileBillScan: React.FC = () => {
 
     setIsUploading(true);
     setErrorMessage(null);
-    setUploadStatus('Compressing photo (2200px)...');
-
-    // Create a local preview for immediate visual feedback
-    const localPreviewUrl = URL.createObjectURL(file);
-    setLatestPreview(localPreviewUrl);
+    setLatestGroqMeta(null);
+    setUploadStatus('Converting photo to Groq-ready JPEG...');
 
     try {
-      // 1. Compress image to max 2200px at 0.85 quality with unique filename
-      const compressedFile = await compressImage(file);
+      // 1. Convert (including HEIC/HEIF), scale (max 1600px), and compress cleanly to JPEG
+      const converted = await convertToGroqJpeg(file);
+      setLatestPreview(converted.dataUrl);
+      setLatestGroqMeta({
+        width: converted.width,
+        height: converted.height,
+        sizeKB: converted.sizeKB,
+      });
 
-      // 2. Upload directly to Cloudflare R2
+      const uniqueFileName = `bill-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.jpg`;
+      const jpegFile = new File([converted.blob], uniqueFileName, {
+        type: 'image/jpeg',
+      });
+
+      // 2. Upload converted JPEG directly to Cloudflare R2
       setUploadStatus('Uploading to Cloudflare R2...');
       const { fileKey, publicUrl } = await uploadToR2({
-        file: compressedFile,
+        file: jpegFile,
         storeId,
         folder: 'purchases',
       });
@@ -205,11 +165,14 @@ export const MobileBillScan: React.FC = () => {
 
       const newPageNumber = uploadedCount + 1;
       const uploadedItem: UploadedFileItem = {
-        name: compressedFile.name,
+        name: jpegFile.name,
         type: 'image/jpeg',
         publicUrl,
         fileKey,
         pageNumber: newPageNumber,
+        width: converted.width,
+        height: converted.height,
+        sizeKB: converted.sizeKB,
       };
 
       await activeChannel.send({
@@ -226,7 +189,11 @@ export const MobileBillScan: React.FC = () => {
       setUploadStatus('Uploaded! Tap Snap & Upload for next page');
     } catch (err: any) {
       console.error('[MobileScan] Instant upload failed:', err);
-      setErrorMessage(err?.message || 'Upload failed. Please check connection and try again.');
+      setLatestPreview(null);
+      setLatestGroqMeta(null);
+      setErrorMessage(
+        err?.message || 'Could not convert or upload photo. Please capture a clearer image and try again.'
+      );
       setUploadStatus('');
     } finally {
       // Ensure input value is cleared again in finally block
@@ -295,7 +262,7 @@ export const MobileBillScan: React.FC = () => {
         <input
           ref={cameraInputRef}
           type="file"
-          accept="image/*"
+          accept="image/*,.heic,.heif"
           capture="environment"
           className="hidden"
           onChange={handleCapture}
@@ -339,6 +306,18 @@ export const MobileBillScan: React.FC = () => {
               screen in real time.
             </p>
           </div>
+
+          {/* Verification Pill */}
+          {latestGroqMeta && (
+            <div className="flex justify-center">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-50 text-[#0D9488] border border-teal-200 text-[11px] font-semibold">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  Groq Ready: JPEG • {latestGroqMeta.width}×{latestGroqMeta.height} • {latestGroqMeta.sizeKB} KB
+                </span>
+              </span>
+            </div>
+          )}
 
           {/* Upload Status / Success Notice */}
           {uploadStatus && (
