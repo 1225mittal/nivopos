@@ -200,8 +200,13 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
   const storePhone = storeProfile?.phone?.trim() || '';
   const storeEmail = storeProfile?.email?.trim() || '';
 
-  // Store Bank Accounts
+  // Store Bank Accounts (prefer bank selected on invoice if saved, else default/first)
+  const bankAccountLabel = (invoice as any)?.bank_account_label;
   const defaultBank =
+    (bankAccountLabel &&
+      storeProfile?.bank_accounts?.find(
+        (b) => `${b.bank_name} - ••••${b.account_number.slice(-4)}` === bankAccountLabel
+      )) ||
     storeProfile?.bank_accounts?.find((b) => b.is_default) ||
     storeProfile?.bank_accounts?.[0] ||
     null;
@@ -229,8 +234,6 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
     })
     .replace(/ /g, '-');
 
-  const paymentMode = invoice.payment_mode || 'Cash';
-  const bankAccountLabel = (invoice as any)?.bank_account_label;
   const storePlaceOfSupply = getPlaceOfSupply(storeGstin, storeProfile?.city);
 
   // 3. Buyer & Transport / Dispatch Details
@@ -377,13 +380,6 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
               <span className="font-mono font-bold text-slate-900">{formattedDate}</span>
             </div>
             <div className="flex justify-between items-baseline gap-2">
-              <span className="text-slate-600 font-semibold uppercase text-[10px]">Payment:</span>
-              <span className="font-bold text-slate-800">
-                {paymentMode}
-                {bankAccountLabel ? ` (${bankAccountLabel})` : ''}
-              </span>
-            </div>
-            <div className="flex justify-between items-baseline gap-2">
               <span className="text-slate-600 font-semibold uppercase text-[10px]">Place of Supply:</span>
               <span className="font-mono text-slate-800 font-bold">{buyerPlaceOfSupply}</span>
             </div>
@@ -512,11 +508,10 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
       </div>
 
       {/* 4. Slab-wise GST Summary & Grand Total Split */}
-      <div className="a4-summary-block grid grid-cols-12 gap-3 my-2.5 break-inside-avoid">
-        {/* Left 7 cols: Slab-wise Tax Summary & Bank Details */}
-        <div className="col-span-7 space-y-2.5">
-          {/* GST Slabs Table */}
-          <div className="border border-slate-300 rounded-lg overflow-hidden">
+      <div className="a4-summary-block grid grid-cols-12 gap-3 my-2 break-inside-avoid items-stretch">
+        {/* Left 7 cols: Slab-wise Tax Summary */}
+        <div className="col-span-7 flex flex-col">
+          <div className="border border-slate-300 rounded-lg overflow-hidden flex-1">
             <div className="bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-700 uppercase border-b border-slate-300">
               GST Slab-wise Tax Summary ({isInterState ? 'Inter-State IGST' : 'Intra-State CGST + SGST'})
             </div>
@@ -559,96 +554,108 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
               </tbody>
             </table>
           </div>
-
-          {/* Amount in Words */}
-          <div className="p-2 rounded-lg border border-slate-200 bg-slate-50 text-[11px]">
-            <span className="text-[10px] uppercase font-bold text-slate-500 block">Amount in Words:</span>
-            <span className="font-bold text-slate-900 italic">{amountInWords}</span>
-          </div>
-
-          {/* Store Bank Details */}
-          {defaultBank && (
-            <div className="p-2 rounded-lg border border-slate-200 text-[10px] space-y-0.5">
-              <span className="font-bold uppercase text-slate-700 block">Bank Account for Settlement:</span>
-              <div className="flex flex-wrap gap-x-4 text-slate-800">
-                <span>Bank: <strong>{defaultBank.bank_name}</strong></span>
-                <span>A/C No: <strong>{defaultBank.account_number}</strong></span>
-                <span>IFSC: <strong>{defaultBank.ifsc_code}</strong></span>
-                {defaultBank.branch && <span>Branch: {defaultBank.branch}</span>}
-              </div>
-            </div>
-          )}
         </div>
 
-        {/* Right 5 cols: Invoice Total Summary & Signatory */}
-        <div className="col-span-5 flex flex-col justify-between">
-          <div className="border border-slate-300 rounded-lg p-3 bg-slate-50 space-y-1.5 text-xs">
-            <div className="flex justify-between items-center text-slate-600">
-              <span>Total Taxable Value:</span>
-              <span className="font-mono font-bold text-slate-900">₹{totalTaxable.toFixed(2)}</span>
+        {/* Right 5 cols: Invoice Total Summary */}
+        <div className="col-span-5 flex flex-col">
+          <div className="border border-slate-300 rounded-lg p-2.5 bg-slate-50 space-y-1 text-xs flex-1 flex flex-col justify-between">
+            <div className="space-y-1">
+              <div className="flex justify-between items-center text-slate-600">
+                <span>Total Taxable Value:</span>
+                <span className="font-mono font-bold text-slate-900">₹{totalTaxable.toFixed(2)}</span>
+              </div>
+
+              {!isInterState ? (
+                <>
+                  <div className="flex justify-between items-center text-slate-600">
+                    <span>Central GST (CGST):</span>
+                    <span className="font-mono font-bold text-slate-900">
+                      ₹{(Math.round((totalGstAmount / 2) * 100) / 100).toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center text-slate-600">
+                    <span>State GST (SGST):</span>
+                    <span className="font-mono font-bold text-slate-900">
+                      ₹{(Math.round((totalGstAmount - Math.round((totalGstAmount / 2) * 100) / 100) * 100) / 100).toFixed(2)}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <div className="flex justify-between items-center text-slate-600">
+                  <span>Integrated GST (IGST):</span>
+                  <span className="font-mono font-bold text-slate-900">₹{totalGstAmount.toFixed(2)}</span>
+                </div>
+              )}
+
+              {discount > 0 && (
+                <div className="flex justify-between items-center text-slate-600">
+                  <span>Special Discount:</span>
+                  <span className="font-mono font-bold text-rose-600">-₹{discount.toFixed(2)}</span>
+                </div>
+              )}
+
+              {roundOff !== 0 && (
+                <div className="flex justify-between items-center text-slate-600">
+                  <span>Round Off:</span>
+                  <span className="font-mono font-bold text-slate-800">
+                    {roundOff > 0 ? `+₹${roundOff.toFixed(2)}` : `-₹${Math.abs(roundOff).toFixed(2)}`}
+                  </span>
+                </div>
+              )}
             </div>
 
-            {!isInterState ? (
-              <>
-                <div className="flex justify-between items-center text-slate-600">
-                  <span>Central GST (CGST):</span>
-                  <span className="font-mono font-bold text-slate-900">
-                    ₹{(Math.round((totalGstAmount / 2) * 100) / 100).toFixed(2)}
-                  </span>
-                </div>
-                <div className="flex justify-between items-center text-slate-600">
-                  <span>State GST (SGST):</span>
-                  <span className="font-mono font-bold text-slate-900">
-                    ₹{(Math.round((totalGstAmount - Math.round((totalGstAmount / 2) * 100) / 100) * 100) / 100).toFixed(2)}
-                  </span>
-                </div>
-              </>
-            ) : (
-              <div className="flex justify-between items-center text-slate-600">
-                <span>Integrated GST (IGST):</span>
-                <span className="font-mono font-bold text-slate-900">₹{totalGstAmount.toFixed(2)}</span>
-              </div>
-            )}
-
-            {discount > 0 && (
-              <div className="flex justify-between items-center text-slate-600">
-                <span>Special Discount:</span>
-                <span className="font-mono font-bold text-rose-600">-₹{discount.toFixed(2)}</span>
-              </div>
-            )}
-
-            {roundOff !== 0 && (
-              <div className="flex justify-between items-center text-slate-600">
-                <span>Round Off:</span>
-                <span className="font-mono font-bold text-slate-800">
-                  {roundOff > 0 ? `+₹${roundOff.toFixed(2)}` : `-₹${Math.abs(roundOff).toFixed(2)}`}
-                </span>
-              </div>
-            )}
-
-            <div className="pt-2 border-t-2 border-slate-900 flex justify-between items-baseline">
+            <div className="pt-1.5 border-t-2 border-slate-900 flex justify-between items-baseline">
               <span className="font-black text-sm uppercase text-slate-900">Grand Total:</span>
-              <span className="font-mono font-black text-xl text-slate-900">
+              <span className="font-mono font-black text-lg text-slate-900">
                 ₹{finalGrandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
             </div>
           </div>
+        </div>
+      </div>
 
-          {/* Authorised Signatory Block */}
-          <div className="border border-slate-300 rounded-lg p-3 text-right mt-3 bg-white">
-            <span className="text-[10px] text-slate-500 font-semibold block uppercase">
-              For {storeName}
-            </span>
-            <div className="h-10" />
-            <span className="text-xs font-bold text-slate-900 border-t border-slate-400 pt-1 inline-block min-w-[140px] text-center">
-              Authorised Signatory
-            </span>
+      {/* Amount in Words */}
+      <div className="px-2.5 py-1.5 mb-2 rounded-md border border-slate-300 bg-slate-50 text-[11px] flex flex-wrap items-baseline gap-1.5">
+        <span className="text-[10px] uppercase font-bold text-slate-600">Amount in Words:</span>
+        <span className="font-bold text-slate-900 italic">{amountInWords}</span>
+      </div>
+
+      {/* Organised 2-Column Bank Details & Signatory Footer Grid */}
+      <div className="a4-footer-block grid grid-cols-12 border border-slate-300 rounded-md overflow-hidden break-inside-avoid">
+        {defaultBank && (
+          <div className="col-span-7 p-2.5 border-r border-slate-300 bg-white">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+              BANK DETAILS FOR SETTLEMENT
+            </div>
+            <div className="grid grid-cols-[88px_1fr] gap-y-0.5 text-[11px] text-slate-800">
+              <span className="text-slate-600">Bank Name:</span>
+              <span className="font-bold text-slate-900">{defaultBank.bank_name || '—'}</span>
+              <span className="text-slate-600">A/C Number:</span>
+              <span className="font-mono font-bold text-slate-900">{defaultBank.account_number || '—'}</span>
+              <span className="text-slate-600">IFSC Code:</span>
+              <span className="font-mono font-bold text-slate-900">{defaultBank.ifsc_code || '—'}</span>
+              <span className="text-slate-600">Branch:</span>
+              <span className="font-semibold text-slate-900">{defaultBank.branch || '—'}</span>
+            </div>
+          </div>
+        )}
+
+        <div
+          className={`${
+            defaultBank ? 'col-span-5' : 'col-span-12'
+          } p-2.5 flex flex-col justify-between text-right bg-white`}
+        >
+          <div className="text-[10px] font-bold uppercase text-slate-700">
+            For {storeName}
+          </div>
+          <div className="text-[11px] font-semibold text-slate-800 pt-8 border-t border-dashed border-slate-300 mt-auto">
+            Authorised Signatory
           </div>
         </div>
       </div>
 
       {/* 5. Terms & Declarations Footer */}
-      <div className="a4-footer-block mt-3 pt-2 border-t border-dashed border-slate-300 flex justify-between items-center text-[10px] text-slate-500 break-inside-avoid">
+      <div className="a4-footer-block mt-2 pt-1.5 border-t border-dashed border-slate-300 flex justify-between items-center text-[10px] text-slate-500 break-inside-avoid">
         <div>
           <strong>Declaration:</strong> We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.
         </div>

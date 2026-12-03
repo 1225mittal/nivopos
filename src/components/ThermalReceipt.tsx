@@ -176,7 +176,15 @@ export const ThermalReceipt: React.FC<ThermalReceiptProps> = ({
     minute: '2-digit',
     hour12: true,
   });
-  const paymentMode = invoice.payment_mode || 'Cash';
+  const rawPaymentMode = (invoice.payment_mode || 'Cash').trim();
+  const paymentMode = (() => {
+    const stripped = rawPaymentMode.replace(/\s*\([^)]*\)\s*/g, '').trim();
+    if (/^upi/i.test(stripped)) return 'UPI';
+    if (/^cash$/i.test(stripped)) return 'Cash';
+    if (/^card/i.test(stripped)) return 'Card';
+    if (/udhar/i.test(stripped)) return 'Udhar';
+    return stripped || 'Cash';
+  })();
   const placeOfSupply = getPlaceOfSupply(gstin, storeProfile?.city);
 
   const customerName = invoice.customer_name?.trim() || '';
@@ -313,10 +321,7 @@ export const ThermalReceipt: React.FC<ThermalReceiptProps> = ({
         </div>
         <div className="flex justify-between">
           <span>Payment Mode:</span>
-          <span className="font-bold">
-            {paymentMode}
-            {(invoice as any)?.bank_account_label ? ` (${(invoice as any).bank_account_label})` : ''}
-          </span>
+          <span className="font-bold">{paymentMode}</span>
         </div>
         <div className="flex justify-between">
           <span>Place of Supply:</span>
