@@ -230,12 +230,12 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     <div
       className={`w-full max-w-full overflow-x-hidden bg-[#F4F6F9] text-slate-800 flex flex-col justify-between selection:bg-indigo-500/20 selection:text-indigo-700 ${
         activeTab === 'pos' || activeTab === 'categories'
-          ? 'min-h-screen md:h-dvh md:overflow-hidden'
+          ? 'min-h-dvh flex flex-col md:h-dvh md:overflow-hidden'
           : 'min-h-screen'
       }`}
     >
       {/* ================= 1. CLEAN TOP HEADER ================= */}
-      <header className="w-full max-w-full overflow-hidden border-b border-slate-200 bg-white sticky top-0 z-40 px-3 sm:px-6 py-2.5 shadow-xs shrink-0">
+      <header className="w-full max-w-full overflow-hidden border-b border-slate-200 bg-white sticky top-0 z-30 md:z-40 px-3 sm:px-6 py-2.5 shadow-xs shrink-0">
         <div className="flex items-center justify-between gap-2 sm:gap-4 min-w-0">
           {/* Left: Mobile/Desktop Sidebar Toggle + Store Brand */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">

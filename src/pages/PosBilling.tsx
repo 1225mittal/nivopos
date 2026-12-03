@@ -269,6 +269,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
 
   // Active Bill State
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [editingPriceCartId, setEditingPriceCartId] = useState<string | null>(null);
   const [editingPriceValue, setEditingPriceValue] = useState<string>('');
   const [updateCatalogOnPriceEdit, setUpdateCatalogOnPriceEdit] = useState<boolean>(false);
@@ -624,21 +625,28 @@ export const PosBilling: React.FC<PosBillingProps> = ({
     setCart((prev) => prev.filter((item) => item.cart_id !== cartId));
   }, []);
 
-  // Clear Cart
+  // Reset current bill immediately without prompt (used after save or 1-tap mobile cancel)
+  const clearBillNow = useCallback(() => {
+    setCart([]);
+    setDiscountInput('');
+    setCustomerName('');
+    setCustomerPhone('');
+    setCustomerGstin('');
+    setCustomerAddress('');
+    setVehicleNumber('');
+    setEwayBillNumber('');
+    setShowGstFields(false);
+    setEditingPriceCartId(null);
+    setIsMobileCartOpen(false);
+  }, []);
+
+  // Clear Cart (with confirmation)
   const handleClearCart = useCallback(() => {
     if (cart.length === 0) return;
     if (window.confirm('Clear all items in the active bill?')) {
-      setCart([]);
-      setDiscountInput('');
-      setCustomerName('');
-      setCustomerPhone('');
-      setCustomerGstin('');
-      setCustomerAddress('');
-      setVehicleNumber('');
-      setEwayBillNumber('');
-      setShowGstFields(false);
+      clearBillNow();
     }
-  }, [cart.length]);
+  }, [cart.length, clearBillNow]);
 
   // Toggle Tax Mode and recalculate all cart items
   const handleToggleTaxMode = useCallback(
@@ -655,6 +663,26 @@ export const PosBilling: React.FC<PosBillingProps> = ({
       );
     },
     []
+  );
+
+  // Decrement or remove product from cart directly by product_id
+  const decrementProductInCart = useCallback(
+    (productId: string) => {
+      setCart((prev) => {
+        const existingIndex = prev.findIndex((item) => item.product_id === productId);
+        if (existingIndex === -1) return prev;
+        const existing = prev[existingIndex];
+        const newQty = existing.qty - 1;
+        if (newQty <= 0) {
+          return prev.filter((item) => item.product_id !== productId);
+        }
+        const vals = calculateItemValues(existing.price, newQty, existing.gst_rate, taxMode);
+        return prev.map((item, idx) =>
+          idx === existingIndex ? { ...item, qty: newQty, ...vals } : item
+        );
+      });
+    },
+    [taxMode]
   );
 
   // Add catalog product to cart
@@ -1123,6 +1151,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
       setCompletedItems([...cart]);
       setModalPhone(customerPhone.trim());
       setModalPrintFormat(printA4Format ? 'a4' : 'thermal');
+      setIsMobileCartOpen(false);
       setReceiptModalOpen(true);
 
       // Handle Dispatch Preference
@@ -1391,6 +1420,305 @@ export const PosBilling: React.FC<PosBillingProps> = ({
     }
     return map;
   }, [cart]);
+
+  const totalCartQty = useMemo(
+    () => cart.reduce((sum, item) => sum + item.qty, 0),
+    [cart]
+  );
+
+  // Shared inline [ − | qty | + ] stepper (or single + button when qty === 0) for product cards
+  const renderCardQtyControl = (p: Product, compact = false) => {
+    const inCartQty = cartQtyMap.get(p.id) || 0;
+    if (inCartQty === 0) {
+      return (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            addItemToCart(p);
+          }}
+          aria-label={`Add ${p.name}`}
+          className={`${
+            compact ? 'h-8 w-8' : 'h-9 w-9'
+          } rounded-xl bg-teal-600 hover:bg-teal-700 text-white flex items-center justify-center shrink-0 shadow-xs transition-colors`}
+        >
+          <Plus className="w-4 h-4 stroke-[2.5]" />
+        </button>
+      );
+    }
+
+    return (
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`${
+          compact ? 'h-8' : 'h-9'
+        } rounded-xl border border-teal-600 bg-teal-50 flex items-center overflow-hidden shrink-0 shadow-2xs`}
+      >
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            decrementProductInCart(p.id);
+          }}
+          aria-label={
+            inCartQty === 1 ? `Remove ${p.name} from bill` : `Decrease quantity for ${p.name}`
+          }
+          className={`${
+            compact ? 'h-8 w-7' : 'h-9 w-8'
+          } flex items-center justify-center font-bold text-teal-800 hover:bg-teal-100 active:bg-teal-200 transition-colors`}
+        >
+          <Minus className="w-3.5 h-3.5 stroke-[2.5]" />
+        </button>
+        <span className="px-1.5 min-w-[20px] text-center text-xs font-extrabold font-mono text-teal-900">
+          {inCartQty}
+        </span>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            addItemToCart(p);
+          }}
+          aria-label={`Increase quantity for ${p.name}`}
+          className={`${
+            compact ? 'h-8 w-7' : 'h-9 w-8'
+          } flex items-center justify-center font-bold bg-teal-600 hover:bg-teal-700 text-white transition-colors`}
+        >
+          <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+        </button>
+      </div>
+    );
+  };
+
+  // Shared collapsible Customer / GSTIN / Vehicle / E-Way Bill accordion (Desktop & Mobile drawer)
+  const renderCustomerGstAccordion = () => (
+    <div className="space-y-1.5">
+      <button
+        type="button"
+        onClick={() => setShowGstFields((prev) => !prev)}
+        className={`w-full h-8 px-2.5 rounded-lg border text-xs flex items-center justify-between gap-2 transition-colors ${
+          customerName || customerPhone || customerGstin || vehicleNumber || showGstFields
+            ? 'bg-indigo-50/70 border-indigo-200 text-[#4338CA]'
+            : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+        }`}
+      >
+        <span className="truncate font-semibold flex items-center gap-1.5 min-w-0">
+          <User className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">
+            {customerName || customerPhone
+              ? `${customerName || 'Customer'}${customerPhone ? ` (${customerPhone})` : ''}${
+                  vehicleNumber ? ` • ${vehicleNumber}` : ''
+                }`
+              : customerGstin
+                ? `GSTIN: ${customerGstin}`
+                : '+ Customer / GST / Vehicle / E-Way'}
+          </span>
+        </span>
+        <span className="text-[10px] font-bold shrink-0">{showGstFields ? 'Hide' : 'Edit'}</span>
+      </button>
+
+      {showGstFields && (
+        <div className="p-2 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+          <div className="grid grid-cols-2 gap-1.5">
+            <div className="relative">
+              <User className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" />
+              <input
+                type="text"
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                placeholder="Customer Name"
+                className="w-full h-8 bg-white border border-slate-200 rounded-lg pl-7 pr-2 text-xs text-[#0F172A] placeholder-slate-400 focus:outline-none focus:border-[#4338CA]"
+              />
+            </div>
+            <div className="relative">
+              <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" />
+              <input
+                type="tel"
+                maxLength={10}
+                value={customerPhone}
+                onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, ''))}
+                placeholder="10-digit Mobile"
+                className="w-full h-8 bg-white border border-slate-200 rounded-lg pl-7 pr-2 text-xs text-[#0F172A] font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA]"
+              />
+            </div>
+          </div>
+
+          <div className="relative">
+            <Building2 className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" />
+            <input
+              type="text"
+              maxLength={15}
+              value={customerGstin}
+              onChange={(e) => handleGstinChange(e.target.value)}
+              placeholder="Customer GSTIN (15-digit uppercase)"
+              className="w-full h-8 bg-white border border-slate-200 rounded-lg pl-7 pr-7 text-xs text-[#0F172A] font-mono uppercase placeholder:normal-case placeholder-slate-400 focus:outline-none focus:border-[#4338CA]"
+            />
+            {isSearchingGstin && (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#4338CA] absolute right-2 top-2" />
+            )}
+          </div>
+
+          <div className="relative">
+            <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" />
+            <input
+              type="text"
+              value={customerAddress}
+              onChange={(e) => setCustomerAddress(e.target.value)}
+              placeholder="Billing Address"
+              className="w-full h-8 bg-white border border-slate-200 rounded-lg pl-7 pr-2 text-xs text-[#0F172A] placeholder-slate-400 focus:outline-none focus:border-[#4338CA]"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <div className="relative">
+              <Truck className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" />
+              <input
+                type="text"
+                value={vehicleNumber}
+                onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())}
+                placeholder="Vehicle No."
+                className="w-full h-8 bg-white border border-slate-200 rounded-lg pl-7 pr-2 text-xs text-[#0F172A] font-mono uppercase placeholder:normal-case placeholder-slate-400 focus:outline-none focus:border-[#4338CA]"
+              />
+            </div>
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={12}
+              value={ewayBillNumber}
+              onChange={(e) => setEwayBillNumber(e.target.value.replace(/\D/g, '').slice(0, 12))}
+              placeholder="E-Way Bill (12d)"
+              className="w-full h-8 bg-white border border-slate-200 rounded-lg px-2 text-xs text-[#0F172A] font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA]"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  // Shared Cart Items List with 1-tap inline unit rate editor (Desktop & Mobile billing sheet)
+  const renderCartItemsList = () => (
+    <div>
+      {cart.map((item) => {
+        const isEditingPrice = editingPriceCartId === item.cart_id;
+        return (
+          <div
+            key={item.cart_id}
+            className="py-2 px-2 border-b border-slate-100 hover:bg-slate-50/70 transition-colors"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-[#0F172A] truncate leading-tight">
+                  {item.name}
+                </p>
+                {isEditingPrice ? (
+                  <div className="flex items-center gap-1 mt-0.5">
+                    <span className="text-[10px] font-mono text-slate-500">₹</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      autoFocus
+                      value={editingPriceValue}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => {
+                        const cleaned = e.target.value.replace(/[^0-9.]/g, '');
+                        setEditingPriceValue(cleaned);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          commitInlinePriceEdit(item.cart_id);
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setEditingPriceCartId(null);
+                          setUpdateCatalogOnPriceEdit(false);
+                        }
+                      }}
+                      onBlur={() => commitInlinePriceEdit(item.cart_id)}
+                      className="h-6 w-16 px-1.5 rounded border border-[#4338CA] bg-white text-[11px] font-mono font-bold text-[#0F172A] focus:outline-none"
+                      aria-label={`Edit unit selling price for ${item.name}`}
+                    />
+                    <span className="text-[10px] text-slate-400 font-mono truncate">
+                      • {item.gst_rate}% GST
+                    </span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1 mt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => openInlinePriceEdit(item)}
+                      className="inline-flex items-center gap-1 text-[10px] text-slate-600 hover:text-[#4338CA] font-mono rounded px-1 -ml-1 py-0.5 hover:bg-indigo-50 transition-colors"
+                      title="Tap to edit unit selling price"
+                    >
+                      <span>₹{item.price.toFixed(2)}</span>
+                      <Pencil className="w-2.5 h-2.5 text-slate-400" />
+                    </button>
+                    <span className="text-[10px] text-slate-400 font-mono truncate">
+                      • {item.gst_rate}% GST
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => updateItemQty(item.cart_id, item.qty - 1)}
+                  aria-label={`Decrease quantity for ${item.name}`}
+                  className="h-7 w-7 rounded-md bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-[#0F172A] font-bold border border-slate-200 active:scale-95 transition-all"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <span className="w-5 text-center text-xs font-bold font-mono text-[#0F172A]">
+                  {item.qty}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updateItemQty(item.cart_id, item.qty + 1)}
+                  aria-label={`Increase quantity for ${item.name}`}
+                  className="h-7 w-7 rounded-md bg-indigo-50 hover:bg-indigo-100 flex items-center justify-center text-[#4338CA] font-bold border border-indigo-200 active:scale-95 transition-all"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                <span className="text-xs font-bold text-[#0F172A] font-mono w-14 text-right">
+                  ₹{item.line_total.toFixed(2)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => removeItemFromCart(item.cart_id)}
+                  className="p-0.5 text-slate-400 hover:text-rose-600 transition-colors"
+                  title="Remove Item"
+                  aria-label={`Remove ${item.name}`}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {isEditingPrice && item.product_id && (
+              <div className="mt-1 pt-1 border-t border-dashed border-slate-200">
+                <label
+                  onMouseDown={(e) => e.preventDefault()}
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-indigo-50/80 border border-indigo-100 text-[10px] font-semibold text-[#4338CA] cursor-pointer select-none"
+                >
+                  <input
+                    type="checkbox"
+                    checked={updateCatalogOnPriceEdit}
+                    onChange={(e) => setUpdateCatalogOnPriceEdit(e.target.checked)}
+                    className="w-3 h-3 rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA]"
+                  />
+                  <span>Update in Product Master too</span>
+                </label>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 
   return (
     <div className="w-full max-w-full overflow-x-hidden flex flex-col gap-2.5 md:flex-1 md:min-h-0 md:h-full md:overflow-hidden">
@@ -1704,18 +2032,25 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                     Top {coPurchaseRecs.length} matches
                   </span>
                 </div>
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                   {coPurchaseRecs.map((rec) => {
                     const p = rec.product;
                     const priceNum = Number(p.selling_price) || 0;
                     const initialChar = (p.name || 'P').trim().charAt(0).toUpperCase();
                     const fallbackBadgeStyle = getProductInitialStyle(p.name || 'P');
                     return (
-                      <button
+                      <div
                         key={`rec-${p.id}`}
-                        type="button"
+                        role="button"
+                        tabIndex={0}
                         onClick={() => addItemToCart(p)}
-                        className="group flex items-center gap-2 p-1.5 rounded-xl bg-slate-50 hover:bg-indigo-50/70 border border-slate-200 hover:border-[#4338CA] text-left transition-all active:scale-[0.98]"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            addItemToCart(p);
+                          }
+                        }}
+                        className="group flex items-center gap-2 p-1.5 rounded-xl bg-slate-50 hover:bg-indigo-50/70 border border-slate-200 hover:border-[#4338CA] text-left transition-all active:scale-[0.98] cursor-pointer"
                       >
                         <div className="w-10 h-10 bg-white rounded-lg border border-slate-200 p-1 flex items-center justify-center shrink-0 overflow-hidden">
                           {p.image_url ? (
@@ -1745,18 +2080,16 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                             </span>
                           </div>
                         </div>
-                        <span className="w-6 h-6 rounded-lg bg-[#0D9488] group-hover:bg-[#0F766E] text-white flex items-center justify-center shrink-0 shadow-2xs">
-                          <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                        </span>
-                      </button>
+                        {renderCardQtyControl(p, true)}
+                      </div>
                     );
                   })}
                 </div>
               </div>
             )}
 
-            {/* Scrollable 1-Tap Visual Product Grid Zone (Only this box scrolls on md+) */}
-            <div className="md:flex-1 md:min-h-0 md:overflow-y-auto pb-4 pr-0.5">
+            {/* Scrollable 1-Tap Visual Product Grid Zone (Only this box scrolls on md+; bottom clearance on mobile for sticky bar) */}
+            <div className="md:flex-1 md:min-h-0 md:overflow-y-auto pb-28 md:pb-4 pr-0.5">
               {loadingProducts ? (
                 <div className="p-16 bg-white rounded-2xl border border-slate-200 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
                   <Loader2 className="w-4 h-4 animate-spin text-[#4338CA]" />
@@ -1899,7 +2232,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                           )}
                         </div>
 
-                        {/* Product Title & Bottom Price + 32x32 Plus Button */}
+                        {/* Product Title & Bottom Price + Inline Stepper */}
                         <div className="space-y-1">
                           <p className="text-xs font-semibold text-[#0F172A] line-clamp-2 leading-snug min-h-[2rem]">
                             {p.name}
@@ -1913,17 +2246,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                                 {p.stock_qty} {p.unit || 'pcs'} • {p.gst_rate || 0}%
                               </span>
                             </div>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                addItemToCart(p);
-                              }}
-                              aria-label={`Add ${p.name}`}
-                              className="w-8 h-8 bg-[#0D9488] hover:bg-[#0F766E] text-white rounded-lg flex items-center justify-center shrink-0 shadow-xs transition-colors"
-                            >
-                              <Plus className="w-4 h-4 stroke-[2.5]" />
-                            </button>
+                            {renderCardQtyControl(p)}
                           </div>
                         </div>
                       </div>
@@ -1935,8 +2258,8 @@ export const PosBilling: React.FC<PosBillingProps> = ({
           </div>
         </div>
 
-        {/* ================= RIGHT-HAND LOCKED ACTIVE BILL PANEL ================= */}
-        <div className="w-full md:w-[310px] lg:w-[345px] xl:w-[360px] md:h-full shrink-0 bg-white rounded-2xl border border-slate-200 shadow-sm p-3 flex flex-col gap-2 md:overflow-hidden">
+        {/* ================= RIGHT-HAND LOCKED ACTIVE BILL PANEL (Desktop / Tablet md+) ================= */}
+        <div className="hidden md:flex w-full md:w-[310px] lg:w-[345px] xl:w-[360px] md:h-full shrink-0 bg-white rounded-2xl border border-slate-200 shadow-sm p-3 flex-col gap-2 md:overflow-hidden">
           {/* PINNED TOP: Active Bill Header + Single-Row Bill #/Date + Compact Collapsible Customer/GST/Vehicle */}
           <div className="shrink-0 space-y-1.5">
             {/* Cart Header & Hold / Clear Actions */}
@@ -1944,7 +2267,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="text-sm font-bold text-[#0F172A]">Active Bill</span>
                 <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-[#4338CA] border border-indigo-100 text-[10px] font-bold font-mono">
-                  {cart.reduce((a, b) => a + b.qty, 0)} qty
+                  {totalCartQty} qty
                 </span>
               </div>
               {cart.length > 0 && (
@@ -1990,111 +2313,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
             </div>
 
             {/* Compact Single-Line Collapsible Customer / GST / Vehicle Pill */}
-            <div className="space-y-1.5">
-              <button
-                type="button"
-                onClick={() => setShowGstFields((prev) => !prev)}
-                className={`w-full h-8 px-2.5 rounded-lg border text-xs flex items-center justify-between gap-2 transition-colors ${
-                  customerName || customerPhone || customerGstin || vehicleNumber || showGstFields
-                    ? 'bg-indigo-50/70 border-indigo-200 text-[#4338CA]'
-                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                <span className="truncate font-semibold flex items-center gap-1.5 min-w-0">
-                  <User className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">
-                    {customerName || customerPhone
-                      ? `${customerName || 'Customer'}${customerPhone ? ` (${customerPhone})` : ''}${
-                          vehicleNumber ? ` • ${vehicleNumber}` : ''
-                        }`
-                      : customerGstin
-                        ? `GSTIN: ${customerGstin}`
-                        : '+ Customer / GST / Vehicle'}
-                  </span>
-                </span>
-                <span className="text-[10px] font-bold shrink-0">
-                  {showGstFields ? 'Hide' : 'Edit'}
-                </span>
-              </button>
-
-              {showGstFields && (
-                <div className="p-2 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <div className="relative">
-                      <User className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" />
-                      <input
-                        type="text"
-                        value={customerName}
-                        onChange={(e) => setCustomerName(e.target.value)}
-                        placeholder="Customer Name"
-                        className="w-full h-8 bg-white border border-slate-200 rounded-lg pl-7 pr-2 text-xs text-[#0F172A] placeholder-slate-400 focus:outline-none focus:border-[#4338CA]"
-                      />
-                    </div>
-                    <div className="relative">
-                      <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" />
-                      <input
-                        type="tel"
-                        maxLength={10}
-                        value={customerPhone}
-                        onChange={(e) => setCustomerPhone(e.target.value.replace(/\D/g, ''))}
-                        placeholder="10-digit Mobile"
-                        className="w-full h-8 bg-white border border-slate-200 rounded-lg pl-7 pr-2 text-xs text-[#0F172A] font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA]"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="relative">
-                    <Building2 className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" />
-                    <input
-                      type="text"
-                      maxLength={15}
-                      value={customerGstin}
-                      onChange={(e) => handleGstinChange(e.target.value)}
-                      placeholder="Customer GSTIN (15-digit uppercase)"
-                      className="w-full h-8 bg-white border border-slate-200 rounded-lg pl-7 pr-7 text-xs text-[#0F172A] font-mono uppercase placeholder:normal-case placeholder-slate-400 focus:outline-none focus:border-[#4338CA]"
-                    />
-                    {isSearchingGstin && (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#4338CA] absolute right-2 top-2" />
-                    )}
-                  </div>
-
-                  <div className="relative">
-                    <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" />
-                    <input
-                      type="text"
-                      value={customerAddress}
-                      onChange={(e) => setCustomerAddress(e.target.value)}
-                      placeholder="Billing Address"
-                      className="w-full h-8 bg-white border border-slate-200 rounded-lg pl-7 pr-2 text-xs text-[#0F172A] placeholder-slate-400 focus:outline-none focus:border-[#4338CA]"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <div className="relative">
-                      <Truck className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" />
-                      <input
-                        type="text"
-                        value={vehicleNumber}
-                        onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())}
-                        placeholder="Vehicle No."
-                        className="w-full h-8 bg-white border border-slate-200 rounded-lg pl-7 pr-2 text-xs text-[#0F172A] font-mono uppercase placeholder:normal-case placeholder-slate-400 focus:outline-none focus:border-[#4338CA]"
-                      />
-                    </div>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={12}
-                      value={ewayBillNumber}
-                      onChange={(e) =>
-                        setEwayBillNumber(e.target.value.replace(/\D/g, '').slice(0, 12))
-                      }
-                      placeholder="E-Way Bill (12d)"
-                      className="w-full h-8 bg-white border border-slate-200 rounded-lg px-2 text-xs text-[#0F172A] font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA]"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
+            {renderCustomerGstAccordion()}
           </div>
 
           {/* MIDDLE SCROLLABLE CART LINE ITEMS (Bulk of right column; fits 6-8 compact rows) */}
@@ -2106,132 +2325,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                 </p>
               </div>
             ) : (
-              <div>
-                {cart.map((item) => {
-                  const isEditingPrice = editingPriceCartId === item.cart_id;
-                  return (
-                    <div
-                      key={item.cart_id}
-                      className="py-1.5 px-2 border-b border-slate-100 hover:bg-slate-50/70 transition-colors"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        {/* Left: 1-line truncated product name + 1-tap editable unit price & GST subtext */}
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-semibold text-[#0F172A] truncate leading-tight">
-                            {item.name}
-                          </p>
-                          {isEditingPrice ? (
-                            <div className="flex items-center gap-1 mt-0.5">
-                              <span className="text-[10px] font-mono text-slate-500">₹</span>
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                autoFocus
-                                value={editingPriceValue}
-                                onFocus={(e) => e.currentTarget.select()}
-                                onChange={(e) => {
-                                  const cleaned = e.target.value.replace(/[^0-9.]/g, '');
-                                  setEditingPriceValue(cleaned);
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    commitInlinePriceEdit(item.cart_id);
-                                  } else if (e.key === 'Escape') {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    setEditingPriceCartId(null);
-                                    setUpdateCatalogOnPriceEdit(false);
-                                  }
-                                }}
-                                onBlur={() => commitInlinePriceEdit(item.cart_id)}
-                                className="h-5 w-16 px-1 rounded border border-[#4338CA] bg-white text-[11px] font-mono font-bold text-[#0F172A] focus:outline-none"
-                                aria-label={`Edit unit selling price for ${item.name}`}
-                              />
-                              <span className="text-[10px] text-slate-400 font-mono truncate">
-                                • {item.gst_rate}% GST
-                              </span>
-                            </div>
-                          ) : (
-                            <div className="flex items-center gap-1 mt-0.5">
-                              <button
-                                type="button"
-                                onClick={() => openInlinePriceEdit(item)}
-                                className="inline-flex items-center gap-1 text-[10px] text-slate-600 hover:text-[#4338CA] font-mono rounded px-1 -ml-1 py-0.5 hover:bg-indigo-50 transition-colors"
-                                title="Tap to edit unit selling price"
-                              >
-                                <span>₹{item.price.toFixed(2)}</span>
-                                <Pencil className="w-2.5 h-2.5 text-slate-400" />
-                              </button>
-                              <span className="text-[10px] text-slate-400 font-mono truncate">
-                                • {item.gst_rate}% GST
-                              </span>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Center: Compact h-7 w-7 Touch Quantity Stepper */}
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => updateItemQty(item.cart_id, item.qty - 1)}
-                            aria-label={`Decrease quantity for ${item.name}`}
-                            className="h-7 w-7 rounded-md bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-[#0F172A] font-bold border border-slate-200 active:scale-95 transition-all"
-                          >
-                            <Minus className="w-3.5 h-3.5" />
-                          </button>
-                          <span className="w-5 text-center text-xs font-bold font-mono text-[#0F172A]">
-                            {item.qty}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => updateItemQty(item.cart_id, item.qty + 1)}
-                            aria-label={`Increase quantity for ${item.name}`}
-                            className="h-7 w-7 rounded-md bg-indigo-50 hover:bg-indigo-100 flex items-center justify-center text-[#4338CA] font-bold border border-indigo-200 active:scale-95 transition-all"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-
-                        {/* Right: Line Total + Compact Delete */}
-                        <div className="flex items-center gap-1 shrink-0">
-                          <span className="text-xs font-bold text-[#0F172A] font-mono w-14 text-right">
-                            ₹{item.line_total.toFixed(2)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => removeItemFromCart(item.cart_id)}
-                            className="p-0.5 text-slate-400 hover:text-rose-600 transition-colors"
-                            title="Remove Item"
-                            aria-label={`Remove ${item.name}`}
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Optional 1-tap checkbox to also update Product Master selling_price */}
-                      {isEditingPrice && item.product_id && (
-                        <div className="mt-1 pt-1 border-t border-dashed border-slate-200">
-                          <label
-                            onMouseDown={(e) => e.preventDefault()}
-                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-indigo-50/80 border border-indigo-100 text-[10px] font-semibold text-[#4338CA] cursor-pointer select-none"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={updateCatalogOnPriceEdit}
-                              onChange={(e) => setUpdateCatalogOnPriceEdit(e.target.checked)}
-                              className="w-3 h-3 rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA]"
-                            />
-                            <span>Update in Product Master too</span>
-                          </label>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+              renderCartItemsList()
             )}
           </div>
 
@@ -2377,6 +2471,252 @@ export const PosBilling: React.FC<PosBillingProps> = ({
           </div>
         </div>
       </div>
+
+      {/* ================= STICKY MOBILE BOTTOM CHECKOUT BAR (< 768px) ================= */}
+      {cart.length > 0 && !isMobileCartOpen && !receiptModalOpen && (
+        <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-8px_24px_rgba(15,23,42,0.10)] px-3.5 pt-2.5 pb-[calc(0.65rem+env(safe-area-inset-bottom))] flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-slate-500 truncate">
+              {cart.length} {cart.length === 1 ? 'item' : 'items'} • {totalCartQty} qty
+            </p>
+            <p className="text-lg font-extrabold text-slate-900 font-mono leading-tight">
+              ₹{grandTotal.toLocaleString('en-IN')}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={clearBillNow}
+              className="h-10 px-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 text-xs font-bold inline-flex items-center gap-1 active:scale-95 transition-transform"
+              title="Cancel / Clear current bill"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Clear</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsMobileCartOpen(true)}
+              className="h-10 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold shadow-sm inline-flex items-center gap-1.5 active:scale-[0.98] transition-all"
+            >
+              <span>Review &amp; Pay</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ================= FULL-SCREEN MOBILE CART & BILLING SHEET (< 768px, z-[90]) ================= */}
+      {isMobileCartOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[90] bg-white flex flex-col md:hidden text-[#0F172A]">
+            {/* Pinned Mobile Sheet Header */}
+            <div className="shrink-0 px-4 py-3 border-b border-slate-200 bg-white space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-base font-bold text-[#0F172A] truncate">
+                    Active Bill ({totalCartQty} qty)
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {cart.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={clearBillNow}
+                      className="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 text-xs font-bold inline-flex items-center gap-1"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Clear Bill</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setIsMobileCartOpen(false)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-100 text-slate-700 text-xs font-bold inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Items</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Editable Bill # & Date Row */}
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={billNumber}
+                  onChange={(e) => setBillNumber(e.target.value)}
+                  placeholder="INV-2026-0001"
+                  title="Bill / Invoice Number"
+                  className="h-8 w-full bg-slate-50 border border-slate-200 rounded-lg px-2 text-xs text-[#0F172A] font-mono font-bold focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                />
+                <input
+                  type="date"
+                  value={billDate}
+                  onChange={(e) => setBillDate(e.target.value)}
+                  title="Bill Date"
+                  className="h-8 w-full bg-slate-50 border border-slate-200 rounded-lg px-2 text-xs text-[#0F172A] font-mono font-bold focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                />
+              </div>
+            </div>
+
+            {/* Scrollable Middle Cart Items + Customer/GST/Vehicle Accordion */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 py-2 space-y-3">
+              {cart.length === 0 ? (
+                <div className="py-12 text-center space-y-3">
+                  <p className="text-xs font-medium text-slate-500">
+                    No items in this bill yet.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setIsMobileCartOpen(false)}
+                    className="px-4 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Items from Catalog</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl bg-white overflow-hidden">
+                  {renderCartItemsList()}
+                </div>
+              )}
+
+              {renderCustomerGstAccordion()}
+            </div>
+
+            {/* Pinned Bottom Checkout Footer */}
+            <div className="shrink-0 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] border-t border-slate-200 bg-slate-50 space-y-2.5">
+              <div className="space-y-1 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Taxable Subtotal</span>
+                  <span className="font-mono font-semibold text-[#0F172A]">
+                    ₹{taxableSubtotal.toFixed(2)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">GST (CGST+SGST)</span>
+                  <span className="font-mono font-semibold text-[#0D9488]">
+                    +₹{totalGst.toFixed(2)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Discount (₹)</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={discountInput === '' ? '' : String(discountInput)}
+                    onChange={(e) => {
+                      const cleaned = e.target.value.replace(/[^0-9.]/g, '');
+                      setDiscountInput(cleaned === '' ? '' : parseFloat(cleaned) || 0);
+                    }}
+                    placeholder="0"
+                    className="h-7 w-20 text-right bg-white border border-slate-200 rounded-md px-2 text-xs text-[#0F172A] font-mono focus:outline-none focus:border-[#4338CA]"
+                  />
+                </div>
+                <div className="flex items-baseline justify-between pt-1.5 border-t border-slate-200">
+                  <span className="text-sm font-bold text-[#0F172A]">Total</span>
+                  <span className="text-2xl font-black text-[#0F172A] font-mono">
+                    ₹{grandTotal.toLocaleString('en-IN')}
+                  </span>
+                </div>
+              </div>
+
+              {/* Touch Payment Mode Pills + A4 Toggle */}
+              <div className="grid grid-cols-4 gap-1.5">
+                {[
+                  { id: 'Cash', label: 'Cash', icon: Banknote },
+                  { id: 'UPI', label: 'UPI', icon: Smartphone },
+                  { id: 'Card', label: 'Card', icon: CreditCard },
+                  { id: 'Udhar Khata', label: 'Udhar', icon: BookOpen },
+                ].map((mode) => {
+                  const Icon = mode.icon;
+                  const isSelected = paymentMode === mode.id;
+                  return (
+                    <button
+                      key={`mob-pay-${mode.id}`}
+                      type="button"
+                      onClick={() => setPaymentMode(mode.id as any)}
+                      className={`flex flex-col items-center justify-center gap-0.5 py-2 px-1 rounded-xl border text-[11px] font-bold transition-all ${
+                        isSelected
+                          ? mode.id === 'Udhar Khata'
+                            ? 'bg-amber-50 text-amber-800 border-amber-400'
+                            : 'bg-[#4338CA] text-white border-[#4338CA] shadow-xs'
+                          : 'bg-white text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{mode.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <label className="flex items-center gap-1.5 cursor-pointer select-none font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={printA4Format}
+                    onChange={(e) => setPrintA4Format(e.target.checked)}
+                    className="rounded border-slate-300 text-[#4338CA] focus:ring-[#4338CA]"
+                  />
+                  <span>A4 Tax Invoice</span>
+                </label>
+
+                <div className="flex items-center bg-white p-0.5 rounded-lg border border-slate-200 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setDispatchPref('print')}
+                    className={`px-2 py-0.5 rounded font-bold ${
+                      dispatchPref === 'print' ? 'bg-indigo-50 text-[#4338CA]' : 'text-slate-600'
+                    }`}
+                  >
+                    Print
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDispatchPref('both')}
+                    className={`px-2 py-0.5 rounded font-bold ${
+                      dispatchPref === 'both' ? 'bg-indigo-50 text-[#4338CA]' : 'text-slate-600'
+                    }`}
+                  >
+                    Modal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDispatchPref('whatsapp')}
+                    className={`px-2 py-0.5 rounded font-bold ${
+                      dispatchPref === 'whatsapp' ? 'bg-teal-50 text-[#0D9488]' : 'text-slate-600'
+                    }`}
+                  >
+                    WA
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleGenerateAndSaveBill}
+                disabled={isProcessing || cart.length === 0}
+                className="h-12 w-full rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-extrabold text-base shadow-md flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+              >
+                {isProcessing ? (
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <span>Saving &amp; Printing...</span>
+                  </>
+                ) : (
+                  <>
+                    <Printer className="w-5 h-5" />
+                    <span>PAY &amp; PRINT BILL</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* ================= MODAL: LIVE CAMERA BARCODE SCANNER ================= */}
       {cameraScannerOpen && (
