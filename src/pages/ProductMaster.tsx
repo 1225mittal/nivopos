@@ -17,10 +17,22 @@ import {
   ArrowRight,
   TrendingDown,
   Layers2,
+  Globe,
+  Check,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Product } from '../types';
 import { uploadToR2 } from '../lib/r2Upload';
+import { standardizeProductImage } from '../utils/standardizeProductImage';
+
+interface WebImageCandidate {
+  title: string;
+  imageUrl: string;
+  thumbnailUrl: string;
+  width: number | null;
+  height: number | null;
+  source: string;
+}
 
 export interface ProductMasterProps {
   currentUser: any;
@@ -82,6 +94,20 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
   const [lowStockAlert, setLowStockAlert] = useState<string>('10');
   const [imageUrl, setImageUrl] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [imageStandardizedNote, setImageStandardizedNote] = useState<string | null>(null);
+
+  // Find Web Image Modal State
+  const [webSearchModalOpen, setWebSearchModalOpen] = useState(false);
+  const [webSearchTargetProduct, setWebSearchTargetProduct] = useState<Product | null>(null);
+  const [webSearchFromEditModal, setWebSearchFromEditModal] = useState(false);
+  const [webSearchQuery, setWebSearchQuery] = useState('');
+  const [webSearchBarcode, setWebSearchBarcode] = useState('');
+  const [webSearchLoading, setWebSearchLoading] = useState(false);
+  const [webSearchCandidates, setWebSearchCandidates] = useState<WebImageCandidate[]>([]);
+  const [webSearchMissingApiKey, setWebSearchMissingApiKey] = useState(false);
+  const [webSearchError, setWebSearchError] = useState<string | null>(null);
+  const [selectedWebCandidateUrl, setSelectedWebCandidateUrl] = useState<string | null>(null);
+  const [savingWebImage, setSavingWebImage] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -150,6 +176,7 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
     setStockQty('0');
     setLowStockAlert('10');
     setImageUrl('');
+    setImageStandardizedNote(null);
     setModalOpen(true);
   };
 
@@ -179,26 +206,181 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
     setStockQty(p.stock_qty !== undefined && p.stock_qty !== null ? String(p.stock_qty) : '0');
     setLowStockAlert(p.low_stock_alert !== undefined && p.low_stock_alert !== null ? String(p.low_stock_alert) : '10');
     setImageUrl(p.image_url || '');
+    setImageStandardizedNote(null);
     setModalOpen(true);
   };
 
-  // Upload product photo directly to Cloudflare R2
+  // Standardize manual/camera product photo to 1000x1000 WebP before uploading to Cloudflare R2
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     setUploadingImage(true);
+    setImageStandardizedNote(null);
     try {
+      const standardized = await standardizeProductImage(file);
+      const ext = standardized.mimeType === 'image/jpeg' ? 'jpg' : 'webp';
+      const baseName =
+        file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9._-]/g, '_') || 'product';
+      const stdFile = new File([standardized.blob], `${baseName}-1000x1000.${ext}`, {
+        type: standardized.mimeType,
+      });
+
       const { publicUrl, fileKey } = await uploadToR2({
-        file,
+        file: stdFile,
         storeId: currentUser.id,
         folder: 'products',
       });
       setImageUrl(publicUrl || fileKey);
+      setImageStandardizedNote(
+        `Auto-sized to 1000×1000 ${ext === 'webp' ? 'WebP' : 'JPEG'} (${standardized.sizeKB} KB)`
+      );
     } catch (err: any) {
-      console.error('[ProductMaster] Error uploading product image:', err);
-      setFeedback({ type: 'error', message: 'Failed to upload product image to Cloudflare R2.' });
+      console.error('[ProductMaster] Error standardizing/uploading product image:', err);
+      setFeedback({
+        type: 'error',
+        message: err?.message || 'Failed to standardize and upload product image to Cloudflare R2.',
+      });
     } finally {
       setUploadingImage(false);
+    }
+  };
+
+  // Execute web product image search
+  const executeWebImageSearch = async (queryText: string, barcodeText: string) => {
+    const cleanQuery = queryText.trim();
+    const cleanBarcode = barcodeText.trim();
+    if (!cleanQuery && !cleanBarcode) {
+      setWebSearchError('Enter a product name or barcode to search.');
+      return;
+    }
+
+    setWebSearchLoading(true);
+    setWebSearchError(null);
+    setSelectedWebCandidateUrl(null);
+
+    try {
+      const res = await fetch('/api/search-product-images', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: cleanQuery,
+          barcode: cleanBarcode,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || `Web image search failed (HTTP ${res.status}).`);
+      }
+
+      setWebSearchCandidates(Array.isArray(data.candidates) ? data.candidates : []);
+      setWebSearchMissingApiKey(Boolean(data.missingApiKey));
+    } catch (err: any) {
+      console.error('[ProductMaster] Web image search error:', err);
+      setWebSearchError(err?.message || 'Failed to fetch web product images.');
+      setWebSearchCandidates([]);
+    } finally {
+      setWebSearchLoading(false);
+    }
+  };
+
+  // Open Find Web Image Modal from product row or Edit Product modal
+  const openWebSearchModal = (product: Product | null, fromEditModal = false) => {
+    const initialQuery = product ? product.name || '' : name.trim();
+    const initialBarcode = product ? product.barcode || '' : barcode.trim();
+
+    setWebSearchTargetProduct(product);
+    setWebSearchFromEditModal(fromEditModal);
+    setWebSearchQuery(initialQuery);
+    setWebSearchBarcode(initialBarcode);
+    setWebSearchCandidates([]);
+    setWebSearchMissingApiKey(false);
+    setWebSearchError(null);
+    setSelectedWebCandidateUrl(null);
+    setWebSearchModalOpen(true);
+
+    if (initialQuery.trim() || initialBarcode.trim()) {
+      void executeWebImageSearch(initialQuery, initialBarcode);
+    }
+  };
+
+  // Confirm selected web image: proxy download -> 1000x1000 WebP -> R2 upload -> scoped DB update
+  const handleConfirmAndSaveWebImage = async () => {
+    if (!selectedWebCandidateUrl || !currentUser?.id) return;
+
+    setSavingWebImage(true);
+    setWebSearchError(null);
+
+    try {
+      const proxyUrl = `/api/proxy-image?url=${encodeURIComponent(selectedWebCandidateUrl)}`;
+      const proxyRes = await fetch(proxyUrl);
+      if (!proxyRes.ok) {
+        const errBody = await proxyRes.json().catch(() => null);
+        throw new Error(
+          errBody?.error || `Failed to download selected web image (HTTP ${proxyRes.status}).`
+        );
+      }
+
+      const rawBlob = await proxyRes.blob();
+      const standardized = await standardizeProductImage(rawBlob);
+      const ext = standardized.mimeType === 'image/jpeg' ? 'jpg' : 'webp';
+      const labelSource =
+        webSearchTargetProduct?.name || webSearchQuery || webSearchBarcode || 'product';
+      const slug = labelSource.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 40) || 'product';
+      const stdFile = new File([standardized.blob], `${slug}-1000x1000.${ext}`, {
+        type: standardized.mimeType,
+      });
+
+      const { publicUrl, fileKey } = await uploadToR2({
+        file: stdFile,
+        storeId: currentUser.id,
+        folder: 'products',
+      });
+      const finalUrl = publicUrl || fileKey;
+
+      if (webSearchTargetProduct?.id) {
+        const { data: updatedRow, error: updErr } = await supabase
+          .from('products')
+          .update({ image_url: finalUrl })
+          .eq('id', webSearchTargetProduct.id)
+          .eq('store_id', currentUser.id)
+          .select('*')
+          .single();
+
+        if (updErr) throw updErr;
+
+        setProducts((prev) =>
+          prev.map((item) =>
+            item.id === webSearchTargetProduct.id
+              ? updatedRow || { ...item, image_url: finalUrl }
+              : item
+          )
+        );
+      }
+
+      if (webSearchFromEditModal) {
+        setImageUrl(finalUrl);
+        setImageStandardizedNote(
+          `Auto-sized to 1000×1000 ${ext === 'webp' ? 'WebP' : 'JPEG'} (${standardized.sizeKB} KB)`
+        );
+      }
+
+      setWebSearchModalOpen(false);
+      setFeedback({
+        type: 'success',
+        message:
+          standardized.mimeType === 'image/jpeg'
+            ? `Saved 1000×1000 JPEG image (${standardized.sizeKB} KB)`
+            : `Saved 1000×1000 WebP image (${standardized.sizeKB} KB)`,
+      });
+      setTimeout(() => setFeedback(null), 4000);
+    } catch (err: any) {
+      console.error('[ProductMaster] Confirm & Save web image error:', err);
+      setWebSearchError(
+        err?.message || 'Could not process or save selected web image. Try another tile.'
+      );
+    } finally {
+      setSavingWebImage(false);
     }
   };
 
@@ -709,15 +891,15 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                       {/* Product Name + Barcode */}
                       <td className="px-4 py-3 font-bold text-[#0F172A]">
                         <div className="flex flex-wrap items-center gap-2.5">
-                          <div className="w-9 h-9 rounded-lg border border-slate-200 overflow-hidden bg-slate-50 flex items-center justify-center shrink-0">
+                          <div className="w-12 h-12 aspect-square bg-white border border-slate-200 rounded-lg p-1 overflow-hidden flex items-center justify-center shrink-0">
                             {prod.image_url ? (
                               <img
                                 src={prod.image_url}
-                                alt=""
-                                className="w-full h-full object-cover"
+                                alt={prod.name}
+                                className="w-full h-full object-contain"
                               />
                             ) : (
-                              <Package className="w-4 h-4 text-slate-400" />
+                              <Package className="w-5 h-5 text-slate-400" />
                             )}
                           </div>
                           <div className="min-w-0">
@@ -818,6 +1000,15 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                       <td className="px-4 py-3 text-center">
                         <div className="flex items-center justify-center gap-1.5">
                           <button
+                            type="button"
+                            onClick={() => openWebSearchModal(prod, false)}
+                            className="px-2 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200 transition-colors inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap"
+                            title="Find Web Image (1000×1000)"
+                          >
+                            <Globe className="w-3.5 h-3.5 shrink-0" />
+                            <span className="hidden xl:inline">Find Web Image</span>
+                          </button>
+                          <button
                             onClick={() => openEditModal(prod)}
                             className="p-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-[#4338CA] border border-slate-200 hover:border-indigo-200 transition-colors"
                             title="Edit Product"
@@ -893,46 +1084,62 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
               {/* Product Image (Cloudflare R2) */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                  Product Image (Cloudflare R2)
+                  Product Image (1000×1000 WebP on Cloudflare R2)
                 </label>
                 <div className="flex items-center gap-3 p-2.5 rounded-xl border border-slate-200 bg-slate-50">
-                  <div className="w-12 h-12 rounded-lg border border-slate-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
+                  <div className="w-12 h-12 aspect-square bg-white border border-slate-200 rounded-lg p-1 overflow-hidden flex items-center justify-center shrink-0">
                     {imageUrl ? (
-                      <img src={imageUrl} alt="" className="w-full h-full object-cover" />
+                      <img src={imageUrl} alt={name || 'Product'} className="w-full h-full object-contain" />
                     ) : (
                       <ImageIcon className="w-5 h-5 text-slate-300" />
                     )}
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-[#4338CA] hover:bg-slate-100 shadow-xs transition-colors">
-                      {uploadingImage ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>Uploading to R2...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>{imageUrl ? 'Change Photo' : 'Upload Photo'}</span>
-                        </>
-                      )}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleImageUpload}
-                        disabled={uploadingImage}
-                        className="hidden"
-                      />
-                    </label>
-                    {imageUrl && (
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-[#4338CA] hover:bg-slate-100 shadow-xs transition-colors">
+                        {uploadingImage ? (
+                          <>
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <span>Standardizing & Uploading...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>{imageUrl ? 'Change Photo' : 'Upload Photo'}</span>
+                          </>
+                        )}
+                        <input
+                          type="file"
+                          accept="image/*,.heic,.heif"
+                          onChange={handleImageUpload}
+                          disabled={uploadingImage}
+                          className="hidden"
+                        />
+                      </label>
                       <button
                         type="button"
-                        onClick={() => setImageUrl('')}
-                        className="ml-2 text-[11px] text-rose-600 hover:underline font-medium"
+                        onClick={() => openWebSearchModal(editingProduct, true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-xs font-semibold text-[#4338CA] hover:bg-indigo-100 transition-colors"
                       >
-                        Remove
+                        <Globe className="w-3.5 h-3.5" />
+                        <span>Find Web Image</span>
                       </button>
-                    )}
+                      {imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setImageUrl('');
+                            setImageStandardizedNote(null);
+                          }}
+                          className="text-[11px] text-rose-600 hover:underline font-medium"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[10px] text-[#0D9488] font-medium">
+                      {imageStandardizedNote || 'Auto-sized to 1000×1000 WebP (48px white padding)'}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -1175,6 +1382,215 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* ================= MODAL: FIND WEB PRODUCT IMAGE ================= */}
+      {webSearchModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-800/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-3xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-[#0F172A] flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-[#4338CA] shrink-0" />
+                  <span>Find Web Product Image</span>
+                </h3>
+                <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                  {webSearchTargetProduct?.name || name || 'Clean internal codes and select a clean product shot (saved as 1000×1000 WebP)'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWebSearchModalOpen(false)}
+                disabled={savingWebImage}
+                className="text-slate-400 hover:text-slate-700 p-1 rounded-lg hover:bg-slate-200/60"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-4">
+              {/* Editable Search Bar */}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void executeWebImageSearch(webSearchQuery, webSearchBarcode);
+                }}
+                className="flex flex-col sm:flex-row gap-2"
+              >
+                <div className="relative flex-1 min-w-0">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    value={webSearchQuery}
+                    onChange={(e) => setWebSearchQuery(e.target.value)}
+                    placeholder="Edit product query (e.g., Amul Butter 500g)..."
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs text-[#0F172A] placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                  />
+                </div>
+                <input
+                  type="text"
+                  value={webSearchBarcode}
+                  onChange={(e) => setWebSearchBarcode(e.target.value)}
+                  placeholder="Barcode (optional)"
+                  className="w-full sm:w-40 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-[#0F172A] placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                />
+                <button
+                  type="submit"
+                  disabled={webSearchLoading || savingWebImage}
+                  className="px-4 py-2 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-50 shrink-0"
+                >
+                  {webSearchLoading ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Searching...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Search className="w-3.5 h-3.5" />
+                      <span>Search</span>
+                    </>
+                  )}
+                </button>
+              </form>
+
+              {webSearchMissingApiKey && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="font-semibold">Serper Google Images key not configured:</strong>{' '}
+                    Showing barcode lookup results from OpenFoodFacts only. Add <code className="font-mono">SERPER_API_KEY</code> in Vercel environment variables for full India web search.
+                  </span>
+                </div>
+              )}
+
+              {webSearchError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{webSearchError}</span>
+                </div>
+              )}
+
+              {webSearchLoading ? (
+                <div className="py-14 text-center text-xs text-slate-500 flex flex-col items-center gap-2">
+                  <Loader2 className="w-6 h-6 animate-spin text-[#4338CA]" />
+                  <span>Searching OpenFoodFacts & India retail imagery...</span>
+                </div>
+              ) : webSearchCandidates.length === 0 ? (
+                <div className="py-12 text-center border border-dashed border-slate-200 rounded-2xl bg-slate-50/60 space-y-1.5 px-4">
+                  <ImageIcon className="w-7 h-7 text-slate-300 mx-auto" />
+                  <p className="text-xs font-semibold text-[#0F172A]">No product images found</p>
+                  <p className="text-[11px] text-slate-500">
+                    Remove internal store codes (like G/P or @ 495 MRP) above and click Search again.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {webSearchCandidates.map((candidate) => {
+                    const isSelected = selectedWebCandidateUrl === candidate.imageUrl;
+                    const hasDimensions =
+                      typeof candidate.width === 'number' &&
+                      candidate.width > 0 &&
+                      typeof candidate.height === 'number' &&
+                      candidate.height > 0;
+                    const isHighRes =
+                      hasDimensions &&
+                      Math.min(candidate.width as number, candidate.height as number) >= 500;
+
+                    return (
+                      <button
+                        key={candidate.imageUrl}
+                        type="button"
+                        onClick={() => setSelectedWebCandidateUrl(candidate.imageUrl)}
+                        className={`group relative text-left flex flex-col gap-1.5 p-2 rounded-xl border transition-all bg-white ${
+                          isSelected
+                            ? 'border-[#4338CA] ring-2 ring-indigo-200 shadow-sm'
+                            : 'border-slate-200 hover:border-indigo-300'
+                        }`}
+                      >
+                        <div className="w-full aspect-square bg-white border border-slate-100 rounded-xl p-2 flex items-center justify-center overflow-hidden relative">
+                          <img
+                            src={candidate.thumbnailUrl || candidate.imageUrl}
+                            alt={candidate.title}
+                            onError={(e) => {
+                              const img = e.currentTarget;
+                              if (!img.dataset.proxied) {
+                                img.dataset.proxied = '1';
+                                img.src = `/api/proxy-image?url=${encodeURIComponent(candidate.imageUrl)}`;
+                              }
+                            }}
+                            className="w-full h-full object-contain"
+                          />
+                          {isSelected && (
+                            <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#4338CA] text-white flex items-center justify-center shadow-xs">
+                              <Check className="w-3 h-3" />
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between gap-1 flex-wrap">
+                          {hasDimensions ? (
+                            <span
+                              className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold border ${
+                                isHighRes
+                                  ? 'bg-teal-50 text-[#0D9488] border-teal-200'
+                                  : 'bg-amber-50 text-amber-700 border-amber-200'
+                              }`}
+                            >
+                              {isHighRes
+                                ? `${candidate.width}×${candidate.height}`
+                                : `Low Res • ${candidate.width}×${candidate.height}`}
+                            </span>
+                          ) : (
+                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 truncate max-w-full">
+                              {candidate.source}
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="text-[10px] text-slate-600 line-clamp-2 leading-snug">
+                          {candidate.title}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+              <span className="text-[11px] text-slate-500">
+                Standardized to <strong className="text-[#0F172A]">1000×1000 WebP</strong> on Cloudflare R2 before saving
+              </span>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setWebSearchModalOpen(false)}
+                  disabled={savingWebImage}
+                  className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmAndSaveWebImage}
+                  disabled={!selectedWebCandidateUrl || savingWebImage}
+                  className="px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-50 transition-colors"
+                >
+                  {savingWebImage ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Standardizing & Saving...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Confirm & Save (1000×1000)</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

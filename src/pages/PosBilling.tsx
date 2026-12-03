@@ -31,6 +31,7 @@ import {
   Landmark,
   Calendar,
   FileText,
+  Package,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Product, StoreProfile, Invoice, InvoiceItem, StoreBankAccount } from '../types';
@@ -71,6 +72,7 @@ export interface CartItem {
   line_total: number;
   hsn_code?: string;
   mrp?: number;
+  image_url?: string | null;
 }
 
 interface PosBillingProps {
@@ -372,8 +374,11 @@ export const PosBilling: React.FC<PosBillingProps> = ({
           const newQty = existing.qty + 1;
           const vals = calculateItemValues(existing.price, newQty, existing.gst_rate, taxMode);
           const resolvedHsn = (existing.hsn_code || p.hsn_code || (p as any).hsn || '').trim();
+          const resolvedImageUrl = existing.image_url || p.image_url || null;
           return prev.map((item, idx) =>
-            idx === existingIndex ? { ...item, qty: newQty, hsn_code: resolvedHsn, ...vals } : item
+            idx === existingIndex
+              ? { ...item, qty: newQty, hsn_code: resolvedHsn, image_url: resolvedImageUrl, ...vals }
+              : item
           );
         } else {
           const price = Number(p.selling_price) || 0;
@@ -390,6 +395,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
             gst_rate: gstRate,
             hsn_code: (p.hsn_code || (p as any).hsn || '').trim(),
             mrp: p.mrp || price,
+            image_url: p.image_url || null,
             ...vals,
           };
 
@@ -1023,26 +1029,39 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                             setSearchInput('');
                             setShowDropdown(false);
                           }}
-                          className="p-3 hover:bg-slate-50 cursor-pointer flex items-center justify-between text-xs transition-colors"
+                          className="p-3 hover:bg-slate-50 cursor-pointer flex items-center justify-between gap-3 text-xs transition-colors"
                         >
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <p className="font-bold text-[#0F172A]">{p.name}</p>
-                              {isOutOfStock ? (
-                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
-                                  Out of Stock
-                                </span>
-                              ) : isLowStock ? (
-                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
-                                  Low: {p.stock_qty} {p.unit}
-                                </span>
-                              ) : null}
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-12 h-12 aspect-square bg-white border border-slate-200 rounded-lg p-1 overflow-hidden flex items-center justify-center shrink-0">
+                              {p.image_url ? (
+                                <img
+                                  src={p.image_url}
+                                  alt={p.name}
+                                  className="w-full h-full object-contain"
+                                />
+                              ) : (
+                                <Package className="w-5 h-5 text-slate-400" />
+                              )}
                             </div>
-                            <p className="text-[10px] text-slate-500 font-mono">
-                              {p.barcode ? `Barcode: ${p.barcode} • ` : ''}Stock: {p.stock_qty} {p.unit}
-                            </p>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <p className="font-bold text-[#0F172A] truncate">{p.name}</p>
+                                {isOutOfStock ? (
+                                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 shrink-0">
+                                    Out of Stock
+                                  </span>
+                                ) : isLowStock ? (
+                                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+                                    Low: {p.stock_qty} {p.unit}
+                                  </span>
+                                ) : null}
+                              </div>
+                              <p className="text-[10px] text-slate-500 font-mono truncate">
+                                {p.barcode ? `Barcode: ${p.barcode} • ` : ''}Stock: {p.stock_qty} {p.unit}
+                              </p>
+                            </div>
                           </div>
-                          <div className="text-right">
+                          <div className="text-right shrink-0">
                             <span className="font-bold text-[#4338CA] font-mono">
                               ₹{Number(p.selling_price).toFixed(2)}
                             </span>
@@ -1113,16 +1132,36 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                   </div>
                 ) : (
                   <div className="divide-y divide-slate-100 max-h-[380px] overflow-y-auto">
-                    {cart.map((item) => (
+                    {cart.map((item) => {
+                      const itemImageUrl =
+                        item.image_url ||
+                        (item.product_id
+                          ? storeProducts.find((sp) => sp.id === item.product_id)?.image_url
+                          : null);
+
+                      return (
                       <div
                         key={item.cart_id}
                         className="px-4 py-3 grid grid-cols-12 items-center hover:bg-slate-50/60 text-xs transition-colors"
                       >
-                        <div className="col-span-5 min-w-0 pr-2">
-                          <p className="font-semibold text-[#0F172A] truncate">{item.name}</p>
-                          <p className="text-[10px] text-slate-500">
-                            GST: {item.gst_rate}% (₹{item.gst_amount.toFixed(2)}) • {taxMode === 'inclusive' ? 'Incl' : 'Excl'}
-                          </p>
+                        <div className="col-span-5 min-w-0 pr-2 flex items-center gap-2.5">
+                          <div className="w-12 h-12 aspect-square bg-white border border-slate-200 rounded-lg p-1 overflow-hidden flex items-center justify-center shrink-0">
+                            {itemImageUrl ? (
+                              <img
+                                src={itemImageUrl}
+                                alt={item.name}
+                                className="w-full h-full object-contain"
+                              />
+                            ) : (
+                              <Package className="w-5 h-5 text-slate-400" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#0F172A] truncate">{item.name}</p>
+                            <p className="text-[10px] text-slate-500">
+                              GST: {item.gst_rate}% (₹{item.gst_amount.toFixed(2)}) • {taxMode === 'inclusive' ? 'Incl' : 'Excl'}
+                            </p>
+                          </div>
                         </div>
 
                         <div className="col-span-2 text-right font-mono text-slate-700">
@@ -1159,7 +1198,8 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                           </button>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
