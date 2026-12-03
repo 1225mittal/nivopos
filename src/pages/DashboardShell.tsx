@@ -19,6 +19,8 @@ import {
   Users,
   Menu,
   X,
+  FileMinus2,
+  Truck,
 } from 'lucide-react';
 import { StoreProfile, ActiveTab } from '../types';
 import { PosBilling } from './PosBilling';
@@ -26,6 +28,8 @@ import { ProductMaster } from './ProductMaster';
 import { SalesHistory } from './SalesHistory';
 import { StoreSettings } from './StoreSettings';
 import { PurchaseBills } from './PurchaseBills';
+import { CreditNotes } from './CreditNotes';
+import { DeliveryChallans } from './DeliveryChallans';
 
 export type PurchaseSubTab = 'new' | 'ledger' | 'vendors' | 'payments' | 'returns';
 
@@ -55,8 +59,23 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
 }) => {
   const getStoredActiveTab = (): ActiveTab => {
     try {
+      const path = window.location.pathname;
+      if (path === '/credit-notes') return 'credit-notes';
+      if (path === '/delivery-challans') return 'delivery-challans';
       const stored = localStorage.getItem('nivopos_active_tab');
-      if (stored && ['pos', 'products', 'purchase-bills', 'purchases', 'sales', 'settings'].includes(stored)) {
+      if (
+        stored &&
+        [
+          'pos',
+          'products',
+          'purchase-bills',
+          'purchases',
+          'sales',
+          'credit-notes',
+          'delivery-challans',
+          'settings',
+        ].includes(stored)
+      ) {
         return stored as ActiveTab;
       }
     } catch {}
@@ -96,8 +115,13 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   };
 
   const isPurchaseTab = (tab: string) => tab === 'purchases' || tab === 'purchase-bills';
+  const isSaleTab = (tab: string) =>
+    tab === 'pos' ||
+    tab === 'sales' ||
+    tab === 'credit-notes' ||
+    tab === 'delivery-challans';
   const isPurchaseActive = isPurchaseTab(activeTab);
-  const isSaleActive = activeTab === 'pos' || activeTab === 'sales';
+  const isSaleActive = isSaleTab(activeTab);
 
   // Sale section is expanded by default
   const [isSaleExpanded, setIsSaleExpanded] = useState<boolean>(true);
@@ -135,7 +159,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
 
   // Auto-expand Sale or Purchase accordion when activeTab changes into it
   useEffect(() => {
-    if (activeTab === 'pos' || activeTab === 'sales') {
+    if (isSaleTab(activeTab)) {
       setIsSaleExpanded(true);
     }
     if (isPurchaseTab(activeTab)) {
@@ -377,6 +401,38 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                     <History className="w-3.5 h-3.5 shrink-0" />
                     <span className="truncate">Sale History</span>
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('credit-notes');
+                      setIsMobileDrawerOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-left ${
+                      activeTab === 'credit-notes'
+                        ? 'bg-[#4338CA] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    }`}
+                  >
+                    <FileMinus2 className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Credit Notes</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('delivery-challans');
+                      setIsMobileDrawerOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-left ${
+                      activeTab === 'delivery-challans'
+                        ? 'bg-[#4338CA] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Truck className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Delivery Challans</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -590,6 +646,20 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               currentUser={currentUser}
               userProfile={activeProfile}
               onNavigateToPos={navigateToPos}
+            />
+          )}
+
+          {activeTab === 'credit-notes' && (
+            <CreditNotes
+              currentUser={currentUser}
+              userProfile={activeProfile}
+            />
+          )}
+
+          {activeTab === 'delivery-challans' && (
+            <DeliveryChallans
+              currentUser={currentUser}
+              userProfile={activeProfile}
             />
           )}
 

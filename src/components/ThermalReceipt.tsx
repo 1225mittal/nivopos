@@ -41,6 +41,8 @@ export interface ThermalReceiptInvoiceInput {
   customer_address?: string | null;
   buyer_address?: string | null;
   address?: string | null;
+  vehicle_number?: string | null;
+  eway_bill_number?: string | null;
   discount_amount?: number | string;
   grand_total?: number | string;
   subtotal?: number | string;

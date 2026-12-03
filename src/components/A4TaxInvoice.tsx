@@ -233,10 +233,12 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
   const bankAccountLabel = (invoice as any)?.bank_account_label;
   const storePlaceOfSupply = getPlaceOfSupply(storeGstin, storeProfile?.city);
 
-  // 3. Buyer Details
+  // 3. Buyer & Transport / Dispatch Details
   const customerName = invoice.customer_name?.trim() || 'Counter Customer';
   const customerPhone = invoice.customer_phone?.trim() || '';
   const customerAddress = (invoice.customer_address || invoice.buyer_address || invoice.address || '').trim();
+  const vehicleNumber = (invoice.vehicle_number || '').trim().toUpperCase();
+  const ewayBillNumber = (invoice.eway_bill_number || '').trim();
   const buyerPlaceOfSupply = hasBuyerGstin
     ? getPlaceOfSupply(customerGstin)
     : storePlaceOfSupply;
@@ -414,6 +416,27 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
             <span className="text-slate-600">State Code:</span>
             <span className="font-mono text-slate-900">{buyerPlaceOfSupply}</span>
           </div>
+          {(vehicleNumber || ewayBillNumber) && (
+            <div className="pt-1 mt-1 border-t border-slate-200 space-y-0.5">
+              <span className="block text-[9px] font-bold text-slate-500 uppercase tracking-wider">
+                Transport / Dispatch Details
+              </span>
+              <div className="flex flex-wrap gap-x-4 gap-y-0.5">
+                {vehicleNumber && (
+                  <span>
+                    <span className="text-slate-600">Vehicle No.: </span>
+                    <strong className="font-mono text-slate-900">{vehicleNumber}</strong>
+                  </span>
+                )}
+                {ewayBillNumber && (
+                  <span>
+                    <span className="text-slate-600">E-Way Bill No.: </span>
+                    <strong className="font-mono text-slate-900">{ewayBillNumber}</strong>
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

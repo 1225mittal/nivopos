@@ -22,12 +22,16 @@ import {
   Image as ImageIcon,
   Trash2,
   Landmark,
+  Truck,
+  FileMinus2,
+  AlertCircle,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Invoice, InvoiceItem, StoreProfile } from '../types';
 import { uploadToR2 } from '../lib/r2Upload';
 import { ThermalReceipt } from '../components/ThermalReceipt';
 import { A4TaxInvoice } from '../components/A4TaxInvoice';
+import { CreditNoteModal } from '../components/CreditNoteModal';
 
 interface SalesHistoryProps {
   currentUser: any;
@@ -55,6 +59,14 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
   const [productsLookup, setProductsLookup] = useState<
     Array<{ id: string; name: string; barcode?: string | null; hsn_code?: string | null }>
   >([]);
+  const [editVehicleNumber, setEditVehicleNumber] = useState('');
+  const [editEwayBillNumber, setEditEwayBillNumber] = useState('');
+  const [savingDispatch, setSavingDispatch] = useState(false);
+  const [salesFeedback, setSalesFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [creditNoteTargetInvoice, setCreditNoteTargetInvoice] = useState<Invoice | null>(null);
 
   const businessName = userProfile?.business_name || userProfile?.store_name || 'Nivo Store';
 
@@ -131,6 +143,8 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
   // Load line items when an invoice is clicked
   const handleSelectInvoice = async (inv: Invoice) => {
     setSelectedInvoice(inv);
+    setEditVehicleNumber((inv.vehicle_number || '').toUpperCase());
+    setEditEwayBillNumber(inv.eway_bill_number || '');
     setLoadingItems(true);
     try {
       const { data, error } = await supabase
@@ -218,6 +232,51 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
       }
     } catch (err: any) {
       alert(`Error deleting invoice: ${err.message}`);
+    }
+  };
+
+  // Save or update Vehicle No. & E-Way Bill No. on existing invoice scoped by store_id
+  const handleSaveDispatchInfo = async () => {
+    if (!selectedInvoice?.id || !currentUser?.id) return;
+    setSavingDispatch(true);
+    try {
+      const nextVehicle = editVehicleNumber.trim().toUpperCase() || null;
+      const nextEway = editEwayBillNumber.trim() || null;
+      const { error } = await supabase
+        .from('invoices')
+        .update({
+          vehicle_number: nextVehicle,
+          eway_bill_number: nextEway,
+        })
+        .eq('id', selectedInvoice.id)
+        .eq('store_id', currentUser.id);
+
+      if (error) throw error;
+
+      setSelectedInvoice((prev) =>
+        prev
+          ? { ...prev, vehicle_number: nextVehicle, eway_bill_number: nextEway }
+          : prev
+      );
+      setInvoices((prev) =>
+        prev.map((inv) =>
+          inv.id === selectedInvoice.id
+            ? { ...inv, vehicle_number: nextVehicle, eway_bill_number: nextEway }
+            : inv
+        )
+      );
+      setSalesFeedback({
+        type: 'success',
+        message: `Dispatch details updated for ${selectedInvoice.invoice_number}.`,
+      });
+      setTimeout(() => setSalesFeedback(null), 3500);
+    } catch (err: any) {
+      setSalesFeedback({
+        type: 'error',
+        message: err?.message || 'Failed to update Vehicle / E-Way Bill details.',
+      });
+    } finally {
+      setSavingDispatch(false);
     }
   };
 
@@ -421,6 +480,23 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
       </div>
 
       {/* Filter & Search Bar */}
+      {salesFeedback && (
+        <div
+          className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
+            salesFeedback.type === 'success'
+              ? 'bg-teal-50 border-teal-200 text-[#0D9488]'
+              : 'bg-rose-50 border-rose-200 text-rose-700'
+          }`}
+        >
+          {salesFeedback.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          ) : (
+            <AlertCircle className="w-4 h-4 shrink-0" />
+          )}
+          <span className="font-medium">{salesFeedback.message}</span>
+        </div>
+      )}
+
       <div className="w-full max-w-full flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
         <div className="relative w-full sm:w-80 min-w-0">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
@@ -486,6 +562,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
                   <th className="px-4 py-3">Invoice #</th>
                   <th className="px-4 py-3">Date & Time</th>
                   <th className="px-4 py-3">Customer</th>
+                  <th className="px-4 py-3">Vehicle / E-Way</th>
                   <th className="px-4 py-3">Payment Mode</th>
                   <th className="px-4 py-3 text-right">Subtotal</th>
                   <th className="px-4 py-3 text-right">GST</th>
@@ -541,6 +618,25 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
                           <p className="text-[10px] text-slate-500 font-mono">{inv.customer_phone}</p>
                         )}
                       </td>
+                      <td className="px-4 py-3 font-mono text-[11px]">
+                        {inv.vehicle_number || inv.eway_bill_number ? (
+                          <div className="space-y-0.5">
+                            {inv.vehicle_number && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[#0F172A] font-bold">
+                                <Truck className="w-3 h-3 text-[#4338CA]" />
+                                {inv.vehicle_number}
+                              </span>
+                            )}
+                            {inv.eway_bill_number && (
+                              <p className="text-[10px] text-indigo-700 font-semibold">
+                                EWB: {inv.eway_bill_number}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
                       <td className="px-4 py-3">
                         <span className="text-slate-800 font-medium block">
                           {inv.payment_mode === 'UPI QR' ? 'UPI' : inv.payment_mode}
@@ -578,9 +674,21 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
                               e.stopPropagation();
                               handleSelectInvoice(inv);
                             }}
-                            className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors"
+                            className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors whitespace-nowrap"
                           >
                             View / Print
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setCreditNoteTargetInvoice(inv);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200 text-xs font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                            title="Issue GST Credit Note for Sales Return"
+                          >
+                            <FileMinus2 className="w-3.5 h-3.5" />
+                            <span>Issue Credit Note</span>
                           </button>
                           <button
                             onClick={(e) => {
@@ -674,6 +782,49 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
 
             {/* Action Buttons (Hidden during print) */}
             <div className="no-print pt-2 space-y-2">
+              {/* Editable Vehicle No. & E-Way Bill No. */}
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase text-slate-600 tracking-wider flex items-center gap-1.5">
+                    <Truck className="w-3.5 h-3.5 text-[#4338CA]" />
+                    <span>Transport / Dispatch Details (Vehicle &amp; E-Way Bill)</span>
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    value={editVehicleNumber}
+                    onChange={(e) => setEditVehicleNumber(e.target.value.toUpperCase())}
+                    placeholder="Vehicle No. (UP14AB1234)"
+                    className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-mono uppercase text-[#0F172A] focus:outline-none focus:border-[#4338CA]"
+                  />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={12}
+                    value={editEwayBillNumber}
+                    onChange={(e) =>
+                      setEditEwayBillNumber(e.target.value.replace(/\D/g, '').slice(0, 12))
+                    }
+                    placeholder="12-digit E-Way Bill No."
+                    className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-mono text-[#0F172A] focus:outline-none focus:border-[#4338CA]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSaveDispatchInfo}
+                    disabled={savingDispatch}
+                    className="px-3 py-1.5 rounded-lg bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold flex items-center justify-center gap-1 disabled:opacity-50"
+                  >
+                    {savingDispatch ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    )}
+                    <span>Save Dispatch Info</span>
+                  </button>
+                </div>
+              </div>
+
               {/* R2 Receipt Slip Attachment */}
               {selectedInvoice.receipt_url ? (
                 <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50 border border-slate-200 text-xs">
@@ -747,7 +898,15 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
                 </button>
               )}
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setCreditNoteTargetInvoice(selectedInvoice)}
+                  className="py-2.5 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <FileMinus2 className="w-4 h-4" />
+                  <span>Issue Credit Note</span>
+                </button>
                 <button
                   onClick={() => handleDeleteInvoice(selectedInvoice)}
                   className="py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-nivo-rose border border-rose-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
@@ -796,6 +955,23 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
           </div>,
           document.body
         )}
+
+      {/* Issue Credit Note Modal (Portal z-[100]) */}
+      <CreditNoteModal
+        isOpen={Boolean(creditNoteTargetInvoice)}
+        onClose={() => setCreditNoteTargetInvoice(null)}
+        storeId={currentUser?.id}
+        initialInvoice={creditNoteTargetInvoice}
+        onSaved={(savedCn) => {
+          setSalesFeedback({
+            type: 'success',
+            message: `Issued GST Credit Note ${savedCn.credit_note_number} for ₹${Number(
+              savedCn.grand_total || 0
+            ).toLocaleString('en-IN')}. View & print under Sale → Credit Notes.`,
+          });
+          setTimeout(() => setSalesFeedback(null), 5000);
+        }}
+      />
     </div>
   );
 };

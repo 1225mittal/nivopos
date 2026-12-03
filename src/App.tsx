@@ -18,11 +18,25 @@ function StoreOwnerApp({ currentPath, setCurrentPath }: StoreOwnerAppProps) {
   const [userProfile, setUserProfile] = useState<StoreProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
 
-  // Active navigation tab & purchase sub-tab persisted across page reloads
+  // Active navigation tab & purchase sub-tab persisted across page reloads & deep routes
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
     try {
+      if (window.location.pathname === '/credit-notes') return 'credit-notes';
+      if (window.location.pathname === '/delivery-challans') return 'delivery-challans';
       const stored = localStorage.getItem('nivopos_active_tab');
-      if (stored && ['pos', 'products', 'purchase-bills', 'purchases', 'sales', 'settings'].includes(stored)) {
+      if (
+        stored &&
+        [
+          'pos',
+          'products',
+          'purchase-bills',
+          'purchases',
+          'sales',
+          'credit-notes',
+          'delivery-challans',
+          'settings',
+        ].includes(stored)
+      ) {
         return stored as ActiveTab;
       }
     } catch (e) {
@@ -30,6 +44,40 @@ function StoreOwnerApp({ currentPath, setCurrentPath }: StoreOwnerAppProps) {
     }
     return 'pos';
   });
+
+  // Sync /credit-notes and /delivery-challans URLs cleanly with activeTab & browser back/forward
+  useEffect(() => {
+    if (currentPath === '/credit-notes' && activeTab !== 'credit-notes') {
+      setActiveTab('credit-notes');
+    } else if (currentPath === '/delivery-challans' && activeTab !== 'delivery-challans') {
+      setActiveTab('delivery-challans');
+    }
+  }, [currentPath]);
+
+  const handleTabChange = useCallback(
+    (nextTab: ActiveTab) => {
+      setActiveTab(nextTab);
+      if (nextTab === 'credit-notes' && window.location.pathname !== '/credit-notes') {
+        window.history.pushState({}, '', '/credit-notes');
+        setCurrentPath('/credit-notes');
+      } else if (
+        nextTab === 'delivery-challans' &&
+        window.location.pathname !== '/delivery-challans'
+      ) {
+        window.history.pushState({}, '', '/delivery-challans');
+        setCurrentPath('/delivery-challans');
+      } else if (
+        nextTab !== 'credit-notes' &&
+        nextTab !== 'delivery-challans' &&
+        (window.location.pathname === '/credit-notes' ||
+          window.location.pathname === '/delivery-challans')
+      ) {
+        window.history.pushState({}, '', '/');
+        setCurrentPath('/');
+      }
+    },
+    [setCurrentPath]
+  );
 
   const [purchaseSubTab, setPurchaseSubTab] = useState<PurchaseSubTab>(() => {
     try {
@@ -394,7 +442,7 @@ function StoreOwnerApp({ currentPath, setCurrentPath }: StoreOwnerAppProps) {
         onSignOut={handleSignOut}
         onRefreshProfile={handleRefreshProfile}
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={handleTabChange}
         activePurchaseSubTab={purchaseSubTab}
         onPurchaseSubTabChange={setPurchaseSubTab}
       />

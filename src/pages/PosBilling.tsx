@@ -42,6 +42,7 @@ import {
   SprayCan,
   UtensilsCrossed,
   Minus,
+  Truck,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { Product, StoreProfile, Invoice, InvoiceItem, StoreBankAccount } from '../types';
@@ -59,6 +60,8 @@ export interface HeldBill {
   customerPhone: string;
   customerGstin: string;
   customerAddress: string;
+  vehicleNumber?: string;
+  ewayBillNumber?: string;
   cart: CartItem[];
   discountInput: number | '';
   taxMode: 'inclusive' | 'exclusive';
@@ -249,6 +252,8 @@ export const PosBilling: React.FC<PosBillingProps> = ({
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerGstin, setCustomerGstin] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
+  const [vehicleNumber, setVehicleNumber] = useState('');
+  const [ewayBillNumber, setEwayBillNumber] = useState('');
   const [showGstFields, setShowGstFields] = useState(false);
   const [isSearchingGstin, setIsSearchingGstin] = useState(false);
   const [paymentMode, setPaymentMode] = useState<'UPI' | 'Cash' | 'Card' | 'Udhar Khata'>('UPI');
@@ -523,6 +528,8 @@ export const PosBilling: React.FC<PosBillingProps> = ({
       setCustomerPhone('');
       setCustomerGstin('');
       setCustomerAddress('');
+      setVehicleNumber('');
+      setEwayBillNumber('');
       setShowGstFields(false);
     }
   }, [cart.length]);
@@ -737,6 +744,8 @@ export const PosBilling: React.FC<PosBillingProps> = ({
       customerPhone: customerPhone.trim(),
       customerGstin: customerGstin.trim(),
       customerAddress: customerAddress.trim(),
+      vehicleNumber: vehicleNumber.trim().toUpperCase(),
+      ewayBillNumber: ewayBillNumber.trim(),
       cart: [...cart],
       discountInput: discountInput,
       taxMode: taxMode,
@@ -756,6 +765,8 @@ export const PosBilling: React.FC<PosBillingProps> = ({
     setCustomerPhone('');
     setCustomerGstin('');
     setCustomerAddress('');
+    setVehicleNumber('');
+    setEwayBillNumber('');
     setShowGstFields(false);
     setBillDate(getTodayLocalDate());
     const nextNum = getNextBillNumber(billNumber);
@@ -790,6 +801,8 @@ export const PosBilling: React.FC<PosBillingProps> = ({
         customerPhone: customerPhone.trim(),
         customerGstin: customerGstin.trim(),
         customerAddress: customerAddress.trim(),
+        vehicleNumber: vehicleNumber.trim().toUpperCase(),
+        ewayBillNumber: ewayBillNumber.trim(),
         cart: [...cart],
         discountInput: discountInput,
         taxMode: taxMode,
@@ -816,7 +829,9 @@ export const PosBilling: React.FC<PosBillingProps> = ({
     setCustomerPhone(target.customerPhone || '');
     setCustomerGstin(target.customerGstin || '');
     setCustomerAddress(target.customerAddress || '');
-    setShowGstFields(Boolean(target.customerGstin || target.customerAddress));
+    setVehicleNumber(target.vehicleNumber || '');
+    setEwayBillNumber(target.ewayBillNumber || '');
+    setShowGstFields(Boolean(target.customerGstin || target.customerAddress || target.vehicleNumber || target.ewayBillNumber));
     if (target.billNumber) setBillNumber(target.billNumber);
     if (target.billDate) setBillDate(target.billDate);
     if (target.printA4Format !== undefined) setPrintA4Format(target.printA4Format);
@@ -859,6 +874,8 @@ export const PosBilling: React.FC<PosBillingProps> = ({
 
       const gstinVal = customerGstin.trim().toUpperCase() || null;
       const addrVal = customerAddress.trim() || null;
+      const vehicleVal = vehicleNumber.trim().toUpperCase() || null;
+      const ewayVal = ewayBillNumber.trim() || null;
 
       // 1. Insert into public.invoices scoped strictly by store_id
       const invoicePayload: any = {
@@ -873,6 +890,8 @@ export const PosBilling: React.FC<PosBillingProps> = ({
         buyer_gstin: gstinVal,
         customer_address: addrVal,
         buyer_address: addrVal,
+        vehicle_number: vehicleVal,
+        eway_bill_number: ewayVal,
         payment_mode: paymentMode,
         bank_account_label: bankLabel,
         subtotal: taxMode === 'inclusive' ? rawSubtotal : taxableSubtotal,
@@ -894,12 +913,16 @@ export const PosBilling: React.FC<PosBillingProps> = ({
         (invoiceErr.message?.includes('bank_account_label') ||
           invoiceErr.message?.includes('bill_number') ||
           invoiceErr.message?.includes('bill_date') ||
-          invoiceErr.message?.includes('invoice_date'))
+          invoiceErr.message?.includes('invoice_date') ||
+          invoiceErr.message?.includes('vehicle_number') ||
+          invoiceErr.message?.includes('eway_bill_number'))
       ) {
         if (invoiceErr.message?.includes('bank_account_label')) delete invoicePayload.bank_account_label;
         if (invoiceErr.message?.includes('bill_number')) delete invoicePayload.bill_number;
         if (invoiceErr.message?.includes('bill_date')) delete invoicePayload.bill_date;
         if (invoiceErr.message?.includes('invoice_date')) delete invoicePayload.invoice_date;
+        if (invoiceErr.message?.includes('vehicle_number')) delete invoicePayload.vehicle_number;
+        if (invoiceErr.message?.includes('eway_bill_number')) delete invoicePayload.eway_bill_number;
         const retryRes = await supabase
           .from('invoices')
           .insert(invoicePayload)
@@ -972,6 +995,8 @@ export const PosBilling: React.FC<PosBillingProps> = ({
         buyer_gstin: gstinVal || undefined,
         customer_address: addrVal || undefined,
         buyer_address: addrVal || undefined,
+        vehicle_number: vehicleVal || undefined,
+        eway_bill_number: ewayVal || undefined,
         bill_number: invNumberToUse,
         bill_date: chosenDateStr,
         invoice_date: chosenDateStr,
@@ -1001,6 +1026,8 @@ export const PosBilling: React.FC<PosBillingProps> = ({
       setCustomerPhone('');
       setCustomerGstin('');
       setCustomerAddress('');
+      setVehicleNumber('');
+      setEwayBillNumber('');
       setShowGstFields(false);
     } catch (err: any) {
       console.error('[PosBilling] Error saving bill:', err);
@@ -1666,7 +1693,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                   onClick={() => setShowGstFields((prev) => !prev)}
                   className="text-[11px] font-bold text-[#4338CA] hover:text-[#3730A3] transition-colors"
                 >
-                  {showGstFields ? '− Hide GST' : '+ Add GST Details'}
+                  {showGstFields ? '− Hide GST & Dispatch' : '+ Add GST Details'}
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-1.5">
@@ -1719,6 +1746,30 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                       onChange={(e) => setCustomerAddress(e.target.value)}
                       placeholder="Billing Address"
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-[#0F172A] placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div className="relative">
+                      <Truck className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                      <input
+                        type="text"
+                        value={vehicleNumber}
+                        onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())}
+                        placeholder="Vehicle No. (UP14AB1234)"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-[#0F172A] font-mono uppercase placeholder:normal-case placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={12}
+                      value={ewayBillNumber}
+                      onChange={(e) =>
+                        setEwayBillNumber(e.target.value.replace(/\D/g, '').slice(0, 12))
+                      }
+                      placeholder="E-Way Bill (12 digits)"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-[#0F172A] font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
                     />
                   </div>
                 </div>

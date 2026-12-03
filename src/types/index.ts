@@ -126,6 +126,9 @@ export interface Invoice {
   customer_address?: string | null;
   buyer_address?: string | null;
   address?: string | null;
+  vehicle_number?: string | null;
+  eway_bill_number?: string | null;
+  delivery_challan_id?: string | null;
   payment_mode: 'UPI' | 'UPI QR' | 'Cash' | 'Card' | 'Udhar Khata' | string;
   bank_account_label?: string | null;
   subtotal: number;
@@ -181,7 +184,15 @@ export interface SubscriptionPayment {
 
 export type AuthMode = 'signin' | 'signup';
 export type AuthMethod = 'phone' | 'email';
-export type ActiveTab = 'pos' | 'products' | 'purchase-bills' | 'purchases' | 'sales' | 'settings';
+export type ActiveTab =
+  | 'pos'
+  | 'products'
+  | 'purchase-bills'
+  | 'purchases'
+  | 'sales'
+  | 'credit-notes'
+  | 'delivery-challans'
+  | 'settings';
 
 export interface PurchaseBillItem {
   id?: string;
@@ -343,4 +354,86 @@ export interface VendorPayment {
   is_ac_payee?: boolean;
   printed_at?: string | null;
   settled_bills?: Array<{ bill_id: string; invoice_number: string; settled_amount: number }>;
+}
+
+export interface SalesCreditNoteItem {
+  id?: string;
+  credit_note_id?: string;
+  store_id?: string;
+  original_invoice_id?: string | null;
+  product_id?: string | null;
+  product_name: string;
+  hsn_code?: string | null;
+  unit?: string;
+  sold_qty?: number;
+  already_returned_qty?: number;
+  return_qty: number;
+  unit_price: number;
+  gst_rate: number;
+  taxable_amount: number;
+  gst_amount: number;
+  line_total: number;
+}
+
+export interface SalesCreditNote {
+  id: string;
+  store_id: string;
+  credit_note_number: string;
+  credit_note_date: string;
+  original_invoice_id?: string | null;
+  original_invoice_number?: string | null;
+  original_invoice_date?: string | null;
+  customer_name: string;
+  customer_phone?: string | null;
+  customer_gstin?: string | null;
+  customer_address?: string | null;
+  reason: string;
+  restock_items: boolean;
+  settlement_mode: 'Cash' | 'UPI' | 'Adjust in Udhar Khata' | string;
+  subtotal: number;
+  total_gst: number;
+  grand_total: number;
+  remarks?: string | null;
+  items_json?: SalesCreditNoteItem[];
+  created_at?: string;
+}
+
+export interface DeliveryChallanItem {
+  id?: string;
+  challan_id?: string;
+  store_id?: string;
+  product_id?: string | null;
+  product_name: string;
+  hsn_code?: string | null;
+  unit?: string;
+  qty: number;
+  unit_price: number;
+  gst_rate: number;
+  taxable_amount: number;
+  gst_amount: number;
+  line_total: number;
+}
+
+export interface DeliveryChallan {
+  id: string;
+  store_id: string;
+  challan_number: string;
+  challan_date: string;
+  purpose: string;
+  customer_name: string;
+  customer_phone?: string | null;
+  customer_gstin?: string | null;
+  shipping_address?: string | null;
+  vehicle_number?: string | null;
+  eway_bill_number?: string | null;
+  transporter_name?: string | null;
+  deduct_stock: boolean;
+  subtotal: number;
+  total_gst: number;
+  grand_total: number;
+  status: 'Open' | 'Converted to Invoice' | string;
+  converted_invoice_id?: string | null;
+  converted_invoice_number?: string | null;
+  items_json?: DeliveryChallanItem[];
+  created_at?: string;
 }
