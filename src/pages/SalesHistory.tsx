@@ -26,7 +26,7 @@ import {
   FileMinus2,
   AlertCircle,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { storeDb as supabase } from '../lib/storeDb';
 import { Invoice, InvoiceItem, StoreProfile } from '../types';
 import { uploadToR2 } from '../lib/r2Upload';
 import { ThermalReceipt } from '../components/ThermalReceipt';

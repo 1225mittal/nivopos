@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabase';
+import { storeDb as supabase } from '../lib/storeDb';
 import { Product } from '../types';
 
 export type PairAffinityMap = Map<string, Map<string, number>>;

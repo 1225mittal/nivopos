@@ -12,7 +12,7 @@ import {
   CheckCircle2,
   AlertCircle,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { storeDb as supabase } from '../lib/storeDb';
 import { SalesCreditNote, SalesCreditNoteItem, StoreProfile } from '../types';
 import { CreditNoteModal } from '../components/CreditNoteModal';
 import { GstDocumentPrintSheet } from '../components/GstDocumentPrintSheet';

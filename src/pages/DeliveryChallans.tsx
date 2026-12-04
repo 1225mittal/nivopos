@@ -15,7 +15,7 @@ import {
   ArrowRightCircle,
   Clock,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { storeDb as supabase } from '../lib/storeDb';
 import {
   DeliveryChallan,
   DeliveryChallanItem,

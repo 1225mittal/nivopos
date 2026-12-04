@@ -14,7 +14,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { storeDb as supabase } from '../lib/storeDb';
 import {
   PurchaseBillRecord,
   Supplier,

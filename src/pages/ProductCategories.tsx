@@ -19,7 +19,7 @@ import {
   ChevronRight,
   FolderPlus,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { storeDb as supabase } from '../lib/storeDb';
 import { ProductCategory, ProductSubcategory } from '../types';
 import {
   CATEGORY_ICON_OPTIONS,
@@ -1488,7 +1488,7 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
       {/* ================= CREATE / EDIT CATEGORY MODAL ================= */}
       {categoryModalOpen &&
         createPortal(
-          <div className="fixed inset-0 z-[100] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-[100] bg-slate-800/40 backdrop-blur-sm flex items-center justify-center p-4">
             <div className="w-full max-w-md max-h-[90dvh] bg-white border border-slate-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-[#0F172A]">
               <div className="shrink-0 px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
                 <div className="flex items-center gap-2">

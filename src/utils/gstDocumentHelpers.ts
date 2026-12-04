@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabase';
+import { storeDb as supabase } from '../lib/storeDb';
 
 const STATE_CODES: Record<string, string> = {
   '01': '01-JK',

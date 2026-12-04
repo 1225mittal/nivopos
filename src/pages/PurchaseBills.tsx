@@ -52,7 +52,9 @@ import {
 } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
 import QRCode from 'react-qr-code';
-import { supabase } from '../lib/supabase';
+import { supabase as rawSupabase } from '../lib/supabase';
+import { storeDb as supabase } from '../lib/storeDb';
+import { useStorePermissions } from '../hooks/useStorePermissions';
 import { uploadToR2 } from '../lib/r2Upload';
 import { convertToGroqJpeg } from '../utils/groqImageConverter';
 import { ChequePrinter } from '../components/ChequePrinter';
@@ -348,6 +350,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
   activeSubTab,
   onSelectSubTab,
 }) => {
+  const { isOwner } = useStorePermissions();
   // Mode: File Upload vs Raw Text Input
   const [inputMode, setInputMode] = useState<'upload' | 'text'>('upload');
   const [selectedFiles, setSelectedFiles] = useState<SelectedFileInfo[]>([]);
@@ -549,7 +552,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
   const cleanupPhoneQrChannel = useCallback(() => {
     if (phoneQrChannelRef.current) {
-      supabase.removeChannel(phoneQrChannelRef.current);
+      rawSupabase.removeChannel(phoneQrChannelRef.current);
       phoneQrChannelRef.current = null;
     }
   }, []);
@@ -564,7 +567,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       setPhoneQrUrl(`${window.location.origin}/mobile-scan?session=${phoneQrSessionId}&store=${storeId}`);
     }
 
-    const channel = supabase.channel(`bill-scan-${phoneQrSessionId}`);
+    const channel = rawSupabase.channel(`bill-scan-${phoneQrSessionId}`);
     channel
       .on('broadcast', { event: 'files-uploaded' }, async ({ payload }) => {
         if (!payload?.files || !Array.isArray(payload.files) || payload.files.length === 0) return;
@@ -780,11 +783,17 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     }
   }, [currentUser?.id]);
 
-  // Fetch store settlement bank accounts from store_profiles
+  // Fetch store settlement bank accounts from store_profiles (or staff storeProfile)
   const fetchStoreBankAccounts = useCallback(async () => {
     if (!currentUser?.id) return;
+    if (!isOwner) {
+      if (userProfile?.bank_accounts && Array.isArray(userProfile.bank_accounts)) {
+        setStoreBankAccounts(userProfile.bank_accounts);
+      }
+      return;
+    }
     try {
-      const { data } = await supabase
+      const { data } = await rawSupabase
         .from('store_profiles')
         .select('bank_accounts')
         .eq('id', currentUser.id)
@@ -795,7 +804,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     } catch (e: any) {
       console.warn('[PurchaseBills] fetchStoreBankAccounts note:', e.message);
     }
-  }, [currentUser?.id]);
+  }, [currentUser?.id, isOwner, userProfile?.bank_accounts]);
 
   // Fetch purchase debit notes from Supabase (with localStorage offline fallback)
   const fetchDebitNotes = useCallback(async () => {
@@ -2597,8 +2606,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       // 0. Verify authenticated session before attempting any database operations
       const {
         data: { user: authUser },
-        error: authErr,
-      } = await supabase.auth.getUser();
+      } = await rawSupabase.auth.getUser();
 
       const activeUser = authUser || currentUser;
 
@@ -2614,34 +2622,36 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
       const verifiedStoreId: string = activeUser.id;
 
-      // Ensure public.store_profiles has a row for this authenticated user before product upsert
-      const storeName =
-        userProfile?.business_name ||
-        userProfile?.store_name ||
-        activeUser.user_metadata?.business_name ||
-        activeUser.user_metadata?.store_name ||
-        'Mittal Departmental Store';
+      // Ensure public.store_profiles has a row for this authenticated owner before product upsert
+      if (isOwner && authUser?.id) {
+        const storeName =
+          userProfile?.business_name ||
+          userProfile?.store_name ||
+          activeUser.user_metadata?.business_name ||
+          activeUser.user_metadata?.store_name ||
+          'Mittal Departmental Store';
 
-      try {
-        await supabase.from('store_profiles').upsert(
-          {
-            id: verifiedStoreId,
-            business_name: storeName || 'Mittal Departmental Store',
-            store_name: storeName || 'Mittal Departmental Store',
-            email: activeUser.email || '',
-            phone:
-              activeUser.phone ||
-              userProfile?.phone ||
-              activeUser.user_metadata?.phone ||
-              '',
-            role: 'admin',
-            is_approved: true,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'id' }
-        );
-      } catch (profileErr: any) {
-        console.warn('[PurchaseBills] store_profiles upsert note:', profileErr?.message);
+        try {
+          await rawSupabase.from('store_profiles').upsert(
+            {
+              id: verifiedStoreId,
+              business_name: storeName || 'Mittal Departmental Store',
+              store_name: storeName || 'Mittal Departmental Store',
+              email: activeUser.email || '',
+              phone:
+                activeUser.phone ||
+                userProfile?.phone ||
+                activeUser.user_metadata?.phone ||
+                '',
+              role: 'admin',
+              is_approved: true,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'id' }
+          );
+        } catch (profileErr: any) {
+          console.warn('[PurchaseBills] store_profiles upsert note:', profileErr?.message);
+        }
       }
 
       // 1. First upsert the vendor into public.suppliers (store_id: user.id, name: sellerName, gstin, phone, address, bank details)

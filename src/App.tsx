@@ -1,19 +1,34 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from './lib/supabase';
-import { StoreProfile, AuthMode, ActiveTab } from './types';
+import { StoreProfile, AuthMode, ActiveTab, StaffSession } from './types';
 import { LandingPage } from './pages/LandingPage';
 import { DashboardShell, PurchaseSubTab } from './pages/DashboardShell';
 import { AdminUsersPanel } from './pages/AdminUsersPanel';
 import { MobileBillScan } from './pages/MobileBillScan';
+import { StaffPortalLogin } from './pages/StaffPortalLogin';
+import {
+  StoreAuthProvider,
+  readStoredStaffSession,
+  persistStoredStaffSession,
+} from './context/AuthContext';
 import { AuthModal } from './components/AuthModal';
 import { Store, ShieldAlert, ArrowLeft, Loader2, Lock } from 'lucide-react';
 
 interface StoreOwnerAppProps {
   currentPath: string;
   setCurrentPath: (path: string) => void;
+  isStaffSubdomain: boolean;
+  staffSession: StaffSession | null;
+  setStaffSession: (session: StaffSession | null) => void;
 }
 
-function StoreOwnerApp({ currentPath, setCurrentPath }: StoreOwnerAppProps) {
+function StoreOwnerApp({
+  currentPath,
+  setCurrentPath,
+  isStaffSubdomain,
+  staffSession,
+  setStaffSession,
+}: StoreOwnerAppProps) {
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [userProfile, setUserProfile] = useState<StoreProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -24,6 +39,7 @@ function StoreOwnerApp({ currentPath, setCurrentPath }: StoreOwnerAppProps) {
       if (window.location.pathname === '/credit-notes') return 'credit-notes';
       if (window.location.pathname === '/delivery-challans') return 'delivery-challans';
       if (window.location.pathname === '/categories') return 'categories';
+      if (window.location.pathname === '/staff-team') return 'staff-team';
       const stored = localStorage.getItem('nivopos_active_tab');
       if (
         stored &&
@@ -31,6 +47,7 @@ function StoreOwnerApp({ currentPath, setCurrentPath }: StoreOwnerAppProps) {
           'pos',
           'products',
           'categories',
+          'staff-team',
           'purchase-bills',
           'purchases',
           'sales',
@@ -47,7 +64,7 @@ function StoreOwnerApp({ currentPath, setCurrentPath }: StoreOwnerAppProps) {
     return 'pos';
   });
 
-  // Sync /credit-notes, /delivery-challans, and /categories URLs cleanly with activeTab & browser back/forward
+  // Sync /credit-notes, /delivery-challans, /categories, and /staff-team URLs cleanly
   useEffect(() => {
     if (currentPath === '/credit-notes' && activeTab !== 'credit-notes') {
       setActiveTab('credit-notes');
@@ -55,6 +72,8 @@ function StoreOwnerApp({ currentPath, setCurrentPath }: StoreOwnerAppProps) {
       setActiveTab('delivery-challans');
     } else if (currentPath === '/categories' && activeTab !== 'categories') {
       setActiveTab('categories');
+    } else if (currentPath === '/staff-team' && activeTab !== 'staff-team') {
+      setActiveTab('staff-team');
     }
   }, [currentPath]);
 
@@ -73,13 +92,18 @@ function StoreOwnerApp({ currentPath, setCurrentPath }: StoreOwnerAppProps) {
       } else if (nextTab === 'categories' && window.location.pathname !== '/categories') {
         window.history.pushState({}, '', '/categories');
         setCurrentPath('/categories');
+      } else if (nextTab === 'staff-team' && window.location.pathname !== '/staff-team') {
+        window.history.pushState({}, '', '/staff-team');
+        setCurrentPath('/staff-team');
       } else if (
         nextTab !== 'credit-notes' &&
         nextTab !== 'delivery-challans' &&
         nextTab !== 'categories' &&
+        nextTab !== 'staff-team' &&
         (window.location.pathname === '/credit-notes' ||
           window.location.pathname === '/delivery-challans' ||
-          window.location.pathname === '/categories')
+          window.location.pathname === '/categories' ||
+          window.location.pathname === '/staff-team')
       ) {
         window.history.pushState({}, '', '/');
         setCurrentPath('/');
@@ -441,20 +465,76 @@ function StoreOwnerApp({ currentPath, setCurrentPath }: StoreOwnerAppProps) {
     );
   }
 
+  // ================= ROUTE 1B: DEDICATED STAFF TERMINAL (staff.nivopos.in or /staff) =================
+  if (isStaffSubdomain && !staffSession) {
+    return (
+      <StaffPortalLogin
+        onLoginSuccess={(session, firstTab) => {
+          persistStoredStaffSession(session);
+          setStaffSession(session);
+          handleTabChange(firstTab);
+          if (window.location.pathname === '/staff' || window.location.pathname.startsWith('/staff/')) {
+            window.history.replaceState({}, '', '/');
+            setCurrentPath('/');
+          }
+        }}
+      />
+    );
+  }
+
+  // If a staff session is active (either via staff.nivopos.in or Counter PIN Switch)
+  if (staffSession) {
+    const effectiveStaffUser = {
+      id: staffSession.staff.store_id,
+      user_metadata: {
+        store_name: staffSession.storeProfile?.store_name || staffSession.storeProfile?.business_name,
+        business_name: staffSession.storeProfile?.business_name || staffSession.storeProfile?.store_name,
+        city: staffSession.storeProfile?.city,
+      },
+    };
+    return (
+      <StoreAuthProvider
+        ownerUser={currentUser}
+        staffSession={staffSession}
+        onStaffSessionChange={setStaffSession}
+      >
+        <DashboardShell
+          currentUser={effectiveStaffUser}
+          userProfile={staffSession.storeProfile}
+          onSignOut={async () => {
+            persistStoredStaffSession(null);
+            setStaffSession(null);
+          }}
+          onRefreshProfile={handleRefreshProfile}
+          activeTab={activeTab}
+          onTabChange={handleTabChange}
+          activePurchaseSubTab={purchaseSubTab}
+          onPurchaseSubTabChange={setPurchaseSubTab}
+        />
+      </StoreAuthProvider>
+    );
+  }
+
   // ================= ROUTE 2: STORE OWNER APP (ROOT /) =================
-  // If store owner is logged in -> Directly into DashboardShell with all 5 modules unlocked!
+  // If store owner is logged in -> Directly into DashboardShell with all modules unlocked!
   if (currentUser) {
     return (
-      <DashboardShell
-        currentUser={currentUser}
-        userProfile={userProfile}
-        onSignOut={handleSignOut}
-        onRefreshProfile={handleRefreshProfile}
-        activeTab={activeTab}
-        onTabChange={handleTabChange}
-        activePurchaseSubTab={purchaseSubTab}
-        onPurchaseSubTabChange={setPurchaseSubTab}
-      />
+      <StoreAuthProvider
+        ownerUser={currentUser}
+        staffSession={null}
+        onStaffSessionChange={setStaffSession}
+      >
+        <DashboardShell
+          currentUser={currentUser}
+          userProfile={userProfile}
+          onSignOut={handleSignOut}
+          onRefreshProfile={handleRefreshProfile}
+          activeTab={activeTab}
+          onTabChange={handleTabChange}
+          activePurchaseSubTab={purchaseSubTab}
+          onPurchaseSubTabChange={setPurchaseSubTab}
+        />
+      </StoreAuthProvider>
     );
   }
 
@@ -480,6 +560,9 @@ function StoreOwnerApp({ currentPath, setCurrentPath }: StoreOwnerAppProps) {
 
 export function App() {
   const [currentPath, setCurrentPath] = useState(window.location.pathname);
+  const [staffSession, setStaffSession] = useState<StaffSession | null>(() =>
+    readStoredStaffSession()
+  );
 
   // Listen to popstate (back/forward navigation)
   useEffect(() => {
@@ -497,7 +580,20 @@ export function App() {
     return <MobileBillScan />;
   }
 
-  return <StoreOwnerApp currentPath={currentPath} setCurrentPath={setCurrentPath} />;
+  const isStaffSubdomain =
+    window.location.hostname.startsWith('staff.') ||
+    currentPath === '/staff' ||
+    currentPath.startsWith('/staff/');
+
+  return (
+    <StoreOwnerApp
+      currentPath={currentPath}
+      setCurrentPath={setCurrentPath}
+      isStaffSubdomain={isStaffSubdomain}
+      staffSession={staffSession}
+      setStaffSession={setStaffSession}
+    />
+  );
 }
 
 export default App;

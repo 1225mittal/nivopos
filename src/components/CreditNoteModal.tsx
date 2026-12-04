@@ -12,7 +12,7 @@ import {
   Smartphone,
   BookOpen,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { storeDb as supabase } from '../lib/storeDb';
 import { Invoice, SalesCreditNote, SalesCreditNoteItem } from '../types';
 import {
   getTodayLocalDate,

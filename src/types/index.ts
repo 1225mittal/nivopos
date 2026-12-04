@@ -160,6 +160,8 @@ export interface Invoice {
   vehicle_number?: string | null;
   eway_bill_number?: string | null;
   delivery_challan_id?: string | null;
+  billed_by_staff_id?: string | null;
+  billed_by_staff_name?: string | null;
   payment_mode: 'UPI' | 'UPI QR' | 'Cash' | 'Card' | 'Udhar Khata' | string;
   bank_account_label?: string | null;
   subtotal: number;
@@ -219,6 +221,7 @@ export type ActiveTab =
   | 'pos'
   | 'products'
   | 'categories'
+  | 'staff-team'
   | 'purchase-bills'
   | 'purchases'
   | 'sales'
@@ -468,4 +471,69 @@ export interface DeliveryChallan {
   converted_invoice_number?: string | null;
   items_json?: DeliveryChallanItem[];
   created_at?: string;
+}
+
+export type StaffRolePreset =
+  | 'Sales Biller'
+  | 'Inventory Manager'
+  | 'Store Supervisor'
+  | 'Custom';
+
+export type StaffPermissionKey =
+  | 'pos_billing'
+  | 'pos_edit_price'
+  | 'pos_apply_discount'
+  | 'pos_clear_cart'
+  | 'sales_history'
+  | 'sales_vehicle_eway'
+  | 'sales_nic_eway'
+  | 'sales_credit_notes'
+  | 'sales_delivery_challans'
+  | 'products_view'
+  | 'products_edit'
+  | 'categories_manage'
+  | 'purchase_view_cost'
+  | 'purchase_create'
+  | 'suppliers_manage'
+  | 'purchase_payments';
+
+export type StaffPermissions = Record<StaffPermissionKey, boolean>;
+
+export interface StoreStaff {
+  id: string;
+  store_id: string;
+  full_name: string;
+  mobile: string;
+  login_pin?: string;
+  role_preset: StaffRolePreset | string;
+  permissions: Partial<StaffPermissions>;
+  is_custom_powers?: boolean;
+  shift_start?: string;
+  monthly_salary?: number | null;
+  is_active: boolean;
+  last_login_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface StaffAttendance {
+  id?: string;
+  store_id: string;
+  staff_id: string;
+  attendance_date: string;
+  clock_in?: string | null;
+  clock_out?: string | null;
+  status: 'Present' | 'Late' | 'Half-Day' | 'Absent' | string;
+  source?: string | null;
+  notes?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface StaffSession {
+  staff: StoreStaff;
+  storeProfile: StoreProfile;
+  staffToken: string;
+  loggedInAt: string;
+  attendance?: StaffAttendance | null;
 }

@@ -25,7 +25,7 @@ import {
   Wand2,
   Sparkles,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { storeDb as supabase } from '../lib/storeDb';
 import { Product, ProductCategory, ProductSubcategory } from '../types';
 import { uploadToR2 } from '../lib/r2Upload';
 import {
@@ -34,6 +34,7 @@ import {
   StandardizedProductImageResult,
 } from '../utils/standardizeProductImage';
 import { guessCategoryIconKey } from '../utils/categoryIcons';
+import { useStorePermissions } from '../hooks/useStorePermissions';
 
 interface WebImageCandidate {
   title: string;
@@ -114,6 +115,10 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
   currentUser,
   onNavigateToPos,
 }) => {
+  const { hasPermission } = useStorePermissions();
+  const canEditProducts = hasPermission('products_edit');
+  const canViewCost = hasPermission('purchase_view_cost');
+
   const [products, setProducts] = useState<Product[]>([]);
   const [storeCategories, setStoreCategories] = useState<ProductCategory[]>([]);
   const [storeSubcategories, setStoreSubcategories] = useState<ProductSubcategory[]>([]);
@@ -293,6 +298,7 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
   }, [activeModalCategoryName, storeCategories, storeSubcategories, products]);
 
   const openAddModal = () => {
+    if (!canEditProducts) return;
     setEditingProduct(null);
     setName('');
     setBarcode('');
@@ -316,6 +322,7 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
   };
 
   const openEditModal = (p: Product) => {
+    if (!canEditProducts) return;
     setEditingProduct(p);
     setName(p.name || '');
     setBarcode(p.barcode || '');
@@ -774,7 +781,11 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
     if ((isNaN(spVal) || spVal <= 0) && mrpVal > 0) {
       spVal = mrpVal;
     }
-    const buyVal = purchasePrice.trim() !== '' ? parseFloat(purchasePrice) || null : null;
+    const buyVal = canViewCost
+      ? purchasePrice.trim() !== ''
+        ? parseFloat(purchasePrice) || null
+        : null
+      : editingProduct?.purchase_price ?? null;
     const stockVal = parseFloat(stockQty) || 0;
     const lowAlertVal = parseFloat(lowStockAlert) || 5;
 
@@ -1107,13 +1118,15 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
             </button>
           )}
 
-          <button
-            onClick={openAddModal}
-            className="px-4 py-2.5 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white font-bold text-xs uppercase tracking-wider flex items-center gap-2 transition-all shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add New Product</span>
-          </button>
+          {canEditProducts && (
+            <button
+              onClick={openAddModal}
+              className="px-4 py-2.5 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white font-bold text-xs uppercase tracking-wider flex items-center gap-2 transition-all shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add New Product</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1165,7 +1178,7 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
       </div>
 
       {/* ================= BULK ACTIONS BAR ================= */}
-      {selectedIds.length > 0 && (
+      {canEditProducts && selectedIds.length > 0 && (
         <div className="w-full max-w-full p-3.5 rounded-2xl bg-indigo-50/80 border border-indigo-200 flex flex-wrap items-center justify-between gap-3 shadow-sm animate-in fade-in duration-150">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#4338CA] text-white shadow-sm">
@@ -1289,7 +1302,9 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                   <th className="px-2.5 py-3 text-right whitespace-nowrap">Selling Price (₹)</th>
                   <th className="px-2 py-3 text-right whitespace-nowrap">GST %</th>
                   <th className="px-2.5 py-3 text-right whitespace-nowrap">Stock Qty</th>
-                  <th className="px-3 py-3 text-center min-w-[175px] whitespace-nowrap">Actions</th>
+                  {canEditProducts && (
+                    <th className="px-3 py-3 text-center min-w-[175px] whitespace-nowrap">Actions</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1303,11 +1318,11 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                   return (
                     <tr
                       key={prod.id}
-                      onClick={() => openEditModal(prod)}
+                      onClick={() => canEditProducts && openEditModal(prod)}
                       className={
                         isSelected
-                          ? 'group bg-indigo-50/50 hover:bg-indigo-50/70 transition-colors cursor-pointer'
-                          : 'group hover:bg-slate-50/80 transition-colors cursor-pointer'
+                          ? `group bg-indigo-50/50 hover:bg-indigo-50/70 transition-colors ${canEditProducts ? 'cursor-pointer' : ''}`
+                          : `group hover:bg-slate-50/80 transition-colors ${canEditProducts ? 'cursor-pointer' : ''}`
                       }
                     >
                       {/* Selection Checkbox */}
@@ -1431,45 +1446,47 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                       </td>
 
                       {/* ACTIONS */}
-                      <td
-                        className="px-3 py-2.5 text-center min-w-[175px] whitespace-nowrap"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <div className="inline-flex items-center justify-center gap-1 whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => openWebSearchModal(prod, false)}
-                            className="px-2 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200 transition-colors inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap shrink-0"
-                            title="Find Web Image (1000×1000)"
-                          >
-                            <Globe className="w-3.5 h-3.5 shrink-0" />
-                            <span>Find Web Image</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(prod)}
-                            className="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-[#4338CA] border border-slate-200 hover:border-indigo-200 transition-colors inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap shrink-0"
-                            title="Edit Product"
-                          >
-                            <Edit2 className="w-3 h-3 shrink-0" />
-                            <span>Edit</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteProduct(prod.id, prod.name)}
-                            disabled={deletingId === prod.id}
-                            className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 border border-slate-200 hover:border-rose-200 transition-colors shrink-0"
-                            title="Delete Product"
-                            aria-label={`Delete ${prod.name}`}
-                          >
-                            {deletingId === prod.id ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <Trash2 className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </div>
-                      </td>
+                      {canEditProducts && (
+                        <td
+                          className="px-3 py-2.5 text-center min-w-[175px] whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="inline-flex items-center justify-center gap-1 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => openWebSearchModal(prod, false)}
+                              className="px-2 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200 transition-colors inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap shrink-0"
+                              title="Find Web Image (1000×1000)"
+                            >
+                              <Globe className="w-3.5 h-3.5 shrink-0" />
+                              <span>Find Web Image</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(prod)}
+                              className="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-[#4338CA] border border-slate-200 hover:border-indigo-200 transition-colors inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap shrink-0"
+                              title="Edit Product"
+                            >
+                              <Edit2 className="w-3 h-3 shrink-0" />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteProduct(prod.id, prod.name)}
+                              disabled={deletingId === prod.id}
+                              className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 border border-slate-200 hover:border-rose-200 transition-colors shrink-0"
+                              title="Delete Product"
+                              aria-label={`Delete ${prod.name}`}
+                            >
+                              {deletingId === prod.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -1482,7 +1499,7 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
       {/* ================= MODAL: ADD / EDIT PRODUCT ================= */}
       {modalOpen &&
         createPortal(
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-slate-900/50 backdrop-blur-sm">
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-slate-800/40 backdrop-blur-sm">
             <div className="relative w-full max-w-2xl max-h-[90dvh] bg-white border border-slate-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-[#0F172A]">
               {/* Pinned Modal Header */}
               <div className="shrink-0 flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-200 bg-slate-50">
@@ -1794,20 +1811,22 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                   </div>
 
                   {/* Row: Purchase Price, GST %, Current Stock, Low Stock Alert */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-                        Purchase Price (₹)
-                      </label>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={purchasePrice}
-                        onChange={(e) => setPurchasePrice(sanitizeDecimalInput(e.target.value))}
-                        placeholder="240.00"
-                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-                      />
-                    </div>
+                  <div className={`grid ${canViewCost ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3'} gap-3`}>
+                    {canViewCost && (
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                          Purchase Price (₹)
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={purchasePrice}
+                          onChange={(e) => setPurchasePrice(sanitizeDecimalInput(e.target.value))}
+                          placeholder="240.00"
+                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                        />
+                      </div>
+                    )}
 
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
@@ -1890,7 +1909,7 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
         createPortal(
           <div
             onPaste={handleModalPaste}
-            className="fixed inset-0 z-[110] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+            className="fixed inset-0 z-[110] bg-slate-800/40 backdrop-blur-sm flex items-center justify-center p-4"
           >
           <div className="w-full max-w-3xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">

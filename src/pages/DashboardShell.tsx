@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Store,
   CreditCard,
@@ -22,6 +23,10 @@ import {
   FileMinus2,
   Truck,
   Layers,
+  KeyRound,
+  ShieldCheck,
+  UserCheck,
+  Loader2,
 } from 'lucide-react';
 import { StoreProfile, ActiveTab } from '../types';
 import { PosBilling } from './PosBilling';
@@ -32,6 +37,9 @@ import { StoreSettings } from './StoreSettings';
 import { PurchaseBills } from './PurchaseBills';
 import { CreditNotes } from './CreditNotes';
 import { DeliveryChallans } from './DeliveryChallans';
+import { StaffManagement } from './StaffManagement';
+import { useStorePermissions } from '../hooks/useStorePermissions';
+import { getFirstPermittedTab } from './StaffPortalLogin';
 
 export type PurchaseSubTab = 'new' | 'ledger' | 'vendors' | 'payments' | 'returns';
 
@@ -59,12 +67,27 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   activePurchaseSubTab: controlledPurchaseSubTab,
   onPurchaseSubTabChange,
 }) => {
+  const {
+    ownerUser,
+    isOwner,
+    staffSession,
+    hasPermission,
+    logoutStaff,
+    switchStaffPin,
+  } = useStorePermissions();
+
+  const [switchPinModalOpen, setSwitchPinModalOpen] = useState(false);
+  const [switchPinValue, setSwitchPinValue] = useState('');
+  const [switchPinError, setSwitchPinError] = useState<string | null>(null);
+  const [switchingPin, setSwitchingPin] = useState(false);
+
   const getStoredActiveTab = (): ActiveTab => {
     try {
       const path = window.location.pathname;
       if (path === '/credit-notes') return 'credit-notes';
       if (path === '/delivery-challans') return 'delivery-challans';
       if (path === '/categories') return 'categories';
+      if (path === '/staff-team') return 'staff-team';
       const stored = localStorage.getItem('nivopos_active_tab');
       if (
         stored &&
@@ -72,6 +95,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
           'pos',
           'products',
           'categories',
+          'staff-team',
           'purchase-bills',
           'purchases',
           'sales',
@@ -186,6 +210,65 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     }
   }, [activeTab]);
 
+  // Auto-redirect if activeTab is not permitted for the active staff member
+  useEffect(() => {
+    if (isOwner || !staffSession) return;
+    const isAllowed = (() => {
+      switch (activeTab) {
+        case 'pos':
+          return hasPermission('pos_billing');
+        case 'sales':
+          return hasPermission('sales_history');
+        case 'credit-notes':
+          return hasPermission('sales_credit_notes');
+        case 'delivery-challans':
+          return hasPermission('sales_delivery_challans');
+        case 'products':
+          return hasPermission('products_view') || hasPermission('products_edit');
+        case 'categories':
+          return hasPermission('categories_manage');
+        case 'purchases':
+        case 'purchase-bills':
+          return (
+            hasPermission('purchase_create') ||
+            hasPermission('suppliers_manage') ||
+            hasPermission('purchase_payments')
+          );
+        case 'staff-team':
+        case 'settings':
+          return false;
+        default:
+          return true;
+      }
+    })();
+
+    if (!isAllowed) {
+      setActiveTab(getFirstPermittedTab(staffSession));
+    }
+  }, [isOwner, staffSession, activeTab, hasPermission]);
+
+  const handleConfirmSwitchPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = switchPinValue.replace(/\D/g, '').slice(0, 4);
+    if (clean.length !== 4) {
+      setSwitchPinError('Enter a 4-digit cashier PIN.');
+      return;
+    }
+    setSwitchingPin(true);
+    setSwitchPinError(null);
+    const res = await switchStaffPin(clean, currentUser?.id);
+    setSwitchingPin(false);
+    if (!res.success) {
+      setSwitchPinError(res.error || 'Could not switch cashier.');
+      return;
+    }
+    setSwitchPinModalOpen(false);
+    setSwitchPinValue('');
+    if (res.session) {
+      setActiveTab(getFirstPermittedTab(res.session));
+    }
+  };
+
   // Derive active profile directly without runaway useEffect syncing
   const activeProfile = editedProfile || userProfile;
 
@@ -281,17 +364,54 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             </div>
           </div>
 
-          {/* Right: Sign Out */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right: Staff Active Badge + Switch Cashier (PIN) + Sign Out / Clock Out */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {!isOwner && staffSession && (
+              <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-50 border border-teal-200 text-[#0D9488] text-[11px] font-bold">
+                <span className="w-2 h-2 rounded-full bg-[#0D9488] animate-pulse" />
+                <span>
+                  Shift Active • {staffSession.staff.full_name} ({staffSession.staff.role_preset})
+                </span>
+              </span>
+            )}
+
             <button
               type="button"
-              onClick={() => onSignOut()}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-xs font-semibold text-slate-700 hover:text-rose-600 transition-colors shadow-xs"
-              title="Sign Out"
+              onClick={() => {
+                setSwitchPinValue('');
+                setSwitchPinError(null);
+                setSwitchPinModalOpen(true);
+              }}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs font-bold text-[#4338CA] transition-colors shadow-2xs"
+              title="Switch Cashier via 4-Digit PIN"
             >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Sign Out</span>
+              <KeyRound className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Switch Cashier (PIN)</span>
             </button>
+
+            {!isOwner && staffSession ? (
+              <button
+                type="button"
+                onClick={() => void logoutStaff()}
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-bold text-[#E11D48] transition-colors shadow-xs"
+                title="Clock Out & Sign Out"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">
+                  {ownerUser ? 'Clock Out to Owner' : 'Clock Out & Sign Out'}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onSignOut()}
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-xs font-semibold text-slate-700 hover:text-rose-600 transition-colors shadow-xs"
+                title="Sign Out"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Sign Out</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -359,303 +479,385 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               </button>
             </div>
 
-            {/* 1. Expandable Sale Parent (POS + Sale History) */}
-            <div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!isSaleActive) {
-                    setActiveTab('pos');
-                    setIsSaleExpanded(true);
-                    setIsMobileDrawerOpen(false);
-                  } else {
-                    setIsSaleExpanded((prev) => !prev);
-                  }
-                }}
-                className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
-                  isSaleActive
-                    ? 'bg-indigo-50 text-[#4338CA] border border-indigo-100/80 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <ShoppingBag className="w-4 h-4 text-[#4338CA] shrink-0" />
-                  <span className="truncate">Sale</span>
-                </div>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${
-                    isSaleExpanded ? 'rotate-180 text-[#4338CA]' : ''
+            {!isOwner && staffSession && (
+              <div className="lg:hidden px-2.5 py-2 mb-1.5 rounded-xl bg-teal-50 border border-teal-200 text-[#0D9488] text-[10px] font-bold flex items-center gap-1.5">
+                <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {staffSession.staff.full_name} ({staffSession.staff.role_preset})
+                </span>
+              </div>
+            )}
+
+            {/* 1. Expandable Sale Parent (POS + Sale History + Credit Notes + Delivery Challans) */}
+            {(hasPermission('pos_billing') ||
+              hasPermission('sales_history') ||
+              hasPermission('sales_credit_notes') ||
+              hasPermission('sales_delivery_challans')) && (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!isSaleActive) {
+                      const firstSale = hasPermission('pos_billing')
+                        ? 'pos'
+                        : hasPermission('sales_history')
+                          ? 'sales'
+                          : hasPermission('sales_credit_notes')
+                            ? 'credit-notes'
+                            : 'delivery-challans';
+                      setActiveTab(firstSale);
+                      setIsSaleExpanded(true);
+                      setIsMobileDrawerOpen(false);
+                    } else {
+                      setIsSaleExpanded((prev) => !prev);
+                    }
+                  }}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
+                    isSaleActive
+                      ? 'bg-indigo-50 text-[#4338CA] border border-indigo-100/80 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                   }`}
-                />
-              </button>
-
-              {isSaleExpanded && (
-                <div className="ml-3 pl-2.5 my-1 space-y-0.5 border-l-2 border-indigo-200">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('pos');
-                      setIsMobileDrawerOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-left ${
-                      activeTab === 'pos'
-                        ? 'bg-[#4338CA] text-white shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ShoppingBag className="w-4 h-4 text-[#4338CA] shrink-0" />
+                    <span className="truncate">Sale</span>
+                  </div>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${
+                      isSaleExpanded ? 'rotate-180 text-[#4338CA]' : ''
                     }`}
-                  >
-                    <CreditCard className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">POS</span>
-                  </button>
+                  />
+                </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('sales');
-                      setIsMobileDrawerOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-left ${
-                      activeTab === 'sales'
-                        ? 'bg-[#4338CA] text-white shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <History className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">Sale History</span>
-                  </button>
+                {isSaleExpanded && (
+                  <div className="ml-3 pl-2.5 my-1 space-y-0.5 border-l-2 border-indigo-200">
+                    {hasPermission('pos_billing') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab('pos');
+                          setIsMobileDrawerOpen(false);
+                        }}
+                        className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-left ${
+                          activeTab === 'pos'
+                            ? 'bg-[#4338CA] text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                        }`}
+                      >
+                        <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">POS</span>
+                      </button>
+                    )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('credit-notes');
-                      setIsMobileDrawerOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-left ${
-                      activeTab === 'credit-notes'
-                        ? 'bg-[#4338CA] text-white shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <FileMinus2 className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">Credit Notes</span>
-                  </button>
+                    {hasPermission('sales_history') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab('sales');
+                          setIsMobileDrawerOpen(false);
+                        }}
+                        className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-left ${
+                          activeTab === 'sales'
+                            ? 'bg-[#4338CA] text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                        }`}
+                      >
+                        <History className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">Sale History</span>
+                      </button>
+                    )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('delivery-challans');
-                      setIsMobileDrawerOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-left ${
-                      activeTab === 'delivery-challans'
-                        ? 'bg-[#4338CA] text-white shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Truck className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">Delivery Challans</span>
-                  </button>
-                </div>
-              )}
-            </div>
+                    {hasPermission('sales_credit_notes') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab('credit-notes');
+                          setIsMobileDrawerOpen(false);
+                        }}
+                        className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-left ${
+                          activeTab === 'credit-notes'
+                            ? 'bg-[#4338CA] text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                        }`}
+                      >
+                        <FileMinus2 className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">Credit Notes</span>
+                      </button>
+                    )}
+
+                    {hasPermission('sales_delivery_challans') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab('delivery-challans');
+                          setIsMobileDrawerOpen(false);
+                        }}
+                        className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-left ${
+                          activeTab === 'delivery-challans'
+                            ? 'bg-[#4338CA] text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                        }`}
+                      >
+                        <Truck className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">Delivery Challans</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* 2. Purchase Expandable Accordion */}
-            <div className="pt-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  if (!isPurchaseActive) {
-                    setActiveTab('purchases');
-                    setIsPurchaseExpanded(true);
-                  } else {
-                    setIsPurchaseExpanded((prev) => !prev);
-                  }
-                }}
-                className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
-                  isPurchaseActive
-                    ? 'bg-indigo-50 text-[#4338CA] border border-indigo-100/80 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <Receipt className="w-4 h-4 text-[#4338CA] shrink-0" />
-                  <span className="truncate">Purchase</span>
-                </div>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${
-                    isPurchaseExpanded ? 'rotate-180 text-[#4338CA]' : ''
+            {(hasPermission('purchase_create') ||
+              hasPermission('suppliers_manage') ||
+              hasPermission('purchase_payments')) && (
+              <div className="pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!isPurchaseActive) {
+                      const firstSub: PurchaseSubTab = hasPermission('purchase_create')
+                        ? 'new'
+                        : hasPermission('suppliers_manage')
+                          ? 'vendors'
+                          : 'payments';
+                      handlePurchaseSubTabSelect(firstSub);
+                    } else {
+                      setIsPurchaseExpanded((prev) => !prev);
+                    }
+                  }}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
+                    isPurchaseActive
+                      ? 'bg-indigo-50 text-[#4338CA] border border-indigo-100/80 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                   }`}
-                />
-              </button>
-
-              {isPurchaseExpanded && (
-                <div className="ml-3 pl-2.5 my-1 space-y-0.5 border-l-2 border-indigo-200">
-                  <button
-                    type="button"
-                    onClick={() => handlePurchaseSubTabSelect('new')}
-                    className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
-                      isPurchaseActive && activePurchaseSubTab === 'new'
-                        ? 'bg-[#4338CA] text-white shadow-xs font-bold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Receipt className="w-4 h-4 text-[#4338CA] shrink-0" />
+                    <span className="truncate">Purchase</span>
+                  </div>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${
+                      isPurchaseExpanded ? 'rotate-180 text-[#4338CA]' : ''
                     }`}
-                  >
-                    <Plus className="w-3 h-3 shrink-0" />
-                    <span className="truncate">New Purchase</span>
-                  </button>
+                  />
+                </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handlePurchaseSubTabSelect('ledger')}
-                    className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
-                      isPurchaseActive && activePurchaseSubTab === 'ledger'
-                        ? 'bg-[#4338CA] text-white shadow-xs font-bold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <FileText className="w-3 h-3 shrink-0" />
-                    <span className="truncate">Bills Ledger</span>
-                  </button>
+                {isPurchaseExpanded && (
+                  <div className="ml-3 pl-2.5 my-1 space-y-0.5 border-l-2 border-indigo-200">
+                    {hasPermission('purchase_create') && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handlePurchaseSubTabSelect('new')}
+                          className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
+                            isPurchaseActive && activePurchaseSubTab === 'new'
+                              ? 'bg-[#4338CA] text-white shadow-xs font-bold'
+                              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                          }`}
+                        >
+                          <Plus className="w-3 h-3 shrink-0" />
+                          <span className="truncate">New Purchase</span>
+                        </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handlePurchaseSubTabSelect('vendors')}
-                    className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
-                      isPurchaseActive && activePurchaseSubTab === 'vendors'
-                        ? 'bg-[#4338CA] text-white shadow-xs font-bold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Building2 className="w-3 h-3 shrink-0" />
-                    <span className="truncate">Vendors</span>
-                  </button>
+                        <button
+                          type="button"
+                          onClick={() => handlePurchaseSubTabSelect('ledger')}
+                          className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
+                            isPurchaseActive && activePurchaseSubTab === 'ledger'
+                              ? 'bg-[#4338CA] text-white shadow-xs font-bold'
+                              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                          }`}
+                        >
+                          <FileText className="w-3 h-3 shrink-0" />
+                          <span className="truncate">Bills Ledger</span>
+                        </button>
+                      </>
+                    )}
 
-                  <button
-                    type="button"
-                    onClick={() => handlePurchaseSubTabSelect('payments')}
-                    className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
-                      isPurchaseActive && activePurchaseSubTab === 'payments'
-                        ? 'bg-[#4338CA] text-white shadow-xs font-bold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <CreditCard className="w-3 h-3 shrink-0" />
-                    <span className="truncate">Payments</span>
-                  </button>
+                    {hasPermission('suppliers_manage') && (
+                      <button
+                        type="button"
+                        onClick={() => handlePurchaseSubTabSelect('vendors')}
+                        className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
+                          isPurchaseActive && activePurchaseSubTab === 'vendors'
+                            ? 'bg-[#4338CA] text-white shadow-xs font-bold'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                          }`}
+                      >
+                        <Building2 className="w-3 h-3 shrink-0" />
+                        <span className="truncate">Vendors</span>
+                      </button>
+                    )}
 
-                  <button
-                    type="button"
-                    onClick={() => handlePurchaseSubTabSelect('returns')}
-                    className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
-                      isPurchaseActive && activePurchaseSubTab === 'returns'
-                        ? 'bg-[#4338CA] text-white shadow-xs font-bold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <RotateCcw className="w-3 h-3 shrink-0" />
-                    <span className="truncate">Debit Notes</span>
-                  </button>
-                </div>
-              )}
-            </div>
+                    {hasPermission('purchase_payments') && (
+                      <button
+                        type="button"
+                        onClick={() => handlePurchaseSubTabSelect('payments')}
+                        className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
+                          isPurchaseActive && activePurchaseSubTab === 'payments'
+                            ? 'bg-[#4338CA] text-white shadow-xs font-bold'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                        }`}
+                      >
+                        <CreditCard className="w-3 h-3 shrink-0" />
+                        <span className="truncate">Payments</span>
+                      </button>
+                    )}
+
+                    {hasPermission('purchase_create') && (
+                      <button
+                        type="button"
+                        onClick={() => handlePurchaseSubTabSelect('returns')}
+                        className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
+                          isPurchaseActive && activePurchaseSubTab === 'returns'
+                            ? 'bg-[#4338CA] text-white shadow-xs font-bold'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                        }`}
+                      >
+                        <RotateCcw className="w-3 h-3 shrink-0" />
+                        <span className="truncate">Debit Notes</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* 3. Expandable Products Accordion (All Products + Categories) */}
-            <div className="pt-0.5">
+            {(hasPermission('products_view') ||
+              hasPermission('products_edit') ||
+              hasPermission('categories_manage')) && (
+              <div className="pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!isProductsActive) {
+                      setActiveTab(
+                        hasPermission('products_view') || hasPermission('products_edit')
+                          ? 'products'
+                          : 'categories'
+                      );
+                      setIsProductsExpanded(true);
+                      setIsMobileDrawerOpen(false);
+                    } else {
+                      setIsProductsExpanded((prev) => !prev);
+                    }
+                  }}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
+                    isProductsActive
+                      ? 'bg-indigo-50 text-[#4338CA] border border-indigo-100/80 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Package className="w-4 h-4 text-[#4338CA] shrink-0" />
+                    <span className="truncate">Products</span>
+                  </div>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${
+                      isProductsExpanded ? 'rotate-180 text-[#4338CA]' : ''
+                    }`}
+                  />
+                </button>
+
+                {isProductsExpanded && (
+                  <div className="ml-3 pl-2.5 my-1 space-y-0.5 border-l-2 border-indigo-200">
+                    {(hasPermission('products_view') || hasPermission('products_edit')) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab('products');
+                          setIsMobileDrawerOpen(false);
+                        }}
+                        className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
+                          activeTab === 'products'
+                            ? 'bg-[#4338CA] text-white shadow-xs font-bold'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                        }`}
+                      >
+                        <Package className="w-3 h-3 shrink-0" />
+                        <span className="truncate">All Products</span>
+                      </button>
+                    )}
+
+                    {hasPermission('categories_manage') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab('categories');
+                          setIsMobileDrawerOpen(false);
+                        }}
+                        className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
+                          activeTab === 'categories'
+                            ? 'bg-[#4338CA] text-white shadow-xs font-bold'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                        }`}
+                      >
+                        <Layers className="w-3 h-3 shrink-0" />
+                        <span className="truncate">Categories</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 4. Suppliers */}
+            {hasPermission('suppliers_manage') && (
               <button
                 type="button"
-                onClick={() => {
-                  if (!isProductsActive) {
-                    setActiveTab('products');
-                    setIsProductsExpanded(true);
-                    setIsMobileDrawerOpen(false);
-                  } else {
-                    setIsProductsExpanded((prev) => !prev);
-                  }
-                }}
-                className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
-                  isProductsActive
-                    ? 'bg-indigo-50 text-[#4338CA] border border-indigo-100/80 shadow-xs'
+                onClick={() => handlePurchaseSubTabSelect('vendors')}
+                className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
+                  isPurchaseActive && activePurchaseSubTab === 'vendors'
+                    ? 'bg-[#4338CA] text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                 }`}
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <Package className="w-4 h-4 text-[#4338CA] shrink-0" />
-                  <span className="truncate">Products</span>
-                </div>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${
-                    isProductsExpanded ? 'rotate-180 text-[#4338CA]' : ''
-                  }`}
-                />
+                <Users className="w-4 h-4 shrink-0" />
+                <span className="truncate">Suppliers</span>
               </button>
+            )}
 
-              {isProductsExpanded && (
-                <div className="ml-3 pl-2.5 my-1 space-y-0.5 border-l-2 border-indigo-200">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('products');
-                      setIsMobileDrawerOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
-                      activeTab === 'products'
-                        ? 'bg-[#4338CA] text-white shadow-xs font-bold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Package className="w-3 h-3 shrink-0" />
-                    <span className="truncate">All Products</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('categories');
-                      setIsMobileDrawerOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
-                      activeTab === 'categories'
-                        ? 'bg-[#4338CA] text-white shadow-xs font-bold'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Layers className="w-3 h-3 shrink-0" />
-                    <span className="truncate">Categories</span>
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* 4. Suppliers */}
-            <button
-              type="button"
-              onClick={() => handlePurchaseSubTabSelect('vendors')}
-              className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
-                isPurchaseActive && activePurchaseSubTab === 'vendors'
-                  ? 'bg-[#4338CA] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <Users className="w-4 h-4 shrink-0" />
-              <span className="truncate">Suppliers</span>
-            </button>
+            {/* 5. Owner-Only Staff Management (/staff-team) */}
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('staff-team');
+                  setIsMobileDrawerOpen(false);
+                }}
+                className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
+                  activeTab === 'staff-team'
+                    ? 'bg-[#4338CA] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span className="truncate">Staff</span>
+              </button>
+            )}
           </div>
 
-          {/* Bottom Section: Settings/Profile & Status Pill */}
+          {/* Bottom Section: Settings/Profile (Owner Only) & Status Pill */}
           <div className="p-2 border-t border-slate-200 space-y-2 bg-white">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('settings');
-                setIsMobileDrawerOpen(false);
-              }}
-              className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
-                activeTab === 'settings'
-                  ? 'bg-[#4338CA] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-            >
-              <Settings className="w-4 h-4 shrink-0" />
-              <span className="truncate">Settings / Profile</span>
-            </button>
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('settings');
+                  setIsMobileDrawerOpen(false);
+                }}
+                className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
+                  activeTab === 'settings'
+                    ? 'bg-[#4338CA] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                }`}
+              >
+                <Settings className="w-4 h-4 shrink-0" />
+                <span className="truncate">Settings / Profile</span>
+              </button>
+            )}
 
             <div className="p-2 border border-slate-200 bg-slate-50/70 rounded-xl">
               <div className="flex items-center justify-between text-[10px] font-semibold text-slate-700">
@@ -742,7 +944,11 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             />
           )}
 
-          {activeTab === 'settings' && (
+          {activeTab === 'staff-team' && (
+            <StaffManagement currentUser={currentUser} isOwner={isOwner} />
+          )}
+
+          {activeTab === 'settings' && isOwner && (
             <StoreSettings
               currentUser={currentUser}
               userProfile={activeProfile}
@@ -751,6 +957,72 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
           )}
         </main>
       </div>
+
+      {/* Switch Cashier (PIN) Modal */}
+      {switchPinModalOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-[110] bg-slate-800/40 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="w-full max-w-sm bg-white border border-slate-200 rounded-2xl p-5 shadow-2xl space-y-4 text-[#0F172A]">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+                <h3 className="text-sm font-bold flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-[#4338CA]" />
+                  <span>Switch Cashier by 4-Digit PIN</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setSwitchPinModalOpen(false)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              {switchPinError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-[#E11D48]">
+                  {switchPinError}
+                </div>
+              )}
+              <form onSubmit={handleConfirmSwitchPin} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
+                    Enter Staff 4-Digit PIN
+                  </label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    autoFocus
+                    required
+                    value={switchPinValue}
+                    onChange={(e) => {
+                      setSwitchPinError(null);
+                      setSwitchPinValue(e.target.value.replace(/\D/g, '').slice(0, 4));
+                    }}
+                    placeholder="••••"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-center text-xl font-mono font-black tracking-[0.5em] text-[#0F172A] focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSwitchPinModalOpen(false)}
+                    className="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={switchingPin || switchPinValue.length !== 4}
+                    className="px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    {switchingPin && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>Switch &amp; Clock In</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* ================= FOOTER ================= */}
       <footer

@@ -46,7 +46,7 @@ import {
   Zap,
   ArrowUpDown,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { storeDb as supabase } from '../lib/storeDb';
 import {
   Product,
   ProductCategory,
@@ -58,6 +58,7 @@ import {
 import { ThermalReceipt } from '../components/ThermalReceipt';
 import { A4TaxInvoice } from '../components/A4TaxInvoice';
 import { getCategoryIconComponent } from '../utils/categoryIcons';
+import { useStorePermissions } from '../hooks/useStorePermissions';
 import {
   PairAffinityMap,
   computeSmartVelocityScore,
@@ -201,6 +202,12 @@ export const PosBilling: React.FC<PosBillingProps> = ({
   onNavigateToSettings,
   isSidebarCollapsed = false,
 }) => {
+  const { hasPermission, staffSession } = useStorePermissions();
+  const canEditPrice = hasPermission('pos_edit_price');
+  const canApplyDiscount = hasPermission('pos_apply_discount');
+  const canClearCart = hasPermission('pos_clear_cart');
+  const canEnterVehicleEway = hasPermission('sales_vehicle_eway');
+
   // Store products & ordered categories from public.products / public.product_categories
   const [storeProducts, setStoreProducts] = useState<Product[]>([]);
   const [storeCategories, setStoreCategories] = useState<ProductCategory[]>([]);
@@ -586,7 +593,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
           .update({ selling_price: nextPrice })
           .eq('id', prodId)
           .eq('store_id', currentUser.id)
-          .then(({ error }) => {
+          .then(({ error }: any) => {
             if (error) {
               console.warn('[PosBilling] Failed updating catalog selling_price:', error.message);
             }
@@ -1020,13 +1027,15 @@ export const PosBilling: React.FC<PosBillingProps> = ({
         buyer_gstin: gstinVal,
         customer_address: addrVal,
         buyer_address: addrVal,
-        vehicle_number: vehicleVal,
-        eway_bill_number: ewayVal,
+        vehicle_number: canEnterVehicleEway ? vehicleVal : null,
+        eway_bill_number: canEnterVehicleEway ? ewayVal : null,
+        billed_by_staff_id: staffSession?.staff?.id || null,
+        billed_by_staff_name: staffSession?.staff?.full_name || null,
         payment_mode: paymentMode,
         bank_account_label: bankLabel,
         subtotal: taxableSubtotal,
         total_gst: totalGst,
-        discount_amount: discount,
+        discount_amount: canApplyDiscount ? discount : 0,
         grand_total: grandTotal,
         status: paymentMode === 'Udhar Khata' ? 'unpaid' : 'paid',
         created_at: combinedDateTime,
@@ -1045,7 +1054,8 @@ export const PosBilling: React.FC<PosBillingProps> = ({
           invoiceErr.message?.includes('bill_date') ||
           invoiceErr.message?.includes('invoice_date') ||
           invoiceErr.message?.includes('vehicle_number') ||
-          invoiceErr.message?.includes('eway_bill_number'))
+          invoiceErr.message?.includes('eway_bill_number') ||
+          invoiceErr.message?.includes('billed_by_staff'))
       ) {
         if (invoiceErr.message?.includes('bank_account_label')) delete invoicePayload.bank_account_label;
         if (invoiceErr.message?.includes('bill_number')) delete invoicePayload.bill_number;
@@ -1053,6 +1063,10 @@ export const PosBilling: React.FC<PosBillingProps> = ({
         if (invoiceErr.message?.includes('invoice_date')) delete invoicePayload.invoice_date;
         if (invoiceErr.message?.includes('vehicle_number')) delete invoicePayload.vehicle_number;
         if (invoiceErr.message?.includes('eway_bill_number')) delete invoicePayload.eway_bill_number;
+        if (invoiceErr.message?.includes('billed_by_staff')) {
+          delete invoicePayload.billed_by_staff_id;
+          delete invoicePayload.billed_by_staff_name;
+        }
         const retryRes = await supabase
           .from('invoices')
           .insert(invoicePayload)
@@ -1568,27 +1582,29 @@ export const PosBilling: React.FC<PosBillingProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5">
-            <div className="relative">
-              <Truck className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" />
+          {canEnterVehicleEway && (
+            <div className="grid grid-cols-2 gap-1.5">
+              <div className="relative">
+                <Truck className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" />
+                <input
+                  type="text"
+                  value={vehicleNumber}
+                  onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())}
+                  placeholder="Vehicle No."
+                  className="w-full h-8 bg-white border border-slate-200 rounded-lg pl-7 pr-2 text-xs text-[#0F172A] font-mono uppercase placeholder:normal-case placeholder-slate-400 focus:outline-none focus:border-[#4338CA]"
+                />
+              </div>
               <input
                 type="text"
-                value={vehicleNumber}
-                onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())}
-                placeholder="Vehicle No."
-                className="w-full h-8 bg-white border border-slate-200 rounded-lg pl-7 pr-2 text-xs text-[#0F172A] font-mono uppercase placeholder:normal-case placeholder-slate-400 focus:outline-none focus:border-[#4338CA]"
+                inputMode="numeric"
+                maxLength={12}
+                value={ewayBillNumber}
+                onChange={(e) => setEwayBillNumber(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                placeholder="E-Way Bill (12d)"
+                className="w-full h-8 bg-white border border-slate-200 rounded-lg px-2 text-xs text-[#0F172A] font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA]"
               />
             </div>
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={12}
-              value={ewayBillNumber}
-              onChange={(e) => setEwayBillNumber(e.target.value.replace(/\D/g, '').slice(0, 12))}
-              placeholder="E-Way Bill (12d)"
-              className="w-full h-8 bg-white border border-slate-200 rounded-lg px-2 text-xs text-[#0F172A] font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA]"
-            />
-          </div>
+          )}
         </div>
       )}
     </div>
@@ -1609,7 +1625,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                 <p className="text-xs font-semibold text-[#0F172A] truncate leading-tight">
                   {item.name}
                 </p>
-                {isEditingPrice ? (
+                {isEditingPrice && canEditPrice ? (
                   <div className="flex items-center gap-1 mt-0.5">
                     <span className="text-[10px] font-mono text-slate-500">₹</span>
                     <input
@@ -1644,15 +1660,24 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                   </div>
                 ) : (
                   <div className="flex items-center gap-1 mt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => openInlinePriceEdit(item)}
-                      className="inline-flex items-center gap-1 text-[10px] text-slate-600 hover:text-[#4338CA] font-mono rounded px-1 -ml-1 py-0.5 hover:bg-indigo-50 transition-colors"
-                      title="Tap to edit unit selling price"
-                    >
-                      <span>₹{item.price.toFixed(2)}</span>
-                      <Pencil className="w-2.5 h-2.5 text-slate-400" />
-                    </button>
+                    {canEditPrice ? (
+                      <button
+                        type="button"
+                        onClick={() => openInlinePriceEdit(item)}
+                        className="inline-flex items-center gap-1 text-[10px] text-slate-600 hover:text-[#4338CA] font-mono rounded px-1 -ml-1 py-0.5 hover:bg-indigo-50 transition-colors"
+                        title="Tap to edit unit selling price"
+                      >
+                        <span>₹{item.price.toFixed(2)}</span>
+                        <Pencil className="w-2.5 h-2.5 text-slate-400" />
+                      </button>
+                    ) : (
+                      <span
+                        className="text-[10px] text-slate-500 font-mono"
+                        title="Selling price locked by Store Owner"
+                      >
+                        ₹{item.price.toFixed(2)}
+                      </span>
+                    )}
                     <span className="text-[10px] text-slate-400 font-mono truncate">
                       • {item.gst_rate}% GST
                     </span>
@@ -2281,14 +2306,16 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                     <PauseCircle className="w-3.5 h-3.5" />
                     <span>Hold</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleClearCart}
-                    className="text-rose-600 hover:bg-rose-50 px-2 py-0.5 rounded-lg flex items-center gap-1 text-[11px] font-semibold transition-colors"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>Clear</span>
-                  </button>
+                  {canClearCart && (
+                    <button
+                      type="button"
+                      onClick={handleClearCart}
+                      className="text-rose-600 hover:bg-rose-50 px-2 py-0.5 rounded-lg flex items-center gap-1 text-[11px] font-semibold transition-colors"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Clear</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -2349,13 +2376,16 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                 <input
                   type="text"
                   inputMode="decimal"
-                  value={discountInput === '' ? '' : String(discountInput)}
+                  disabled={!canApplyDiscount}
+                  value={canApplyDiscount ? (discountInput === '' ? '' : String(discountInput)) : '0'}
                   onChange={(e) => {
+                    if (!canApplyDiscount) return;
                     const cleaned = e.target.value.replace(/[^0-9.]/g, '');
                     setDiscountInput(cleaned === '' ? '' : parseFloat(cleaned) || 0);
                   }}
-                  placeholder="0"
-                  className="h-6 w-16 text-right bg-slate-50 border border-slate-200 rounded-md px-1.5 text-xs text-[#0F172A] font-mono focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                  placeholder={canApplyDiscount ? '0' : 'Locked'}
+                  title={canApplyDiscount ? 'Bill discount amount' : 'Discount permission disabled by Store Owner'}
+                  className="h-6 w-16 text-right bg-slate-50 border border-slate-200 rounded-md px-1.5 text-xs text-[#0F172A] font-mono focus:outline-none focus:border-[#4338CA] focus:bg-white disabled:opacity-50 disabled:cursor-not-allowed"
                 />
               </div>
               <div className="flex items-baseline justify-between pt-1 border-t border-slate-100">
@@ -2485,15 +2515,17 @@ export const PosBilling: React.FC<PosBillingProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={clearBillNow}
-              className="h-10 px-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 text-xs font-bold inline-flex items-center gap-1 active:scale-95 transition-transform"
-              title="Cancel / Clear current bill"
-            >
-              <X className="w-3.5 h-3.5" />
-              <span>Clear</span>
-            </button>
+            {canClearCart && (
+              <button
+                type="button"
+                onClick={clearBillNow}
+                className="h-10 px-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 text-xs font-bold inline-flex items-center gap-1 active:scale-95 transition-transform"
+                title="Cancel / Clear current bill"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Clear</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setIsMobileCartOpen(true)}
@@ -2520,7 +2552,7 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                   </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  {cart.length > 0 && (
+                  {cart.length > 0 && canClearCart && (
                     <button
                       type="button"
                       onClick={clearBillNow}
@@ -2606,13 +2638,15 @@ export const PosBilling: React.FC<PosBillingProps> = ({
                   <input
                     type="text"
                     inputMode="decimal"
-                    value={discountInput === '' ? '' : String(discountInput)}
+                    disabled={!canApplyDiscount}
+                    value={canApplyDiscount ? (discountInput === '' ? '' : String(discountInput)) : '0'}
                     onChange={(e) => {
+                      if (!canApplyDiscount) return;
                       const cleaned = e.target.value.replace(/[^0-9.]/g, '');
                       setDiscountInput(cleaned === '' ? '' : parseFloat(cleaned) || 0);
                     }}
-                    placeholder="0"
-                    className="h-7 w-20 text-right bg-white border border-slate-200 rounded-md px-2 text-xs text-[#0F172A] font-mono focus:outline-none focus:border-[#4338CA]"
+                    placeholder={canApplyDiscount ? '0' : 'Locked'}
+                    className="h-7 w-20 text-right bg-white border border-slate-200 rounded-md px-2 text-xs text-[#0F172A] font-mono focus:outline-none focus:border-[#4338CA] disabled:opacity-50 disabled:cursor-not-allowed"
                   />
                 </div>
                 <div className="flex items-baseline justify-between pt-1.5 border-t border-slate-200">
