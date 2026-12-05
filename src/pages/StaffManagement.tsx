@@ -23,6 +23,7 @@ import {
 import { supabase } from '../lib/supabase';
 import {
   StaffAttendance,
+  StaffLeave,
   StaffPermissionKey,
   StaffPermissions,
   StaffRolePreset,
@@ -101,6 +102,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
   const [showPin, setShowPin] = useState(false);
   const [shiftStart, setShiftStart] = useState('09:30');
   const [monthlySalary, setMonthlySalary] = useState('');
+  const [paidLeavesTotal, setPaidLeavesTotal] = useState('12');
   const [isActive, setIsActive] = useState(true);
   const [rolePreset, setRolePreset] = useState<StaffRolePreset>('Sales Biller');
   const [permissions, setPermissions] = useState<StaffPermissions>(
@@ -123,6 +125,9 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
   const [monthlyAttendanceRows, setMonthlyAttendanceRows] = useState<StaffAttendance[]>([]);
   const [loadingAttendance, setLoadingAttendance] = useState(false);
   const [markingStaffId, setMarkingStaffId] = useState<string | null>(null);
+  const [leaveRequests, setLeaveRequests] = useState<StaffLeave[]>([]);
+  const [leaveSchemaMissing, setLeaveSchemaMissing] = useState(false);
+  const [updatingLeaveId, setUpdatingLeaveId] = useState<string | null>(null);
 
   const showToast = useCallback((type: 'success' | 'error', message: string) => {
     setFeedback({ type, message });
@@ -136,7 +141,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
     setLoading(true);
     try {
       const todayDate = getTodayIstDate();
-      const [staffRes, attRes, invRes] = await Promise.all([
+      const [staffRes, attRes, invRes, leavesRes] = await Promise.all([
         supabase
           .from('store_staff')
           .select('*')
@@ -152,7 +157,23 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
           .select('id, billed_by_staff_id')
           .eq('store_id', storeId)
           .not('billed_by_staff_id', 'is', null),
+        supabase
+          .from('staff_leaves')
+          .select('*')
+          .eq('store_id', storeId)
+          .order('created_at', { ascending: false })
+          .limit(100),
       ]);
+
+      if (!leavesRes.error && Array.isArray(leavesRes.data)) {
+        setLeaveSchemaMissing(false);
+        setLeaveRequests(leavesRes.data as StaffLeave[]);
+      } else if (leavesRes.error) {
+        const msg = String(leavesRes.error.message || '').toLowerCase();
+        if (msg.includes('does not exist') || msg.includes('pgrst205') || msg.includes('relation')) {
+          setLeaveSchemaMissing(true);
+        }
+      }
 
       if (staffRes.error) throw staffRes.error;
       setStaffList(staffRes.data || []);
@@ -261,6 +282,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
     setShowPin(false);
     setShiftStart('09:30');
     setMonthlySalary('');
+    setPaidLeavesTotal('12');
     setIsActive(true);
     setRolePreset('Sales Biller');
     setPermissions(getPresetPermissions('Sales Biller'));
@@ -276,6 +298,11 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
     setShiftStart((s.shift_start || '09:30').slice(0, 5));
     setMonthlySalary(
       s.monthly_salary !== undefined && s.monthly_salary !== null ? String(s.monthly_salary) : ''
+    );
+    setPaidLeavesTotal(
+      s.paid_leaves_total !== undefined && s.paid_leaves_total !== null
+        ? String(s.paid_leaves_total)
+        : '12'
     );
     setIsActive(s.is_active !== false);
     const preset = (ROLE_PRESETS.includes(s.role_preset as StaffRolePreset)
@@ -328,7 +355,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
 
     setSavingStaff(true);
     try {
-      const payload = {
+      const payload: any = {
         store_id: storeId,
         full_name: fullName.trim(),
         mobile: cleanMobile,
@@ -338,12 +365,15 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
         is_custom_powers: isModalCustomPowers,
         shift_start: shiftStart || '09:30',
         monthly_salary: monthlySalary.trim() ? parseFloat(monthlySalary) || null : null,
+        paid_leaves_total: paidLeavesTotal.trim()
+          ? Math.max(0, parseInt(paidLeavesTotal, 10) || 0)
+          : 12,
         is_active: isActive,
         updated_at: new Date().toISOString(),
       };
 
       if (editingStaff) {
-        const { data, error } = await supabase
+        let { data, error } = await supabase
           .from('store_staff')
           .update(payload)
           .eq('id', editingStaff.id)
@@ -351,15 +381,39 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
           .select('*')
           .single();
 
+        if (error && String(error.message || '').includes('paid_leaves_total')) {
+          delete payload.paid_leaves_total;
+          const retry = await supabase
+            .from('store_staff')
+            .update(payload)
+            .eq('id', editingStaff.id)
+            .eq('store_id', storeId)
+            .select('*')
+            .single();
+          data = retry.data;
+          error = retry.error;
+        }
+
         if (error) throw error;
         setStaffList((prev) => prev.map((s) => (s.id === editingStaff.id ? data : s)));
         showToast('success', `Updated powers & profile for ${fullName.trim()}.`);
       } else {
-        const { data, error } = await supabase
+        let { data, error } = await supabase
           .from('store_staff')
           .insert(payload)
           .select('*')
           .single();
+
+        if (error && String(error.message || '').includes('paid_leaves_total')) {
+          delete payload.paid_leaves_total;
+          const retry = await supabase
+            .from('store_staff')
+            .insert(payload)
+            .select('*')
+            .single();
+          data = retry.data;
+          error = retry.error;
+        }
 
         if (error) throw error;
         setStaffList((prev) => [...prev, data]);
@@ -431,6 +485,41 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
       showToast('error', err?.message || 'Could not reset staff PIN.');
     } finally {
       setSavingPinReset(false);
+    }
+  };
+
+  // Approve or Reject Staff Leave Requests
+  const handleReviewLeaveRequest = async (
+    leave: StaffLeave,
+    nextStatus: 'Approved' | 'Rejected'
+  ) => {
+    if (!storeId) return;
+    setUpdatingLeaveId(leave.id);
+    try {
+      const nowIso = new Date().toISOString();
+      const { data, error } = await supabase
+        .from('staff_leaves')
+        .update({
+          status: nextStatus,
+          reviewed_at: nowIso,
+          updated_at: nowIso,
+        })
+        .eq('id', leave.id)
+        .eq('store_id', storeId)
+        .select('*')
+        .single();
+
+      if (error) throw error;
+      if (data) {
+        setLeaveRequests((prev) =>
+          prev.map((l) => (l.id === leave.id ? (data as StaffLeave) : l))
+        );
+      }
+      showToast('success', `Leave request marked as ${nextStatus}.`);
+    } catch (err: any) {
+      showToast('error', err?.message || 'Could not update leave request.');
+    } finally {
+      setUpdatingLeaveId(null);
     }
   };
 
@@ -565,13 +654,18 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
             <button
               type="button"
               onClick={() => setActiveSubTab('attendance')}
-              className={`px-3 py-1.5 rounded-lg font-bold transition-all ${
+              className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
                 activeSubTab === 'attendance'
                   ? 'bg-white text-[#4338CA] shadow-xs'
                   : 'text-slate-600 hover:text-[#0F172A]'
               }`}
             >
-              Attendance Register
+              <span>Attendance Register</span>
+              {leaveRequests.filter((l) => l.status === 'Pending').length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-[#D97706] text-[10px] font-mono font-bold">
+                  {leaveRequests.filter((l) => l.status === 'Pending').length}
+                </span>
+              )}
             </button>
           </div>
 
@@ -1044,6 +1138,117 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
               </table>
             </div>
           )}
+
+          {/* Staff Leave Requests Approval Panel */}
+          <div className="border-t border-slate-200 bg-slate-50/40">
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h4 className="text-xs font-bold text-[#0F172A]">
+                  Staff Leave Requests ({leaveRequests.length})
+                </h4>
+                <p className="text-[11px] text-[#64748B]">
+                  Approve or reject leave applications submitted from the Staff Portal
+                </p>
+              </div>
+              {leaveRequests.filter((l) => l.status === 'Pending').length > 0 && (
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[#D97706] text-[11px] font-bold">
+                  {leaveRequests.filter((l) => l.status === 'Pending').length} Pending Approval
+                </span>
+              )}
+            </div>
+
+            {leaveSchemaMissing ? (
+              <div className="p-6 text-center text-xs text-[#64748B]">
+                Run the <code className="font-mono text-[#4338CA]">public.staff_leaves</code> SQL
+                migration to enable staff leave approvals.
+              </div>
+            ) : leaveRequests.length === 0 ? (
+              <div className="p-6 text-center text-xs text-[#64748B]">
+                No leave requests submitted by staff yet.
+              </div>
+            ) : (
+              <div className="overflow-x-auto bg-white">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-600 uppercase tracking-wider text-[10px] font-semibold border-b border-slate-200">
+                    <tr>
+                      <th className="px-4 py-2.5">Staff Member</th>
+                      <th className="px-3 py-2.5">Leave Date</th>
+                      <th className="px-3 py-2.5">Type &amp; Reason</th>
+                      <th className="px-3 py-2.5">Status</th>
+                      <th className="px-4 py-2.5 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {leaveRequests.map((leave) => {
+                      const emp = staffList.find((s) => s.id === leave.staff_id);
+                      const isPending = leave.status === 'Pending';
+                      const badgeCls =
+                        leave.status === 'Approved'
+                          ? 'bg-teal-50 border-teal-200 text-[#0D9488]'
+                          : leave.status === 'Rejected'
+                            ? 'bg-rose-50 border-rose-200 text-[#E11D48]'
+                            : 'bg-amber-50 border-amber-200 text-[#D97706]';
+
+                      return (
+                        <tr key={leave.id} className="hover:bg-slate-50/70">
+                          <td className="px-4 py-2.5 font-bold text-[#0F172A]">
+                            {emp?.full_name || 'Staff Member'}
+                            {emp?.role_preset && (
+                              <span className="block text-[10px] font-normal text-[#64748B]">
+                                {emp.role_preset}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 font-mono font-semibold text-[#0F172A] whitespace-nowrap">
+                            {leave.leave_date}
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <span className="font-semibold text-[#1E293B]">{leave.leave_type}</span>
+                            {leave.reason && (
+                              <span className="block text-[11px] text-[#64748B]">
+                                {leave.reason}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <span
+                              className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeCls}`}
+                            >
+                              {leave.status}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2.5 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              {isPending || leave.status !== 'Approved' ? (
+                                <button
+                                  type="button"
+                                  disabled={updatingLeaveId === leave.id}
+                                  onClick={() => void handleReviewLeaveRequest(leave, 'Approved')}
+                                  className="px-2.5 py-1 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-[11px] font-bold transition-colors disabled:opacity-50"
+                                >
+                                  Approve
+                                </button>
+                              ) : null}
+                              {isPending || leave.status !== 'Rejected' ? (
+                                <button
+                                  type="button"
+                                  disabled={updatingLeaveId === leave.id}
+                                  onClick={() => void handleReviewLeaveRequest(leave, 'Rejected')}
+                                  className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[#E11D48] text-[11px] font-bold transition-colors disabled:opacity-50"
+                                >
+                                  Reject
+                                </button>
+                              ) : null}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -1169,9 +1374,25 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
                       />
                     </div>
 
-                    <div className="flex flex-col justify-end">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                        Paid Leaves Quota
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={paidLeavesTotal}
+                        onChange={(e) =>
+                          setPaidLeavesTotal(e.target.value.replace(/\D/g, '').slice(0, 3))
+                        }
+                        placeholder="12"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-[#0F172A] focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                      />
+                    </div>
+
+                    <div className="flex flex-col justify-end col-span-2 sm:col-span-4">
                       <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
-                        <span className="text-xs font-bold text-[#0F172A]">Active</span>
+                        <span className="text-xs font-bold text-[#0F172A]">Active Staff Access</span>
                         <input
                           type="checkbox"
                           checked={isActive}

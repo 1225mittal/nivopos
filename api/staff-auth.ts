@@ -93,28 +93,36 @@ const sanitizeMobile = (raw?: string): string => {
 };
 
 const fetchSafeStoreProfile = async (supabaseAdmin: any, storeId: string) => {
-  const fullCols =
-    'id, business_name, store_name, owner_name, full_name, city, state, gstin, store_address, address, pincode, phone, upi_id, logo_url, bank_name, account_number, ifsc_code, branch_name, bank_accounts, plan_name';
-
-  let { data, error } = await supabaseAdmin
+  const { data, error } = await supabaseAdmin
     .from('store_profiles')
-    .select(fullCols)
+    .select('*')
     .eq('id', storeId)
     .maybeSingle();
 
   if (error) {
-    // Fallback cleanly if optional address/bank columns differ in schema
-    const fallbackRes = await supabaseAdmin
-      .from('store_profiles')
-      .select(
-        'id, business_name, store_name, owner_name, full_name, city, gstin, store_address, phone, upi_id, logo_url, bank_accounts, plan_name'
-      )
-      .eq('id', storeId)
-      .maybeSingle();
-    data = fallbackRes.data;
+    console.warn('[api/staff-auth] fetchSafeStoreProfile note:', error.message);
+    return { id: storeId, store_name: 'Nivo POS Store' };
   }
 
-  return data || { id: storeId, store_name: 'Nivo POS Store' };
+  if (!data) {
+    return { id: storeId, store_name: 'Nivo POS Store' };
+  }
+
+  return {
+    ...data,
+    store_name:
+      data.store_name ||
+      data.business_name ||
+      data.owner_name ||
+      data.full_name ||
+      'Nivo POS Store',
+    business_name:
+      data.business_name ||
+      data.store_name ||
+      data.owner_name ||
+      data.full_name ||
+      'Nivo POS Store',
+  };
 };
 
 const upsertDailyAttendance = async (
@@ -386,8 +394,138 @@ export default async function handler(req: any, res: any) {
       });
     }
 
-    // 3. ACTION: CLOCK_OUT
-    if (action === 'clock_out') {
+    // 3. ACTION: REFRESH_SESSION (Hydrate live store profile, staff profile & today's attendance)
+    if (action === 'refresh_session') {
+      const tokenToVerify = bearerToken || String(body.staffToken || '').trim();
+      const verified = verifyStaffToken(tokenToVerify, serviceRoleKey);
+      if (!verified) {
+        return res.status(401).json({
+          success: false,
+          error: 'Invalid or expired staff session token.',
+        });
+      }
+
+      const { data: liveStaff, error: staffErr } = await supabaseAdmin
+        .from('store_staff')
+        .select('*')
+        .eq('id', verified.staffId)
+        .eq('store_id', verified.storeId)
+        .eq('is_active', true)
+        .maybeSingle();
+
+      if (staffErr || !liveStaff) {
+        return res.status(403).json({
+          success: false,
+          error: 'Staff account deactivated or not found.',
+        });
+      }
+
+      const { attendanceDate } = getIstClockInfo();
+      const [storeProfile, attRes] = await Promise.all([
+        fetchSafeStoreProfile(supabaseAdmin, verified.storeId),
+        supabaseAdmin
+          .from('staff_attendance')
+          .select('*')
+          .eq('store_id', verified.storeId)
+          .eq('staff_id', verified.staffId)
+          .eq('attendance_date', attendanceDate)
+          .maybeSingle(),
+      ]);
+
+      const { login_pin: _hiddenPin, ...safeStaff } = liveStaff;
+      return res.status(200).json({
+        success: true,
+        staff: safeStaff,
+        storeProfile,
+        attendance: attRes.data || null,
+      });
+    }
+
+    // 4. ACTION: PUNCH_IN (Explicit Punch In for Shift from StaffHome)
+    if (action === 'punch_in') {
+      const tokenToVerify = bearerToken || String(body.staffToken || '').trim();
+      const verified = verifyStaffToken(tokenToVerify, serviceRoleKey);
+      if (!verified) {
+        return res.status(401).json({
+          success: false,
+          error: 'Invalid or expired staff session token.',
+        });
+      }
+
+      const { data: liveStaff } = await supabaseAdmin
+        .from('store_staff')
+        .select('*')
+        .eq('id', verified.staffId)
+        .eq('store_id', verified.storeId)
+        .eq('is_active', true)
+        .maybeSingle();
+
+      if (!liveStaff) {
+        return res.status(403).json({ success: false, error: 'Staff account is inactive.' });
+      }
+
+      const { attendanceDate, istMinutes, nowIso } = getIstClockInfo();
+      const shiftMinutes = parseShiftStartMinutes(liveStaff.shift_start);
+      const computedStatus = istMinutes > shiftMinutes + 15 ? 'Late' : 'Present';
+
+      const { data: existing } = await supabaseAdmin
+        .from('staff_attendance')
+        .select('*')
+        .eq('store_id', verified.storeId)
+        .eq('staff_id', verified.staffId)
+        .eq('attendance_date', attendanceDate)
+        .maybeSingle();
+
+      if (existing) {
+        const { data: updated, error } = await supabaseAdmin
+          .from('staff_attendance')
+          .update({
+            clock_in: nowIso,
+            clock_out: null,
+            status:
+              existing.status && existing.status !== 'Absent'
+                ? existing.status
+                : computedStatus,
+            source: 'Staff Portal',
+            updated_at: nowIso,
+          })
+          .eq('id', existing.id)
+          .eq('store_id', verified.storeId)
+          .select('*')
+          .maybeSingle();
+
+        if (error) {
+          return res.status(500).json({ success: false, error: error.message });
+        }
+        return res.status(200).json({ success: true, attendance: updated });
+      }
+
+      const { data: inserted, error: insErr } = await supabaseAdmin
+        .from('staff_attendance')
+        .upsert(
+          {
+            store_id: verified.storeId,
+            staff_id: verified.staffId,
+            attendance_date: attendanceDate,
+            clock_in: nowIso,
+            clock_out: null,
+            status: computedStatus,
+            source: 'Staff Portal',
+            updated_at: nowIso,
+          },
+          { onConflict: 'store_id,staff_id,attendance_date' }
+        )
+        .select('*')
+        .maybeSingle();
+
+      if (insErr) {
+        return res.status(500).json({ success: false, error: insErr.message });
+      }
+      return res.status(200).json({ success: true, attendance: inserted });
+    }
+
+    // 5. ACTION: CLOCK_OUT / PUNCH_OUT
+    if (action === 'clock_out' || action === 'punch_out') {
       const tokenToVerify = bearerToken || String(body.staffToken || '').trim();
       const verified = verifyStaffToken(tokenToVerify, serviceRoleKey);
       if (!verified) {
@@ -421,7 +559,76 @@ export default async function handler(req: any, res: any) {
         return res.status(200).json({ success: true, attendance: updated });
       }
 
-      return res.status(200).json({ success: true, attendance: null });
+      const { data: inserted, error: insErr } = await supabaseAdmin
+        .from('staff_attendance')
+        .insert({
+          store_id: verified.storeId,
+          staff_id: verified.staffId,
+          attendance_date: attendanceDate,
+          clock_in: nowIso,
+          clock_out: nowIso,
+          status: 'Present',
+          source: 'Staff Portal',
+          updated_at: nowIso,
+        })
+        .select('*')
+        .maybeSingle();
+
+      if (insErr) {
+        return res.status(500).json({ success: false, error: insErr.message });
+      }
+      return res.status(200).json({ success: true, attendance: inserted || null });
+    }
+
+    // 6. ACTION: UPDATE_AVATAR (Upload/Save Staff Circular Profile Photo)
+    if (action === 'update_avatar') {
+      const tokenToVerify = bearerToken || String(body.staffToken || '').trim();
+      const verified = verifyStaffToken(tokenToVerify, serviceRoleKey);
+      if (!verified) {
+        return res.status(401).json({
+          success: false,
+          error: 'Invalid or expired staff session token.',
+        });
+      }
+
+      const rawAvatar = typeof body.avatarUrl === 'string' ? body.avatarUrl.trim() : '';
+      if (rawAvatar && !rawAvatar.startsWith('https://') && !rawAvatar.startsWith('http://') && !rawAvatar.startsWith('data:image/')) {
+        return res.status(400).json({
+          success: false,
+          error: 'Invalid avatar image URL format.',
+        });
+      }
+      if (rawAvatar.length > 300000) {
+        return res.status(400).json({
+          success: false,
+          error: 'Avatar image is too large. Please pick a smaller image.',
+        });
+      }
+
+      const { data: updated, error } = await supabaseAdmin
+        .from('store_staff')
+        .update({
+          avatar_url: rawAvatar || null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', verified.staffId)
+        .eq('store_id', verified.storeId)
+        .select('*')
+        .maybeSingle();
+
+      if (error) {
+        return res.status(500).json({ success: false, error: error.message });
+      }
+      if (!updated) {
+        return res.status(404).json({ success: false, error: 'Staff profile not found.' });
+      }
+
+      const { login_pin: _hiddenPin, ...safeStaff } = updated;
+      return res.status(200).json({
+        success: true,
+        avatar_url: safeStaff.avatar_url || null,
+        staff: safeStaff,
+      });
     }
 
     return res.status(400).json({

@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   NavLink,
   Routes,
@@ -43,8 +43,8 @@ import { PurchaseBills } from './PurchaseBills';
 import { CreditNotes } from './CreditNotes';
 import { DeliveryChallans } from './DeliveryChallans';
 import { StaffManagement } from './StaffManagement';
+import { StaffHome } from './StaffHome';
 import { useStorePermissions } from '../hooks/useStorePermissions';
-import { getFirstPermittedPath } from './StaffPortalLogin';
 
 export type PurchaseSubTab = 'new' | 'ledger' | 'vendors' | 'payments' | 'returns';
 
@@ -72,9 +72,54 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     ownerUser,
     isOwner,
     staffSession,
+    effectiveStoreId,
     hasPermission,
     logoutStaff,
+    setStaffSession,
   } = useStorePermissions();
+
+  const staffRefreshedTokenRef = useRef<string | null>(null);
+  useEffect(() => {
+    const token = !isOwner ? staffSession?.staffToken : null;
+    if (!token || staffRefreshedTokenRef.current === token) return;
+    staffRefreshedTokenRef.current = token;
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch('/api/staff-auth', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ action: 'refresh_session', staffToken: token }),
+        });
+        const json = await res.json().catch(() => null);
+        if (!cancelled && res.ok && json?.success && json?.staff) {
+          setStaffSession({
+            staff: json.staff,
+            storeProfile: json.storeProfile || staffSession!.storeProfile,
+            staffToken: token,
+            loggedInAt: staffSession!.loggedInAt,
+            attendance: json.attendance ?? staffSession!.attendance ?? null,
+          });
+        }
+      } catch (err) {
+        console.warn('[DashboardShell] Staff session refresh note:', err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOwner, staffSession, setStaffSession]);
+
+  const effectiveUser = useMemo(() => {
+    const sid = effectiveStoreId || currentUser?.id;
+    if (!sid) return currentUser;
+    return currentUser?.id === sid ? currentUser : { ...(currentUser || {}), id: sid };
+  }, [effectiveStoreId, currentUser]);
 
   const isSaleActive = SALE_PATHS.includes(pathname);
   const isPurchaseActive = PURCHASE_PATHS.includes(pathname);
@@ -83,7 +128,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
 
   // Default landing route for authenticated user
   const defaultRoute =
-    !isOwner && staffSession ? getFirstPermittedPath(staffSession) : '/pos';
+    !isOwner && staffSession ? '/home' : '/pos';
 
   // Accordion state derived cleanly from URL + user toggles
   const [isSaleExpanded, setIsSaleExpanded] = useState<boolean>(true);
@@ -121,14 +166,21 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     });
   }, []);
 
-  const activeProfile = editedProfile || userProfile;
+  const activeProfile =
+    editedProfile ||
+    (!isOwner && staffSession?.storeProfile ? staffSession.storeProfile : userProfile);
 
-  const businessName =
+  const rawStoreName =
     activeProfile?.business_name ||
     activeProfile?.store_name ||
     currentUser?.user_metadata?.business_name ||
     currentUser?.user_metadata?.store_name ||
-    'MITTAL DEPARTMENTAL STORE';
+    '';
+
+  const businessName =
+    rawStoreName && rawStoreName.toLowerCase() !== 'nivo pos store'
+      ? rawStoreName
+      : activeProfile?.owner_name || activeProfile?.full_name || rawStoreName || 'MITTAL DEPARTMENTAL STORE';
 
   const city = activeProfile?.city || currentUser?.user_metadata?.city || 'India';
   const planName = activeProfile?.plan_name || 'Launch Beta (All Modules)';
@@ -367,6 +419,14 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                   {staffSession.staff.full_name} ({staffSession.staff.role_preset})
                 </span>
               </div>
+            )}
+
+            {/* 0. Staff Home: My Profile & Shift (very first item above Sale -> POS) */}
+            {!isOwner && staffSession && (
+              <NavLink to="/home" onClick={closeMobileDrawer} className={navLinkTopClass}>
+                <UserCheck className="w-4 h-4 shrink-0" />
+                <span className="truncate">My Profile &amp; Shift</span>
+              </NavLink>
             )}
 
             {/* 1. Expandable Sale Parent */}
@@ -669,7 +729,26 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
           }`}
         >
           <Routes>
-            <Route path="/" element={<Navigate to={defaultRoute} replace />} />
+            <Route
+              path="/"
+              element={
+                !isOwner && staffSession ? (
+                  <StaffHome onNavigateToPos={navigateToPos} />
+                ) : (
+                  <Navigate to={defaultRoute} replace />
+                )
+              }
+            />
+            <Route
+              path="/home"
+              element={
+                !isOwner && staffSession ? (
+                  <StaffHome onNavigateToPos={navigateToPos} />
+                ) : (
+                  <Navigate to={defaultRoute} replace />
+                )
+              }
+            />
 
             {/* Sale Section */}
             <Route
@@ -677,7 +756,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               element={renderPermissionGuarded(
                 ['pos_billing'],
                 <PosBilling
-                  currentUser={currentUser}
+                  currentUser={effectiveUser}
                   userProfile={activeProfile}
                   onNavigateToProducts={navigateToProducts}
                   onNavigateToSettings={navigateToSettings}
@@ -690,7 +769,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               element={renderPermissionGuarded(
                 ['sales_history'],
                 <SalesHistory
-                  currentUser={currentUser}
+                  currentUser={effectiveUser}
                   userProfile={activeProfile}
                   onNavigateToPos={navigateToPos}
                 />
@@ -700,14 +779,14 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               path="/credit-notes"
               element={renderPermissionGuarded(
                 ['sales_credit_notes'],
-                <CreditNotes currentUser={currentUser} userProfile={activeProfile} />
+                <CreditNotes currentUser={effectiveUser} userProfile={activeProfile} />
               )}
             />
             <Route
               path="/delivery-challans"
               element={renderPermissionGuarded(
                 ['sales_delivery_challans'],
-                <DeliveryChallans currentUser={currentUser} userProfile={activeProfile} />
+                <DeliveryChallans currentUser={effectiveUser} userProfile={activeProfile} />
               )}
             />
 
@@ -717,7 +796,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               element={renderPermissionGuarded(
                 ['purchase_create'],
                 <PurchaseBills
-                  currentUser={currentUser}
+                  currentUser={effectiveUser}
                   userProfile={activeProfile}
                   onNavigateToProducts={navigateToProducts}
                   activeSubTab="new"
@@ -730,7 +809,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               element={renderPermissionGuarded(
                 ['purchase_create'],
                 <PurchaseBills
-                  currentUser={currentUser}
+                  currentUser={effectiveUser}
                   userProfile={activeProfile}
                   onNavigateToProducts={navigateToProducts}
                   activeSubTab="ledger"
@@ -743,7 +822,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               element={renderPermissionGuarded(
                 ['suppliers_manage'],
                 <PurchaseBills
-                  currentUser={currentUser}
+                  currentUser={effectiveUser}
                   userProfile={activeProfile}
                   onNavigateToProducts={navigateToProducts}
                   activeSubTab="vendors"
@@ -756,7 +835,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               element={renderPermissionGuarded(
                 ['suppliers_manage'],
                 <PurchaseBills
-                  currentUser={currentUser}
+                  currentUser={effectiveUser}
                   userProfile={activeProfile}
                   onNavigateToProducts={navigateToProducts}
                   activeSubTab="vendors"
@@ -769,7 +848,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               element={renderPermissionGuarded(
                 ['purchase_payments'],
                 <PurchaseBills
-                  currentUser={currentUser}
+                  currentUser={effectiveUser}
                   userProfile={activeProfile}
                   onNavigateToProducts={navigateToProducts}
                   activeSubTab="payments"
@@ -782,7 +861,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               element={renderPermissionGuarded(
                 ['purchase_create'],
                 <PurchaseBills
-                  currentUser={currentUser}
+                  currentUser={effectiveUser}
                   userProfile={activeProfile}
                   onNavigateToProducts={navigateToProducts}
                   activeSubTab="returns"
@@ -796,7 +875,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               path="/products"
               element={renderPermissionGuarded(
                 ['products_view', 'products_edit'],
-                <ProductMaster currentUser={currentUser} onNavigateToPos={navigateToPos} />
+                <ProductMaster currentUser={effectiveUser} onNavigateToPos={navigateToPos} />
               )}
             />
             <Route
@@ -804,7 +883,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               element={renderPermissionGuarded(
                 ['categories_manage'],
                 <ProductCategories
-                  currentUser={currentUser}
+                  currentUser={effectiveUser}
                   onNavigateToProducts={navigateToProducts}
                   onNavigateToPos={navigateToPos}
                 />
@@ -815,7 +894,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             <Route
               path="/staff"
               element={renderOwnerOnly(
-                <StaffManagement currentUser={currentUser} isOwner={isOwner} />
+                <StaffManagement currentUser={effectiveUser} isOwner={isOwner} />
               )}
             />
             <Route path="/staff-team" element={<Navigate to="/staff" replace />} />
@@ -823,7 +902,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               path="/settings"
               element={renderOwnerOnly(
                 <StoreSettings
-                  currentUser={currentUser}
+                  currentUser={effectiveUser}
                   userProfile={activeProfile}
                   onProfileUpdated={(updated) => setEditedProfile(updated)}
                 />

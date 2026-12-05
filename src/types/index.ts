@@ -517,6 +517,8 @@ export interface StoreStaff {
   is_custom_powers?: boolean;
   shift_start?: string;
   monthly_salary?: number | null;
+  paid_leaves_total?: number | null;
+  avatar_url?: string | null;
   is_active: boolean;
   last_login_at?: string | null;
   created_at?: string;
@@ -533,6 +535,20 @@ export interface StaffAttendance {
   status: 'Present' | 'Late' | 'Half-Day' | 'Absent' | string;
   source?: string | null;
   notes?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface StaffLeave {
+  id: string;
+  store_id: string;
+  staff_id: string;
+  leave_date: string;
+  leave_type: 'Paid Leave' | 'Casual Leave' | 'Sick Leave' | 'Half-Day Leave' | string;
+  reason?: string | null;
+  status: 'Pending' | 'Approved' | 'Rejected' | string;
+  owner_remarks?: string | null;
+  reviewed_at?: string | null;
   created_at?: string;
   updated_at?: string;
 }

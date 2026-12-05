@@ -7,7 +7,7 @@ import { DashboardShell } from './pages/DashboardShell';
 import { AdminUsersPanel } from './pages/AdminUsersPanel';
 import { MobileBillScan } from './pages/MobileBillScan';
 import { PublicBillReceipt } from './pages/PublicBillReceipt';
-import { StaffPortalLogin, getFirstPermittedPath } from './pages/StaffPortalLogin';
+import { StaffPortalLogin } from './pages/StaffPortalLogin';
 import {
   StoreAuthProvider,
   readStoredStaffSession,
@@ -350,7 +350,7 @@ function StoreOwnerApp({
         onLoginSuccess={(session) => {
           persistStoredStaffSession(session);
           setStaffSession(session);
-          navigate(getFirstPermittedPath(session), { replace: true });
+          navigate('/home', { replace: true });
         }}
       />
     );

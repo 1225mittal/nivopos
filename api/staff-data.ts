@@ -49,6 +49,7 @@ const ALLOWED_STORE_TABLES = new Set([
   'vendor_payments',
   'product_pair_affinity',
   'staff_attendance',
+  'staff_leaves',
 ]);
 
 const GLOBAL_POOL_TABLE = 'global_product_images';
@@ -214,6 +215,14 @@ const isOperationAuthorized = (
       return { allowed: op === 'select', reason: 'Staff cannot alter attendance rows directly.' };
     }
 
+    case 'staff_leaves': {
+      // Staff can view and submit their own leave requests
+      if (op === 'select' || op === 'insert') {
+        return { allowed: true };
+      }
+      return { allowed: false, reason: 'Only Store Owners can approve, reject, or delete leave requests.' };
+    }
+
     default:
       return { allowed: false, reason: 'Table access denied.' };
   }
@@ -335,6 +344,10 @@ export default async function handler(req: any, res: any) {
           copy.billed_by_staff_id = liveStaff.id;
           copy.billed_by_staff_name = liveStaff.full_name;
         }
+        if (table === 'staff_leaves') {
+          copy.staff_id = liveStaff.id;
+          copy.status = 'Pending';
+        }
         return copy;
       });
       q = supabaseAdmin.from(table).insert(Array.isArray(body.payload) ? scopedRows : scopedRows[0]);
@@ -367,7 +380,7 @@ export default async function handler(req: any, res: any) {
     // Apply mandatory store_id scope on store-level tables
     if (!isGlobalPool && (operation === 'select' || operation === 'update' || operation === 'delete')) {
       q = q.eq('store_id', storeId);
-      if (table === 'staff_attendance') {
+      if (table === 'staff_attendance' || table === 'staff_leaves') {
         q = q.eq('staff_id', liveStaff.id);
       }
     }
