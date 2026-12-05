@@ -343,7 +343,7 @@ function StoreOwnerApp({
     );
   }
 
-  // ================= ROUTE 2: DEDICATED STAFF TERMINAL (staff.nivopos.in or /staff) =================
+  // ================= ROUTE 2: DEDICATED STAFF TERMINAL (staff.nivopos.in or /staff-login) =================
   if (isStaffSubdomain && !staffSession) {
     return (
       <StaffPortalLogin
@@ -434,8 +434,7 @@ export function App() {
 
   const isStaffSubdomain =
     window.location.hostname.startsWith('staff.') ||
-    location.pathname === '/staff' ||
-    location.pathname.startsWith('/staff/');
+    location.pathname === '/staff-login';
 
   return (
     <Routes>
