@@ -1,5 +1,4 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import {
   NavLink,
   Routes,
@@ -31,10 +30,8 @@ import {
   FileMinus2,
   Truck,
   Layers,
-  KeyRound,
   ShieldCheck,
   UserCheck,
-  Loader2,
 } from 'lucide-react';
 import { StoreProfile, StaffPermissionKey } from '../types';
 import { PosBilling } from './PosBilling';
@@ -77,13 +74,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     staffSession,
     hasPermission,
     logoutStaff,
-    switchStaffPin,
   } = useStorePermissions();
-
-  const [switchPinModalOpen, setSwitchPinModalOpen] = useState(false);
-  const [switchPinValue, setSwitchPinValue] = useState('');
-  const [switchPinError, setSwitchPinError] = useState<string | null>(null);
-  const [switchingPin, setSwitchingPin] = useState(false);
 
   const isSaleActive = SALE_PATHS.includes(pathname);
   const isPurchaseActive = PURCHASE_PATHS.includes(pathname);
@@ -129,28 +120,6 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       return next;
     });
   }, []);
-
-  const handleConfirmSwitchPin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = switchPinValue.replace(/\D/g, '').slice(0, 4);
-    if (clean.length !== 4) {
-      setSwitchPinError('Enter a 4-digit cashier PIN.');
-      return;
-    }
-    setSwitchingPin(true);
-    setSwitchPinError(null);
-    const res = await switchStaffPin(clean, currentUser?.id);
-    setSwitchingPin(false);
-    if (!res.success) {
-      setSwitchPinError(res.error || 'Could not switch cashier.');
-      return;
-    }
-    setSwitchPinModalOpen(false);
-    setSwitchPinValue('');
-    if (res.session) {
-      navigate(getFirstPermittedPath(res.session), { replace: true });
-    }
-  };
 
   const activeProfile = editedProfile || userProfile;
 
@@ -290,7 +259,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             </div>
           </div>
 
-          {/* Right: Staff Active Badge + Switch Cashier (PIN) + Sign Out / Clock Out */}
+          {/* Right: Staff Active Badge + Sign Out / Clock Out */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {!isOwner && staffSession && (
               <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-50 border border-teal-200 text-[#0D9488] text-[11px] font-bold">
@@ -300,20 +269,6 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                 </span>
               </span>
             )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setSwitchPinValue('');
-                setSwitchPinError(null);
-                setSwitchPinModalOpen(true);
-              }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs font-bold text-[#4338CA] transition-colors shadow-2xs"
-              title="Switch Cashier via 4-Digit PIN"
-            >
-              <KeyRound className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">Switch Cashier (PIN)</span>
-            </button>
 
             {!isOwner && staffSession ? (
               <button
@@ -880,72 +835,6 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
           </Routes>
         </main>
       </div>
-
-      {/* Switch Cashier (PIN) Modal */}
-      {switchPinModalOpen &&
-        createPortal(
-          <div className="fixed inset-0 z-[110] bg-slate-800/40 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="w-full max-w-sm bg-white border border-slate-200 rounded-2xl p-5 shadow-2xl space-y-4 text-[#0F172A]">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-                <h3 className="text-sm font-bold flex items-center gap-2">
-                  <KeyRound className="w-4 h-4 text-[#4338CA]" />
-                  <span>Switch Cashier by 4-Digit PIN</span>
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setSwitchPinModalOpen(false)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              {switchPinError && (
-                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-[#E11D48]">
-                  {switchPinError}
-                </div>
-              )}
-              <form onSubmit={handleConfirmSwitchPin} className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                    Enter Staff 4-Digit PIN
-                  </label>
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={4}
-                    autoFocus
-                    required
-                    value={switchPinValue}
-                    onChange={(e) => {
-                      setSwitchPinError(null);
-                      setSwitchPinValue(e.target.value.replace(/\D/g, '').slice(0, 4));
-                    }}
-                    placeholder="••••"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-center text-xl font-mono font-black tracking-[0.5em] text-[#0F172A] focus:outline-none focus:border-[#4338CA] focus:bg-white"
-                  />
-                </div>
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSwitchPinModalOpen(false)}
-                    className="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={switchingPin || switchPinValue.length !== 4}
-                    className="px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
-                  >
-                    {switchingPin && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    <span>Switch &amp; Clock In</span>
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>,
-          document.body
-        )}
 
       {/* ================= FOOTER ================= */}
       <footer
