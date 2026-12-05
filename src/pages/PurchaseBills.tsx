@@ -49,7 +49,9 @@ import {
   Landmark,
   Banknote,
   Printer,
+  Camera,
 } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import * as pdfjsLib from 'pdfjs-dist';
 import QRCode from 'react-qr-code';
 import { supabase as rawSupabase } from '../lib/supabase';
@@ -58,6 +60,7 @@ import { useStorePermissions } from '../hooks/useStorePermissions';
 import { uploadToR2 } from '../lib/r2Upload';
 import { convertToGroqJpeg } from '../utils/groqImageConverter';
 import { ChequePrinter } from '../components/ChequePrinter';
+import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
 import {
   StoreProfile,
   PurchaseBillItem,
@@ -391,6 +394,51 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
   // Line items state
   const [items, setItems] = useState<PurchaseBillItem[]>([]);
+
+  // Barcode Camera Scanner & Quick Create Item Modal State
+  const [barcodeScannerOpen, setBarcodeScannerOpen] = useState(false);
+  const [scanTargetRowId, setScanTargetRowId] = useState<string | null>(null);
+  const [scanToast, setScanToast] = useState<{
+    type: 'success' | 'info' | 'error';
+    message: string;
+  } | null>(null);
+  const scanToastTimerRef = useRef<number | null>(null);
+
+  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+  const [quickCreateTargetRowId, setQuickCreateTargetRowId] = useState<string | null>(null);
+  const [qcBarcode, setQcBarcode] = useState('');
+  const [qcName, setQcName] = useState('');
+  const [qcHsn, setQcHsn] = useState('');
+  const [qcCategory, setQcCategory] = useState('');
+  const [qcSubCategory, setQcSubCategory] = useState('');
+  const [qcUnit, setQcUnit] = useState('pcs');
+  const [qcMrp, setQcMrp] = useState('');
+  const [qcSellingPrice, setQcSellingPrice] = useState('');
+  const [qcPurchasePrice, setQcPurchasePrice] = useState('');
+  const [qcGstRate, setQcGstRate] = useState<number>(5);
+  const [isSavingQuickCreate, setIsSavingQuickCreate] = useState(false);
+  const [quickCreateError, setQuickCreateError] = useState<string | null>(null);
+
+  const triggerScanToast = useCallback(
+    (type: 'success' | 'info' | 'error', message: string) => {
+      if (scanToastTimerRef.current) {
+        window.clearTimeout(scanToastTimerRef.current);
+      }
+      setScanToast({ type, message });
+      scanToastTimerRef.current = window.setTimeout(() => {
+        setScanToast(null);
+      }, 3500);
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (scanToastTimerRef.current) {
+        window.clearTimeout(scanToastTimerRef.current);
+      }
+    };
+  }, []);
 
   // Category & Sub-Category Options (derived from Store Catalog + Retail Defaults)
   const [storeCategories, setStoreCategories] = useState<string[]>(Object.keys(RETAIL_CATEGORIES));
@@ -2550,6 +2598,333 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     setItems((prev) => prev.filter((i) => i.id !== id));
   };
 
+  /**
+   * Build a PurchaseBillItem linked with a catalog Product (`item_id`, `name`, `hsn`, `gst_rate`, `mrp`).
+   * When `existingRow` is passed (row-level scan), preserves bill-specific invoice qty/rate if already extracted.
+   */
+  const mapProductToBillItem = useCallback(
+    (product: Product, existingRow?: PurchaseBillItem, scannedBarcode?: string): PurchaseBillItem => {
+      const resolvedBarcode = (product.barcode || scannedBarcode || existingRow?.barcode || '').trim();
+      const resolvedGst =
+        product.gst_rate !== undefined && product.gst_rate !== null
+          ? Number(product.gst_rate)
+          : Number(existingRow?.gst_rate ?? 5) || 0;
+      const resolvedMrp =
+        product.mrp !== undefined && product.mrp !== null && Number(product.mrp) > 0
+          ? Number(product.mrp)
+          : existingRow?.mrp ?? null;
+      const resolvedHsn = (product.hsn_code || existingRow?.hsn_code || '').trim();
+      const resolvedPcsPerBox = Number(product.pcs_per_box || existingRow?.pcs_per_box || 1) || 1;
+      const resolvedUnit = (existingRow ? existingRow.unit : product.unit) || product.unit || 'pcs';
+      const existingRate = parseFloat(
+        String(existingRow?.price_without_tax ?? existingRow?.purchase_price ?? existingRow?.purchase_rate ?? 0)
+      ) || 0;
+      const resolvedRate = existingRate > 0 ? existingRate : Number(product.purchase_price || 0) || 0;
+      const resolvedQty = existingRow
+        ? Math.max(1, parseFloat(String(existingRow.quantity ?? existingRow.qty ?? 1)) || 1)
+        : 1;
+      const resolvedFreeQty = parseFloat(String(existingRow?.free_qty ?? 0)) || 0;
+      const resolvedDisc = parseFloat(String(existingRow?.discount ?? 0)) || 0;
+      const resolvedDiscPct = parseFloat(String(existingRow?.discount_percent ?? 0)) || 0;
+
+      const calcs = computeItemPrices(
+        resolvedQty,
+        resolvedFreeQty,
+        resolvedRate,
+        resolvedDisc,
+        resolvedDiscPct,
+        resolvedGst,
+        resolvedMrp
+      );
+
+      return {
+        ...(existingRow || {}),
+        id: existingRow?.id || `scan-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        item_id: product.id,
+        product_id: product.id,
+        name: product.name,
+        item_name: product.name,
+        barcode: resolvedBarcode,
+        hsn_code: resolvedHsn,
+        gst_rate: resolvedGst,
+        mrp: resolvedMrp,
+        selling_price:
+          product.selling_price && Number(product.selling_price) > 0
+            ? Number(product.selling_price)
+            : existingRow?.selling_price ?? resolvedMrp,
+        category: product.category || existingRow?.category || '',
+        sub_category: product.sub_category || existingRow?.sub_category || '',
+        unit: resolvedUnit,
+        pcs_per_box: resolvedPcsPerBox,
+        sell_in_pcs:
+          resolvedUnit.toLowerCase().trim() !== 'pcs' && resolvedPcsPerBox > 1
+            ? true
+            : existingRow?.sell_in_pcs ?? false,
+        qty: resolvedQty,
+        quantity: resolvedQty,
+        free_qty: existingRow?.free_qty ?? '',
+        purchase_rate: resolvedRate,
+        purchase_price: resolvedRate,
+        price_without_tax: resolvedRate,
+        price_after_tax: calcs.buyInclTaxPerUnit,
+        discount: resolvedDisc,
+        discount_percent: resolvedDiscPct,
+        total_amount: calcs.totalInclTax,
+        amount: calcs.totalInclTax,
+      };
+    },
+    []
+  );
+
+  const openBarcodeScanner = useCallback((rowId: string | null) => {
+    setScanTargetRowId(rowId);
+    setBarcodeScannerOpen(true);
+  }, []);
+
+  const openQuickCreateForBarcode = useCallback(
+    (scannedBarcode: string, rowId: string | null) => {
+      const targetRow = rowId ? items.find((i) => i.id === rowId) : undefined;
+      const existingRate = parseFloat(
+        String(targetRow?.price_without_tax ?? targetRow?.purchase_price ?? targetRow?.purchase_rate ?? 0)
+      ) || 0;
+      const existingMrp = parseFloat(String(targetRow?.mrp ?? 0)) || 0;
+      const existingSell = parseFloat(String(targetRow?.selling_price ?? 0)) || 0;
+
+      setQuickCreateTargetRowId(rowId);
+      setQcBarcode(scannedBarcode);
+      setQcName((targetRow?.item_name || targetRow?.name || '').trim());
+      setQcHsn((targetRow?.hsn_code || '').trim());
+      setQcCategory(targetRow?.category || '');
+      setQcSubCategory(targetRow?.sub_category || '');
+      setQcUnit(targetRow?.unit || 'pcs');
+      setQcMrp(existingMrp > 0 ? String(existingMrp) : '');
+      setQcSellingPrice(existingSell > 0 ? String(existingSell) : existingMrp > 0 ? String(existingMrp) : '');
+      setQcPurchasePrice(existingRate > 0 ? String(existingRate) : '');
+      setQcGstRate(
+        targetRow?.gst_rate !== undefined && targetRow?.gst_rate !== ''
+          ? Number(targetRow.gst_rate) || 0
+          : 5
+      );
+      setQuickCreateError(null);
+      setQuickCreateOpen(true);
+    },
+    [items]
+  );
+
+  /**
+   * Look up scanned barcode in `products` (scoped by store_id) and either map/add/increment on the bill
+   * or open Quick Create Item modal pre-filled with the barcode.
+   */
+  const handleBarcodeDetected = useCallback(
+    async (rawCode: string) => {
+      const scannedCode = rawCode.trim();
+      if (!scannedCode || !currentUser?.id) return;
+
+      const targetRowId = scanTargetRowId;
+      let matchedProduct: Product | null = null;
+
+      try {
+        const { data: exactRows, error: lookupErr } = await supabase
+          .from('products')
+          .select('*')
+          .eq('store_id', currentUser.id)
+          .eq('barcode', scannedCode)
+          .limit(1);
+
+        if (!lookupErr && exactRows && exactRows.length > 0) {
+          matchedProduct = exactRows[0] as Product;
+        } else {
+          // Case-insensitive / trimmed fallback from cached catalog
+          const fromCache = storeCatalogProducts.find(
+            (p) => p.barcode && p.barcode.trim().toLowerCase() === scannedCode.toLowerCase()
+          );
+          if (fromCache) {
+            matchedProduct = fromCache;
+          }
+        }
+      } catch (err) {
+        console.warn('[PurchaseBills] Barcode lookup failed:', err);
+      }
+
+      if (!matchedProduct) {
+        triggerScanToast('info', `Barcode ${scannedCode} not found — create item to attach`);
+        openQuickCreateForBarcode(scannedCode, targetRowId);
+        return;
+      }
+
+      // Ensure local catalog includes latest fetched row
+      setStoreCatalogProducts((prev) =>
+        prev.some((p) => p.id === matchedProduct!.id) ? prev : [...prev, matchedProduct!]
+      );
+
+      if (targetRowId) {
+        // Row-level camera scan: map/link matched product onto this specific row
+        setItems((prev) =>
+          prev.map((row) =>
+            row.id === targetRowId ? mapProductToBillItem(matchedProduct!, row, scannedCode) : row
+          )
+        );
+        triggerScanToast('success', `Mapped "${matchedProduct.name}" (${scannedCode}) to bill row`);
+        return;
+      }
+
+      // Toolbar "Scan Item": increment existing row quantity if already present, else append new row
+      const existingIdx = items.findIndex(
+        (row) =>
+          (row.item_id && row.item_id === matchedProduct!.id) ||
+          (row.product_id && row.product_id === matchedProduct!.id) ||
+          (row.barcode &&
+            row.barcode.trim().toLowerCase() === scannedCode.toLowerCase())
+      );
+
+      if (existingIdx >= 0) {
+        const currentQty = parseFloat(String(items[existingIdx].quantity ?? items[existingIdx].qty ?? 0)) || 0;
+        const nextQty = currentQty + 1;
+
+        setItems((prev) =>
+          prev.map((row, i) => {
+            if (i !== existingIdx) return row;
+            const prevQty = parseFloat(String(row.quantity ?? row.qty ?? 0)) || 0;
+            const updatedQty = prevQty + 1;
+            const rate =
+              parseFloat(String(row.price_without_tax ?? row.purchase_price ?? row.purchase_rate ?? 0)) ||
+              0;
+            const calcs = computeItemPrices(
+              updatedQty,
+              row.free_qty,
+              rate,
+              row.discount,
+              row.discount_percent,
+              matchedProduct!.gst_rate ?? row.gst_rate,
+              matchedProduct!.mrp ?? row.mrp
+            );
+            return {
+              ...mapProductToBillItem(matchedProduct!, row, scannedCode),
+              qty: updatedQty,
+              quantity: updatedQty,
+              total_amount: calcs.totalInclTax,
+              amount: calcs.totalInclTax,
+            };
+          })
+        );
+        triggerScanToast('success', `+1 "${matchedProduct.name}" (Qty: ${nextQty})`);
+      } else {
+        const newRow = mapProductToBillItem(matchedProduct, undefined, scannedCode);
+        setItems((prev) => [...prev, newRow]);
+        triggerScanToast('success', `Matched & added "${matchedProduct.name}" (${scannedCode})`);
+      }
+    },
+    [
+      currentUser?.id,
+      items,
+      scanTargetRowId,
+      storeCatalogProducts,
+      mapProductToBillItem,
+      openQuickCreateForBarcode,
+      triggerScanToast,
+    ]
+  );
+
+  const handleSaveQuickCreateItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser?.id) return;
+
+    const cleanName = qcName.trim();
+    if (!cleanName) {
+      setQuickCreateError('Product name is required.');
+      return;
+    }
+
+    const mrpVal = parseFloat(qcMrp) || 0;
+    const sellVal = parseFloat(qcSellingPrice) || mrpVal;
+    const buyVal = parseFloat(qcPurchasePrice) || 0;
+    const cleanBarcode = qcBarcode.trim() || null;
+    const cleanHsn = qcHsn.trim() || null;
+    const cleanCat = qcCategory.trim() || 'Other Items';
+    const cleanSubCat = qcSubCategory.trim() || null;
+
+    setIsSavingQuickCreate(true);
+    setQuickCreateError(null);
+
+    try {
+      const insertPayload: any = {
+        store_id: currentUser.id,
+        name: cleanName,
+        barcode: cleanBarcode,
+        hsn_code: cleanHsn,
+        category: cleanCat,
+        sub_category: cleanSubCat,
+        unit: qcUnit || 'pcs',
+        mrp: mrpVal,
+        selling_price: sellVal,
+        purchase_price: buyVal,
+        gst_rate: Number(qcGstRate) || 0,
+        stock_qty: 0,
+        low_stock_alert: 5,
+      };
+
+      let { data: createdData, error: createErr } = await supabase
+        .from('products')
+        .insert(insertPayload)
+        .select('*')
+        .single();
+
+      if (
+        createErr &&
+        (createErr.message?.includes('hsn_code') ||
+          createErr.message?.includes('sub_category') ||
+          createErr.message?.includes('purchase_price'))
+      ) {
+        delete insertPayload.hsn_code;
+        delete insertPayload.sub_category;
+        delete insertPayload.purchase_price;
+        const retryRes = await supabase
+          .from('products')
+          .insert(insertPayload)
+          .select('*')
+          .single();
+        createdData = retryRes.data;
+        createErr = retryRes.error;
+      }
+
+      if (createErr || !createdData) {
+        setQuickCreateError(createErr?.message || 'Failed to save new item.');
+        setIsSavingQuickCreate(false);
+        return;
+      }
+
+      const createdProduct = createdData as Product;
+      setStoreCatalogProducts((prev) => [...prev, createdProduct]);
+
+      const rowIdToAttach = quickCreateTargetRowId;
+      if (rowIdToAttach) {
+        setItems((prev) =>
+          prev.map((row) =>
+            row.id === rowIdToAttach
+              ? mapProductToBillItem(createdProduct, row, cleanBarcode || undefined)
+              : row
+          )
+        );
+      } else {
+        setItems((prev) => [
+          ...prev,
+          mapProductToBillItem(createdProduct, undefined, cleanBarcode || undefined),
+        ]);
+      }
+
+      setQuickCreateOpen(false);
+      setQuickCreateTargetRowId(null);
+      triggerScanToast(
+        'success',
+        `Saved "${createdProduct.name}" to inventory & attached to bill`
+      );
+    } catch (err: any) {
+      setQuickCreateError(err?.message || 'Unexpected error creating item.');
+    } finally {
+      setIsSavingQuickCreate(false);
+    }
+  };
+
   // Live Totals Calculations
   const totalAmountWithoutTax = items.reduce(
     (acc, i) => {
@@ -2937,7 +3312,11 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         const unit = item.unit || 'pcs';
 
         let existing: Product | undefined;
-        if (trimmedBarcode) {
+        const explicitProdId = item.item_id || item.product_id;
+        if (explicitProdId) {
+          existing = catalog.find((p) => p.id === explicitProdId);
+        }
+        if (!existing && trimmedBarcode) {
           existing = catalog.find(
             (p) => p.barcode && p.barcode.trim().toLowerCase() === trimmedBarcode.toLowerCase()
           );
@@ -4329,14 +4708,26 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                     <span>2. Review & Edit Inward Bill Details</span>
                   </span>
 
-                  <button
-                    type="button"
-                    onClick={handleAddManualItem}
-                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#4338CA] border border-indigo-200 text-xs font-semibold transition-colors flex items-center gap-1 shadow-xs"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Item</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openBarcodeScanner(null)}
+                      className="px-2.5 py-1 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold transition-colors flex items-center gap-1.5 shadow-xs"
+                      title="Scan product barcode with camera to add or increment item"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>Scan Item</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleAddManualItem}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#4338CA] border border-indigo-200 text-xs font-semibold transition-colors flex items-center gap-1 shadow-xs"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Item</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Editable Seller & Wholesaler Header (All 8 Fields) */}
@@ -4595,8 +4986,18 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
                 {/* Line Items List Header & Controls */}
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between text-xs text-slate-600 font-semibold px-1">
-                    <span>Inward Inventory Items ({items.length})</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 font-semibold px-1">
+                    <div className="flex items-center gap-2">
+                      <span>Inward Inventory Items ({items.length})</span>
+                      <button
+                        type="button"
+                        onClick={() => openBarcodeScanner(null)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#0D9488] border border-teal-200 text-[11px] font-bold transition-colors"
+                      >
+                        <Camera className="w-3.5 h-3.5" />
+                        <span>Scan Item</span>
+                      </button>
+                    </div>
                     <span className="text-[11px] text-slate-500">
                       Auto-syncs Excl. Tax, GST%, Incl. Tax & Line Totals
                     </span>
@@ -4606,16 +5007,26 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                     <div className="p-12 text-center space-y-2.5 bg-slate-50/60 rounded-2xl border border-dashed border-slate-200">
                       <PackageCheck className="w-8 h-8 text-slate-300 mx-auto" />
                       <p className="text-xs text-slate-500 font-medium">
-                        No items extracted yet. Upload a wholesale invoice PDF / photo or paste bill text above.
+                        No items extracted yet. Upload a wholesale invoice PDF / photo, scan barcodes, or paste bill text above.
                       </p>
-                      <button
-                        type="button"
-                        onClick={handleLoadSampleBill}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-[#4338CA] shadow-xs hover:bg-slate-50"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>Load Sample Wholesaler Bill</span>
-                      </button>
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openBarcodeScanner(null)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold shadow-xs"
+                        >
+                          <Camera className="w-3.5 h-3.5" />
+                          <span>Scan Item Barcode</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleLoadSampleBill}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-[#4338CA] shadow-xs hover:bg-slate-50"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>Load Sample Wholesaler Bill</span>
+                        </button>
+                      </div>
                     </div>
                   ) : (
                     <div className="space-y-3">
@@ -4758,17 +5169,32 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                               </div>
 
                               <div className="sm:col-span-2">
-                                <div className="relative">
-                                  <Barcode className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" />
-                                  <input
-                                    type="text"
-                                    value={item.barcode || ''}
-                                    onChange={(e) =>
-                                      updateItem(item.id || '', 'barcode', e.target.value)
-                                    }
-                                    placeholder="Barcode"
-                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-7 pr-2 py-1.5 text-xs font-mono text-slate-700 focus:bg-white focus:outline-none focus:border-[#4338CA]"
-                                  />
+                                <div className="flex items-center gap-1">
+                                  <div className="relative flex-1 min-w-0">
+                                    <Barcode className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" />
+                                    <input
+                                      type="text"
+                                      value={item.barcode || ''}
+                                      onChange={(e) =>
+                                        updateItem(item.id || '', 'barcode', e.target.value)
+                                      }
+                                      placeholder="Barcode"
+                                      className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-7 pr-2 py-1.5 text-xs font-mono text-slate-700 focus:bg-white focus:outline-none focus:border-[#4338CA]"
+                                    />
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => openBarcodeScanner(item.id || '')}
+                                    className={`p-1.5 rounded-xl border transition-colors shrink-0 ${
+                                      item.item_id || item.product_id
+                                        ? 'bg-teal-50 border-teal-300 text-[#0D9488] hover:bg-teal-100'
+                                        : 'bg-indigo-50 border-indigo-200 text-[#4338CA] hover:bg-indigo-100'
+                                    }`}
+                                    title="Scan physical product barcode to match this bill row"
+                                    aria-label="Scan barcode for this item row"
+                                  >
+                                    <Camera className="w-3.5 h-3.5" />
+                                  </button>
                                 </div>
                               </div>
 
@@ -8724,6 +9150,274 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           setSelectedDueBillIds([]);
         }}
       />
+
+      {/* Mobile Camera Barcode Scanner Modal */}
+      <BarcodeScannerModal
+        isOpen={barcodeScannerOpen}
+        onClose={() => setBarcodeScannerOpen(false)}
+        onDetected={handleBarcodeDetected}
+        title={scanTargetRowId ? 'Scan Barcode to Match Row' : 'Scan Item Barcode'}
+        subtitle={
+          scanTargetRowId
+            ? 'Scan physical product to link HSN, GST, MRP & catalog ID to this row'
+            : 'Scan product to increment bill qty or add a new item row'
+        }
+      />
+
+      {/* Quick Create Item Modal (opened when scanned barcode is not in catalog) */}
+      {quickCreateOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-[110] bg-slate-800/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+            <div className="w-full max-w-lg max-h-[90dvh] bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl flex flex-col overflow-hidden">
+              <div className="px-5 py-3.5 bg-[#F4F6F9] border-b border-[#E2E8F0] flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-[#4338CA]">
+                    <Plus className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-[#0F172A]">Quick Create Item</h3>
+                    <p className="text-[11px] text-[#64748B]">
+                      Barcode not found in catalog. Save & immediately attach to this bill.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickCreateOpen(false);
+                    setQuickCreateTargetRowId(null);
+                  }}
+                  className="p-1.5 rounded-xl bg-white border border-[#E2E8F0] text-[#64748B] hover:text-[#0F172A]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveQuickCreateItem} className="flex-1 overflow-y-auto p-5 space-y-3.5 text-xs">
+                {quickCreateError && (
+                  <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[#E11D48] text-xs font-medium flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{quickCreateError}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#1E293B] uppercase mb-1">
+                      Barcode *
+                    </label>
+                    <div className="relative">
+                      <Barcode className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 top-2.5" />
+                      <input
+                        type="text"
+                        value={qcBarcode}
+                        onChange={(e) => setQcBarcode(e.target.value)}
+                        placeholder="Scanned barcode"
+                        className="w-full pl-8 pr-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#F4F6F9] focus:bg-white font-mono text-xs text-[#0F172A] focus:outline-none focus:border-[#4338CA]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#1E293B] uppercase mb-1">
+                      HSN / SAC Code
+                    </label>
+                    <input
+                      type="text"
+                      value={qcHsn}
+                      onChange={(e) => setQcHsn(e.target.value)}
+                      placeholder="e.g. 1905"
+                      maxLength={8}
+                      className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] font-mono text-xs text-[#0F172A] focus:outline-none focus:border-[#4338CA]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-[#1E293B] uppercase mb-1">
+                    Product Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    value={qcName}
+                    onChange={(e) => setQcName(e.target.value)}
+                    placeholder="e.g. Britannia Good Day Cashew 200g"
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#4338CA]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#1E293B] uppercase mb-1">
+                      Category
+                    </label>
+                    <select
+                      value={qcCategory}
+                      onChange={(e) => {
+                        setQcCategory(e.target.value);
+                        setQcSubCategory('');
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#0F172A] focus:outline-none focus:border-[#4338CA]"
+                    >
+                      <option value="">Select Category</option>
+                      {storeCategories.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#1E293B] uppercase mb-1">
+                      Subcategory
+                    </label>
+                    <select
+                      value={qcSubCategory}
+                      onChange={(e) => setQcSubCategory(e.target.value)}
+                      disabled={!qcCategory}
+                      className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#0F172A] focus:outline-none focus:border-[#4338CA] disabled:opacity-50"
+                    >
+                      <option value="">Select Subcategory</option>
+                      {(qcCategory ? storeSubCategories[qcCategory] || [] : []).map((sub) => (
+                        <option key={sub} value={sub}>
+                          {sub}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#1E293B] uppercase mb-1">
+                      Unit
+                    </label>
+                    <select
+                      value={qcUnit}
+                      onChange={(e) => setQcUnit(e.target.value)}
+                      className="w-full px-2 py-2 rounded-xl border border-[#E2E8F0] bg-white text-xs text-[#0F172A] focus:outline-none focus:border-[#4338CA]"
+                    >
+                      <option value="pcs">pcs</option>
+                      <option value="kg">kg</option>
+                      <option value="gm">gm</option>
+                      <option value="ltr">ltr</option>
+                      <option value="box">box</option>
+                      <option value="pack">pack</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#1E293B] uppercase mb-1">
+                      GST %
+                    </label>
+                    <select
+                      value={qcGstRate}
+                      onChange={(e) => setQcGstRate(Number(e.target.value) || 0)}
+                      className="w-full px-2 py-2 rounded-xl border border-[#E2E8F0] bg-white text-xs font-mono text-[#0F172A] focus:outline-none focus:border-[#4338CA]"
+                    >
+                      {[0, 5, 12, 18, 28].map((slab) => (
+                        <option key={slab} value={slab}>
+                          {slab}%
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#1E293B] uppercase mb-1">
+                      MRP (₹)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={qcMrp}
+                      onChange={(e) => setQcMrp(sanitizeDecimalInput(e.target.value))}
+                      placeholder="0.00"
+                      className="w-full px-2.5 py-2 rounded-xl border border-[#E2E8F0] font-mono text-xs text-[#0F172A] focus:outline-none focus:border-[#4338CA]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#1E293B] uppercase mb-1">
+                      Sell (₹)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={qcSellingPrice}
+                      onChange={(e) => setQcSellingPrice(sanitizeDecimalInput(e.target.value))}
+                      placeholder={qcMrp || '0.00'}
+                      className="w-full px-2.5 py-2 rounded-xl border border-[#E2E8F0] font-mono text-xs text-[#0F172A] focus:outline-none focus:border-[#4338CA]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#1E293B] uppercase mb-1">
+                      Buy (₹)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={qcPurchasePrice}
+                      onChange={(e) => setQcPurchasePrice(sanitizeDecimalInput(e.target.value))}
+                      placeholder="0.00"
+                      className="w-full px-2.5 py-2 rounded-xl border border-[#E2E8F0] font-mono text-xs text-[#0F172A] focus:outline-none focus:border-[#4338CA]"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickCreateOpen(false);
+                      setQuickCreateTargetRowId(null);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#F4F6F9] hover:bg-slate-200 text-[#1E293B] text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingQuickCreate}
+                    className="px-4 py-2 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+                  >
+                    {isSavingQuickCreate && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>Save & Attach to Bill</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Brief Barcode Scan Feedback Toast */}
+      {scanToast &&
+        createPortal(
+          <div className="fixed bottom-5 right-5 z-[120] max-w-sm bg-white border border-[#E2E8F0] rounded-2xl shadow-xl px-4 py-3 flex items-center gap-2.5">
+            {scanToast.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-[#0D9488] shrink-0" />
+            ) : scanToast.type === 'info' ? (
+              <Barcode className="w-4 h-4 text-[#4338CA] shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-[#E11D48] shrink-0" />
+            )}
+            <span className="text-xs font-semibold text-[#0F172A]">{scanToast.message}</span>
+            <button
+              type="button"
+              onClick={() => setScanToast(null)}
+              className="p-0.5 text-[#64748B] hover:text-[#0F172A]"
+              aria-label="Dismiss toast"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

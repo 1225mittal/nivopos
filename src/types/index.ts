@@ -234,6 +234,8 @@ export type ActiveTab =
 
 export interface PurchaseBillItem {
   id?: string;
+  item_id?: string | null;
+  product_id?: string | null;
   name: string;
   qty: number | string;
   free_qty?: number | string;
