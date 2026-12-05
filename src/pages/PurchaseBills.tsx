@@ -378,6 +378,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
   const [supplierAccountNumber, setSupplierAccountNumber] = useState('');
   const [supplierIfscCode, setSupplierIfscCode] = useState('');
   const [supplierBankBranch, setSupplierBankBranch] = useState('');
+  const [supplierUpiId, setSupplierUpiId] = useState('');
   const [billNumber, setBillNumber] = useState('');
   const [billDate, setBillDate] = useState(new Date().toISOString().slice(0, 10));
   const [dueDate, setDueDate] = useState('');
@@ -481,6 +482,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
   const [suppAccountNumber, setSuppAccountNumber] = useState('');
   const [suppIfscCode, setSuppIfscCode] = useState('');
   const [suppBankBranch, setSuppBankBranch] = useState('');
+  const [suppUpiId, setSuppUpiId] = useState('');
   const [isSavingSupplier, setIsSavingSupplier] = useState(false);
 
   // Vendor Payments State
@@ -734,14 +736,34 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     if (!currentUser?.id) return;
     try {
       setLoadingSuppliers(true);
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('suppliers')
-        .select('*')
+        .select(
+          'id, store_id, name, gstin, address, contact, phone, email, fssai, fssai_number, bank_name, account_number, ifsc_code, branch_name, upi_id, created_at'
+        )
         .eq('store_id', currentUser.id)
         .order('name', { ascending: true });
 
+      if (error) {
+        const retry = await supabase
+          .from('suppliers')
+          .select('*')
+          .eq('store_id', currentUser.id)
+          .order('name', { ascending: true });
+        data = retry.data;
+        error = retry.error;
+      }
+
       if (!error && data) {
-        setSuppliersList(data);
+        setSuppliersList(
+          data.map((row: any) => ({
+            ...row,
+            fssai: row.fssai ?? row.fssai_number ?? null,
+            fssai_number: row.fssai_number ?? row.fssai ?? null,
+            branch_name: row.branch_name ?? row.bank_branch ?? null,
+            bank_branch: row.bank_branch ?? row.branch_name ?? null,
+          }))
+        );
       }
     } catch (err: any) {
       console.warn('[PurchaseBills] fetchSuppliers note:', err.message);
@@ -853,7 +875,23 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     }
   }, [userProfile]);
 
-  // Edit / Delete Supplier Handlers
+  // Add / Edit Supplier Handlers
+  const openAddSupplierModal = () => {
+    setEditingSupplier(null);
+    setSuppName('');
+    setSuppGstin('');
+    setSuppPhone('');
+    setSuppEmail('');
+    setSuppAddress('');
+    setSuppFssai('');
+    setSuppBankName('');
+    setSuppAccountNumber('');
+    setSuppIfscCode('');
+    setSuppBankBranch('');
+    setSuppUpiId('');
+    setSupplierModalOpen(true);
+  };
+
   const openEditSupplierModal = (s: Supplier) => {
     setEditingSupplier(s);
     setSuppName(s.name || '');
@@ -861,23 +899,26 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     setSuppPhone(s.phone || s.contact || '');
     setSuppEmail(s.email || '');
     setSuppAddress(s.address || '');
-    setSuppFssai(s.fssai || '');
+    setSuppFssai(s.fssai || s.fssai_number || '');
     setSuppBankName(s.bank_name || '');
     setSuppAccountNumber(s.account_number || '');
     setSuppIfscCode(s.ifsc_code || '');
-    setSuppBankBranch(s.bank_branch || '');
+    setSuppBankBranch(s.branch_name || s.bank_branch || '');
+    setSuppUpiId(s.upi_id || '');
     setSupplierModalOpen(true);
   };
 
   const handleSaveSupplier = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingSupplier?.id || !currentUser?.id) return;
+    if (!currentUser?.id) return;
     if (!suppName.trim()) {
       alert('Vendor name is required');
       return;
     }
     setIsSavingSupplier(true);
     try {
+      const fssaiVal = suppFssai.trim() || null;
+      const branchVal = suppBankBranch.trim() || null;
       const payload: any = {
         name: suppName.trim(),
         gstin: suppGstin.trim().toUpperCase() || null,
@@ -885,46 +926,91 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         contact: suppPhone.trim() || null,
         email: suppEmail.trim() || null,
         address: suppAddress.trim() || null,
-        fssai: suppFssai.trim() || null,
+        fssai: fssaiVal,
+        fssai_number: fssaiVal,
         bank_name: suppBankName.trim() || null,
         account_number: suppAccountNumber.trim() || null,
         ifsc_code: suppIfscCode.trim().toUpperCase() || null,
-        bank_branch: suppBankBranch.trim() || null,
+        branch_name: branchVal,
+        upi_id: suppUpiId.trim() || null,
       };
-      let { error } = await supabase
-        .from('suppliers')
-        .update(payload)
-        .eq('id', editingSupplier.id)
-        .eq('store_id', currentUser.id);
 
-      if (error) {
-        // Fallback if bank columns aren't in Supabase schema cache
-        const fallback = { ...payload };
-        delete fallback.bank_name;
-        delete fallback.account_number;
-        delete fallback.ifsc_code;
-        delete fallback.bank_branch;
-        const retry = await supabase
+      if (editingSupplier?.id) {
+        let { data: updatedRow, error } = await supabase
           .from('suppliers')
-          .update(fallback)
+          .update(payload)
           .eq('id', editingSupplier.id)
-          .eq('store_id', currentUser.id);
-        error = retry.error;
+          .eq('store_id', currentUser.id)
+          .select('*')
+          .single();
+
+        if (error) {
+          const fallback = { ...payload };
+          if (error.message?.includes('fssai_number')) delete fallback.fssai_number;
+          if (error.message?.includes('branch_name')) delete fallback.branch_name;
+          if (error.message?.includes('upi_id')) delete fallback.upi_id;
+          const retry = await supabase
+            .from('suppliers')
+            .update(fallback)
+            .eq('id', editingSupplier.id)
+            .eq('store_id', currentUser.id)
+            .select('*')
+            .single();
+          updatedRow = retry.data;
+          error = retry.error;
+        }
+
+        if (error) {
+          alert(`Failed to update vendor: ${error.message}`);
+          setIsSavingSupplier(false);
+          return;
+        }
+
+        const merged = { ...(updatedRow || {}), ...payload, id: editingSupplier.id, store_id: currentUser.id };
+        setSuppliersList((prev) =>
+          prev.map((s) => (s.id === editingSupplier.id ? { ...s, ...merged } : s))
+        );
+      } else {
+        const insertPayload = { store_id: currentUser.id, ...payload };
+        let { data: insertedRow, error } = await supabase
+          .from('suppliers')
+          .insert(insertPayload)
+          .select('*')
+          .single();
+
+        if (error) {
+          const fallback = { ...insertPayload };
+          if (error.message?.includes('fssai_number')) delete fallback.fssai_number;
+          if (error.message?.includes('branch_name')) delete fallback.branch_name;
+          if (error.message?.includes('upi_id')) delete fallback.upi_id;
+          const retry = await supabase
+            .from('suppliers')
+            .insert(fallback)
+            .select('*')
+            .single();
+          insertedRow = retry.data;
+          error = retry.error;
+        }
+
+        if (error) {
+          alert(`Failed to add vendor: ${error.message}`);
+          setIsSavingSupplier(false);
+          return;
+        }
+
+        if (insertedRow) {
+          setSuppliersList((prev) =>
+            [...prev, { ...insertedRow, branch_name: insertedRow.branch_name ?? branchVal }].sort((a, b) =>
+              (a.name || '').localeCompare(b.name || '')
+            )
+          );
+        }
       }
 
-      if (error) {
-        alert(`Failed to update vendor: ${error.message}`);
-        setIsSavingSupplier(false);
-        return;
-      }
-
-      setSuppliersList((prev) =>
-        prev.map((s) => (s.id === editingSupplier.id ? { ...s, ...payload } : s))
-      );
       setSupplierModalOpen(false);
       setEditingSupplier(null);
     } catch (err: any) {
-      alert(`Error updating vendor: ${err.message}`);
+      alert(`Error saving vendor: ${err.message}`);
     } finally {
       setIsSavingSupplier(false);
     }
@@ -1359,7 +1445,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         setSupplierBankName(supp.bank_name || '');
         setSupplierAccountNumber(supp.account_number || '');
         setSupplierIfscCode(supp.ifsc_code || '');
-        setSupplierBankBranch(supp.bank_branch || '');
+        setSupplierBankBranch(supp.branch_name || supp.bank_branch || '');
+        setSupplierUpiId(supp.upi_id || '');
       }
 
       // Load whole-bill discount and round off
@@ -1457,6 +1544,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     setSupplierAccountNumber('');
     setSupplierIfscCode('');
     setSupplierBankBranch('');
+    setSupplierUpiId('');
     setCashDiscountPercent('');
     setCashDiscountAmount('');
     setRoundOff('');
@@ -1998,8 +2086,9 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       }
       setSupplierBankName(data.bank_name || '');
       setSupplierAccountNumber(data.account_number || '');
-      setSupplierIfscCode(data.ifsc_code || '');
-      setSupplierBankBranch(data.bank_branch || '');
+      setSupplierIfscCode((data.ifsc_code || '').toUpperCase());
+      setSupplierBankBranch(data.branch_name || data.bank_branch || '');
+      setSupplierUpiId(data.upi_id || '');
       setBillNumber(invNumber);
       setBillDate(invDate);
       setDueDate(data.due_date ? String(data.due_date).trim() : '');
@@ -2685,6 +2774,11 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         const existingSupp = matchedSuppliers[0];
         linkedSupplierId = existingSupp.id;
 
+        const branchVal =
+          supplierBankBranch.trim() ||
+          existingSupp.branch_name ||
+          existingSupp.bank_branch ||
+          null;
         const updateSuppPayload: any = {
           name: cleanSuppName,
           phone: supplierContact.trim() || existingSupp.phone || existingSupp.contact || null,
@@ -2693,11 +2787,15 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           bank_name: supplierBankName.trim() || existingSupp.bank_name || null,
           account_number: supplierAccountNumber.trim() || existingSupp.account_number || null,
           ifsc_code: supplierIfscCode.trim().toUpperCase() || existingSupp.ifsc_code || null,
-          bank_branch: supplierBankBranch.trim() || existingSupp.bank_branch || null,
+          branch_name: branchVal,
+          upi_id: supplierUpiId.trim() || existingSupp.upi_id || null,
         };
         if (cleanGstin) updateSuppPayload.gstin = cleanGstin;
         if (supplierEmail.trim()) updateSuppPayload.email = supplierEmail.trim();
-        if (supplierFssai.trim()) updateSuppPayload.fssai = supplierFssai.trim();
+        if (supplierFssai.trim()) {
+          updateSuppPayload.fssai = supplierFssai.trim();
+          updateSuppPayload.fssai_number = supplierFssai.trim();
+        }
 
         let { error: suppUpdErr } = await supabase
           .from('suppliers')
@@ -2705,13 +2803,19 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           .eq('id', existingSupp.id)
           .eq('store_id', verifiedStoreId);
 
-        if (suppUpdErr && (suppUpdErr.message?.includes('bank_name') || suppUpdErr.message?.includes('account_number') || suppUpdErr.message?.includes('ifsc_code') || suppUpdErr.message?.includes('bank_branch'))) {
+        if (suppUpdErr) {
           const fallback = { ...updateSuppPayload };
-          delete fallback.bank_name;
-          delete fallback.account_number;
-          delete fallback.ifsc_code;
-          delete fallback.bank_branch;
-          const retry = await supabase.from('suppliers').update(fallback).eq('id', existingSupp.id).eq('store_id', verifiedStoreId);
+          if (suppUpdErr.message?.includes('fssai_number')) delete fallback.fssai_number;
+          if (suppUpdErr.message?.includes('branch_name')) delete fallback.branch_name;
+          if (suppUpdErr.message?.includes('upi_id')) delete fallback.upi_id;
+          if (suppUpdErr.message?.includes('bank_name')) delete fallback.bank_name;
+          if (suppUpdErr.message?.includes('account_number')) delete fallback.account_number;
+          if (suppUpdErr.message?.includes('ifsc_code')) delete fallback.ifsc_code;
+          const retry = await supabase
+            .from('suppliers')
+            .update(fallback)
+            .eq('id', existingSupp.id)
+            .eq('store_id', verifiedStoreId);
           suppUpdErr = retry.error;
         }
 
@@ -2724,6 +2828,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           return;
         }
       } else {
+        const fssaiVal = supplierFssai.trim() || null;
         const newSuppPayload: any = {
           store_id: verifiedStoreId,
           name: cleanSuppName,
@@ -2732,11 +2837,13 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           contact: supplierContact.trim() || null,
           phone: supplierContact.trim() || null,
           email: supplierEmail.trim() || null,
-          fssai: supplierFssai.trim() || null,
+          fssai: fssaiVal,
+          fssai_number: fssaiVal,
           bank_name: supplierBankName.trim() || null,
           account_number: supplierAccountNumber.trim() || null,
           ifsc_code: supplierIfscCode.trim().toUpperCase() || null,
-          bank_branch: supplierBankBranch.trim() || null,
+          branch_name: supplierBankBranch.trim() || null,
+          upi_id: supplierUpiId.trim() || null,
         };
 
         let { data: insertedSupp, error: suppInsErr } = await supabase
@@ -2745,12 +2852,14 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           .select('id')
           .single();
 
-        if (suppInsErr && (suppInsErr.message?.includes('bank_name') || suppInsErr.message?.includes('account_number') || suppInsErr.message?.includes('ifsc_code') || suppInsErr.message?.includes('bank_branch'))) {
+        if (suppInsErr) {
           const fallback = { ...newSuppPayload };
-          delete fallback.bank_name;
-          delete fallback.account_number;
-          delete fallback.ifsc_code;
-          delete fallback.bank_branch;
+          if (suppInsErr.message?.includes('fssai_number')) delete fallback.fssai_number;
+          if (suppInsErr.message?.includes('branch_name')) delete fallback.branch_name;
+          if (suppInsErr.message?.includes('upi_id')) delete fallback.upi_id;
+          if (suppInsErr.message?.includes('bank_name')) delete fallback.bank_name;
+          if (suppInsErr.message?.includes('account_number')) delete fallback.account_number;
+          if (suppInsErr.message?.includes('ifsc_code')) delete fallback.ifsc_code;
           const retry = await supabase.from('suppliers').insert(fallback).select('id').single();
           insertedSupp = retry.data;
           suppInsErr = retry.error;
@@ -3532,6 +3641,11 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       setSupplierContact('');
       setSupplierEmail('');
       setSupplierFssai('');
+      setSupplierBankName('');
+      setSupplierAccountNumber('');
+      setSupplierIfscCode('');
+      setSupplierBankBranch('');
+      setSupplierUpiId('');
       setBillNumber('');
       setBillDate(new Date().toISOString().slice(0, 10));
       setDueDate('');
@@ -4455,6 +4569,23 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                           value={supplierBankBranch}
                           onChange={(e) => setSupplierBankBranch(e.target.value)}
                           placeholder="e.g. Main Branch"
+                          className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 13. UPI ID */}
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-900 uppercase mb-1">
+                        Supplier UPI ID
+                      </label>
+                      <div className="relative">
+                        <Landmark className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                        <input
+                          type="text"
+                          value={supplierUpiId}
+                          onChange={(e) => setSupplierUpiId(e.target.value)}
+                          placeholder="e.g. vendor@okicici"
                           className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-2 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#4338CA]"
                         />
                       </div>
@@ -5704,6 +5835,14 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
               <div className="flex items-center gap-2 self-start sm:self-auto">
                 <button
                   type="button"
+                  onClick={openAddSupplierModal}
+                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-[#4338CA] border border-[#4338CA]/30 text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>+ Add Vendor</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setHubTab('new-purchase')}
                   className="px-3 py-1.5 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors"
                 >
@@ -5790,7 +5929,10 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                           (s.email || '').toLowerCase().includes(q) ||
                           (s.address || '').toLowerCase().includes(q) ||
                           (s.bank_name || '').toLowerCase().includes(q) ||
-                          (s.account_number || '').toLowerCase().includes(q)
+                          (s.account_number || '').toLowerCase().includes(q) ||
+                          (s.ifsc_code || '').toLowerCase().includes(q) ||
+                          (s.branch_name || s.bank_branch || '').toLowerCase().includes(q) ||
+                          (s.upi_id || '').toLowerCase().includes(q)
                         );
                       })
                       .map((supplier) => {
@@ -5860,32 +6002,42 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                               )}
                             </td>
                             <td className="py-2.5 px-3">
-                              {supplier.bank_name || supplier.account_number || supplier.ifsc_code ? (
-                                <div className="space-y-0.5">
-                                  {supplier.bank_name && (
-                                    <span className="font-semibold text-slate-800 block text-xs">
-                                      {supplier.bank_name}
-                                    </span>
-                                  )}
-                                  {supplier.account_number && (
-                                    <span className="font-mono text-[10px] text-slate-600 block">
-                                      A/C: {supplier.account_number}
-                                    </span>
-                                  )}
-                                  {supplier.ifsc_code && (
-                                    <span className="font-mono text-[10px] text-[#0D9488] font-bold block">
-                                      IFSC: {supplier.ifsc_code}
-                                    </span>
-                                  )}
-                                  {supplier.bank_branch && (
-                                    <span className="text-[9px] text-slate-400 block">
-                                      {supplier.bank_branch}
-                                    </span>
-                                  )}
-                                </div>
-                              ) : (
-                                <span className="text-slate-400 text-[10px]">No bank saved</span>
-                              )}
+                              {(() => {
+                                const bankName = supplier.bank_name?.trim();
+                                const accountNo = supplier.account_number?.trim();
+                                const ifsc = supplier.ifsc_code?.trim();
+                                const branchName = (supplier.branch_name || supplier.bank_branch)?.trim();
+                                const upiId = supplier.upi_id?.trim();
+                                const hasAnyBank = Boolean(bankName || accountNo || ifsc || branchName || upiId);
+                                if (!hasAnyBank) {
+                                  return <span className="text-slate-400 text-[10px]">No bank saved</span>;
+                                }
+                                return (
+                                  <div className="space-y-0.5">
+                                    {(bankName || accountNo || ifsc || branchName) && (
+                                      <span className="text-xs font-semibold text-slate-800 block">
+                                        {bankName || 'Bank Account'}
+                                      </span>
+                                    )}
+                                    {(accountNo || ifsc || branchName) && (
+                                      <span className="text-[11px] font-mono text-slate-600 block">
+                                        {[
+                                          accountNo ? `A/C: ${accountNo}` : null,
+                                          ifsc ? `IFSC: ${ifsc}` : null,
+                                          branchName || null,
+                                        ]
+                                          .filter(Boolean)
+                                          .join(' • ')}
+                                      </span>
+                                    )}
+                                    {upiId && (
+                                      <span className="text-[11px] font-medium text-teal-700 block">
+                                        UPI: {upiId}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                             </td>
                             <td className="py-2.5 px-3">
                               <div className="font-mono text-slate-700 text-xs">
@@ -5977,11 +6129,12 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                                     if (supplier.phone || supplier.contact)
                                       setSupplierContact(supplier.phone || supplier.contact || '');
                                     if (supplier.email) setSupplierEmail(supplier.email);
-                                    if (supplier.fssai) setSupplierFssai(supplier.fssai);
+                                    if (supplier.fssai || supplier.fssai_number) setSupplierFssai(supplier.fssai || supplier.fssai_number || '');
                                     if (supplier.bank_name) setSupplierBankName(supplier.bank_name);
                                     if (supplier.account_number) setSupplierAccountNumber(supplier.account_number);
                                     if (supplier.ifsc_code) setSupplierIfscCode(supplier.ifsc_code);
-                                    if (supplier.bank_branch) setSupplierBankBranch(supplier.bank_branch);
+                                    if (supplier.branch_name || supplier.bank_branch) setSupplierBankBranch(supplier.branch_name || supplier.bank_branch || '');
+                                    if (supplier.upi_id) setSupplierUpiId(supplier.upi_id);
                                     setHubTab('new-purchase');
                                   }}
                                   className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-[#4338CA] border border-indigo-200 text-[11px] font-bold transition-colors"
@@ -8133,8 +8286,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
         </div>
       )}
 
-      {/* ================= EDIT VENDOR / SUPPLIER MODAL ================= */}
-      {supplierModalOpen && editingSupplier && (
+      {/* ================= EDIT / ADD VENDOR / SUPPLIER MODAL ================= */}
+      {supplierModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-800/40 backdrop-blur-sm overflow-y-auto">
           <div className="relative w-full max-w-lg bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 my-auto space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -8143,8 +8296,14 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                   <Building2 className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-[#0F172A]">Edit Vendor Profile</h3>
-                  <p className="text-[11px] text-slate-500">Update supplier contact, GSTIN, and licensing details</p>
+                  <h3 className="text-sm font-bold text-[#0F172A]">
+                    {editingSupplier ? 'Edit Vendor Profile' : 'Add New Vendor'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    {editingSupplier
+                      ? 'Update supplier contact, GSTIN, and bank details'
+                      : 'Save supplier contact, GSTIN, and bank payout details'}
+                  </p>
                 </div>
               </div>
               <button
@@ -8301,6 +8460,18 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                       value={suppBankBranch}
                       onChange={(e) => setSuppBankBranch(e.target.value)}
                       placeholder="e.g. Main Branch, Hazratganj"
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA] text-slate-900"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                      UPI ID
+                    </label>
+                    <input
+                      type="text"
+                      value={suppUpiId}
+                      onChange={(e) => setSuppUpiId(e.target.value)}
+                      placeholder="e.g. vendor@okicici"
                       className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-[#4338CA] focus:ring-1 focus:ring-[#4338CA] text-slate-900"
                     />
                   </div>

@@ -135,10 +135,13 @@ export interface Supplier {
   phone?: string | null;
   email?: string | null;
   fssai?: string | null;
+  fssai_number?: string | null;
   bank_name?: string | null;
   account_number?: string | null;
   ifsc_code?: string | null;
+  branch_name?: string | null;
   bank_branch?: string | null;
+  upi_id?: string | null;
   created_at?: string;
 }
 
@@ -276,7 +279,9 @@ export interface PurchaseBillData {
   bank_name?: string;
   account_number?: string;
   ifsc_code?: string;
+  branch_name?: string;
   bank_branch?: string;
+  upi_id?: string;
   bill_number: string;
   invoice_number?: string;
   bill_date: string;

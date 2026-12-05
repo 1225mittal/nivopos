@@ -48,7 +48,9 @@ export interface ExtractedBillResponse {
   bank_name?: string;
   account_number?: string;
   ifsc_code?: string;
+  branch_name?: string;
   bank_branch?: string;
+  upi_id?: string;
   invoice_number: string;
   bill_number: string;
   invoice_date: string;
@@ -186,7 +188,8 @@ Extract top-level seller details:
 - "bank_name": Seller bank name (e.g. "State Bank of India", "HDFC Bank", "ICICI Bank") if printed in footer or bank details section, else "".
 - "account_number": Seller bank account number if printed, else "".
 - "ifsc_code": 11-character bank IFSC code (e.g. "SBIN0001234") if printed, else "".
-- "bank_branch": Seller bank branch name or city if printed, else "".
+- "branch_name": Seller bank branch name or city if printed, else "".
+- "upi_id": Seller UPI / VPA ID (e.g. "store@okaxis", "9876543210@ybl") if printed in payment/QR/footer section, else "".
 
 Extract bill-level financial adjustments & totals:
 - "subtotal": Taxable amount before GST.
@@ -233,7 +236,8 @@ Output schema strictly as valid JSON:
   "bank_name": "...",
   "account_number": "...",
   "ifsc_code": "...",
-  "bank_branch": "...",
+  "branch_name": "...",
+  "upi_id": "...",
   "invoice_number": "...",
   "invoice_date": "YYYY-MM-DD",
   "items": [
@@ -523,7 +527,8 @@ Output schema strictly as valid JSON:
     const bankName = String(parsed.bank_name ?? '').trim();
     const accountNumber = String(parsed.account_number ?? '').trim();
     const ifscCode = String(parsed.ifsc_code ?? '').trim().toUpperCase();
-    const bankBranch = String(parsed.bank_branch ?? '').trim();
+    const branchName = String(parsed.branch_name ?? parsed.bank_branch ?? '').trim();
+    const upiId = String(parsed.upi_id ?? parsed.upi ?? '').trim();
     const invoiceNumber = String(parsed.invoice_number ?? parsed.bill_number ?? '').trim();
     const invoiceDate = String(parsed.invoice_date ?? parsed.bill_date ?? '').trim();
 
@@ -541,7 +546,9 @@ Output schema strictly as valid JSON:
       bank_name: bankName,
       account_number: accountNumber,
       ifsc_code: ifscCode,
-      bank_branch: bankBranch,
+      branch_name: branchName,
+      bank_branch: branchName,
+      upi_id: upiId,
       invoice_number: invoiceNumber,
       bill_number: invoiceNumber,
       invoice_date: invoiceDate,
