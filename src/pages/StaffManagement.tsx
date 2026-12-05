@@ -1076,7 +1076,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
                 </button>
               </div>
 
-              <form onSubmit={handleSaveStaff} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+              <form onSubmit={handleSaveStaff} autoComplete="off" className="flex flex-col flex-1 min-h-0 overflow-hidden">
                 <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-4 space-y-5">
                   {/* Profile Inputs */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1118,14 +1118,17 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
                       <div className="relative">
                         <input
                           type={showPin ? 'text' : 'password'}
+                          name="staff-pin-no-autofill"
+                          autoComplete="new-password"
                           inputMode="numeric"
                           maxLength={4}
                           required
                           value={loginPin}
+                          onFocus={() => setLoginPin('')}
                           onChange={(e) =>
                             setLoginPin(e.target.value.replace(/\D/g, '').slice(0, 4))
                           }
-                          placeholder="1234"
+                          placeholder="••••"
                           className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-3 pr-8 py-2 text-xs font-mono font-bold text-[#0F172A] focus:outline-none focus:border-[#4338CA] focus:bg-white"
                         />
                         <button
