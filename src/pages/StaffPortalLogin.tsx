@@ -24,6 +24,20 @@ interface StoreChoice {
   rolePreset: string;
 }
 
+export const getFirstPermittedPath = (session: StaffSession): string => {
+  const perms = normalizePermissions(session.staff.permissions, session.staff.role_preset);
+  if (perms.pos_billing) return '/pos';
+  if (perms.products_view || perms.products_edit) return '/products';
+  if (perms.sales_history) return '/sale-history';
+  if (perms.purchase_create) return '/purchase/new';
+  if (perms.suppliers_manage) return '/suppliers';
+  if (perms.purchase_payments) return '/payments';
+  if (perms.categories_manage) return '/categories';
+  if (perms.sales_credit_notes) return '/credit-notes';
+  if (perms.sales_delivery_challans) return '/delivery-challans';
+  return '/pos';
+};
+
 export const getFirstPermittedTab = (session: StaffSession): ActiveTab => {
   const perms = normalizePermissions(session.staff.permissions, session.staff.role_preset);
   if (perms.pos_billing) return 'pos';

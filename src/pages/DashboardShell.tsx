@@ -1,6 +1,14 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  NavLink,
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
+import {
   Store,
   CreditCard,
   Package,
@@ -28,7 +36,7 @@ import {
   UserCheck,
   Loader2,
 } from 'lucide-react';
-import { StoreProfile, ActiveTab } from '../types';
+import { StoreProfile, StaffPermissionKey } from '../types';
 import { PosBilling } from './PosBilling';
 import { ProductMaster } from './ProductMaster';
 import { ProductCategories } from './ProductCategories';
@@ -39,7 +47,7 @@ import { CreditNotes } from './CreditNotes';
 import { DeliveryChallans } from './DeliveryChallans';
 import { StaffManagement } from './StaffManagement';
 import { useStorePermissions } from '../hooks/useStorePermissions';
-import { getFirstPermittedTab } from './StaffPortalLogin';
+import { getFirstPermittedPath } from './StaffPortalLogin';
 
 export type PurchaseSubTab = 'new' | 'ledger' | 'vendors' | 'payments' | 'returns';
 
@@ -48,25 +56,21 @@ export interface DashboardShellProps {
   userProfile: StoreProfile | null;
   onSignOut: () => Promise<void>;
   onRefreshProfile?: () => Promise<void>;
-  initialTab?: ActiveTab;
-  initialPurchaseSubTab?: PurchaseSubTab;
-  activeTab?: ActiveTab;
-  onTabChange?: (tab: ActiveTab) => void;
-  activePurchaseSubTab?: PurchaseSubTab;
-  onPurchaseSubTabChange?: (subTab: PurchaseSubTab) => void;
 }
+
+const SALE_PATHS = ['/pos', '/sale-history', '/credit-notes', '/delivery-challans'];
+const PURCHASE_PATHS = ['/purchase/new', '/purchase/bills', '/vendors', '/payments', '/debit-notes'];
+const PRODUCT_PATHS = ['/products', '/categories'];
 
 export const DashboardShell: React.FC<DashboardShellProps> = ({
   currentUser,
   userProfile,
   onSignOut,
-  initialTab = 'pos',
-  initialPurchaseSubTab = 'new',
-  activeTab: controlledActiveTab,
-  onTabChange,
-  activePurchaseSubTab: controlledPurchaseSubTab,
-  onPurchaseSubTabChange,
 }) => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const pathname = location.pathname;
+
   const {
     ownerUser,
     isOwner,
@@ -81,100 +85,29 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   const [switchPinError, setSwitchPinError] = useState<string | null>(null);
   const [switchingPin, setSwitchingPin] = useState(false);
 
-  const getStoredActiveTab = (): ActiveTab => {
-    try {
-      const path = window.location.pathname;
-      if (path === '/credit-notes') return 'credit-notes';
-      if (path === '/delivery-challans') return 'delivery-challans';
-      if (path === '/categories') return 'categories';
-      if (path === '/staff-team') return 'staff-team';
-      const stored = localStorage.getItem('nivopos_active_tab');
-      if (
-        stored &&
-        [
-          'pos',
-          'products',
-          'categories',
-          'staff-team',
-          'purchase-bills',
-          'purchases',
-          'sales',
-          'credit-notes',
-          'delivery-challans',
-          'settings',
-        ].includes(stored)
-      ) {
-        return stored as ActiveTab;
-      }
-    } catch {}
-    return controlledActiveTab || initialTab;
-  };
+  const isSaleActive = SALE_PATHS.includes(pathname);
+  const isPurchaseActive = PURCHASE_PATHS.includes(pathname);
+  const isProductsActive = PRODUCT_PATHS.includes(pathname);
+  const isPosOrCategoriesViewport = pathname === '/pos' || pathname === '/categories';
 
-  const getStoredPurchaseSubTab = (): PurchaseSubTab => {
-    try {
-      const stored = localStorage.getItem('nivopos_purchase_subtab');
-      if (stored && ['new', 'ledger', 'vendors', 'payments', 'returns'].includes(stored)) {
-        return stored as PurchaseSubTab;
-      }
-    } catch {}
-    return controlledPurchaseSubTab || initialPurchaseSubTab;
-  };
+  // Default landing route for authenticated user
+  const defaultRoute =
+    !isOwner && staffSession ? getFirstPermittedPath(staffSession) : '/pos';
 
-  const [internalActiveTab, setInternalActiveTab] = useState<ActiveTab>(getStoredActiveTab);
-  const [internalPurchaseSubTab, setInternalPurchaseSubTab] = useState<PurchaseSubTab>(getStoredPurchaseSubTab);
-
-  const activeTab = controlledActiveTab !== undefined ? controlledActiveTab : internalActiveTab;
-  const activePurchaseSubTab = controlledPurchaseSubTab !== undefined ? controlledPurchaseSubTab : internalPurchaseSubTab;
-
-  const setActiveTab = (tab: ActiveTab) => {
-    setInternalActiveTab(tab);
-    onTabChange?.(tab);
-    try {
-      localStorage.setItem('nivopos_active_tab', tab);
-    } catch {}
-  };
-
-  const setActivePurchaseSubTab = (subTab: PurchaseSubTab) => {
-    setInternalPurchaseSubTab(subTab);
-    onPurchaseSubTabChange?.(subTab);
-    try {
-      localStorage.setItem('nivopos_purchase_subtab', subTab);
-    } catch {}
-  };
-
-  const isPurchaseTab = (tab: string) => tab === 'purchases' || tab === 'purchase-bills';
-  const isProductsTab = (tab: string) => tab === 'products' || tab === 'categories';
-  const isSaleTab = (tab: string) =>
-    tab === 'pos' ||
-    tab === 'sales' ||
-    tab === 'credit-notes' ||
-    tab === 'delivery-challans';
-  const isPurchaseActive = isPurchaseTab(activeTab);
-  const isProductsActive = isProductsTab(activeTab);
-  const isSaleActive = isSaleTab(activeTab);
-
-  // Sale section is expanded by default
+  // Accordion state derived cleanly from URL + user toggles
   const [isSaleExpanded, setIsSaleExpanded] = useState<boolean>(true);
+  const [isPurchaseExpanded, setIsPurchaseExpanded] = useState<boolean>(() =>
+    PURCHASE_PATHS.includes(window.location.pathname)
+  );
+  const [isProductsExpanded, setIsProductsExpanded] = useState<boolean>(() =>
+    PRODUCT_PATHS.includes(window.location.pathname)
+  );
 
-  // If the restored activeTab is 'products' or 'categories', keep Products expanded on reload
-  const [isProductsExpanded, setIsProductsExpanded] = useState<boolean>(() => {
-    try {
-      const stored = localStorage.getItem('nivopos_active_tab') || controlledActiveTab || initialTab;
-      return isProductsTab(stored);
-    } catch {
-      return isProductsTab(controlledActiveTab || initialTab);
-    }
-  });
-
-  // If the restored activeTab is 'purchases' (or 'purchase-bills'), keep the Purchase dropdown expanded on reload
-  const [isPurchaseExpanded, setIsPurchaseExpanded] = useState<boolean>(() => {
-    try {
-      const stored = localStorage.getItem('nivopos_active_tab') || controlledActiveTab || initialTab;
-      return isPurchaseTab(stored);
-    } catch {
-      return isPurchaseTab(controlledActiveTab || initialTab);
-    }
-  });
+  useEffect(() => {
+    if (isSaleActive) setIsSaleExpanded(true);
+    if (isPurchaseActive) setIsPurchaseExpanded(true);
+    if (isProductsActive) setIsProductsExpanded(true);
+  }, [isSaleActive, isPurchaseActive, isProductsActive]);
 
   // Persist collapsed sidebar state in localStorage ('nivo_sidebar_collapsed')
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(() => {
@@ -197,56 +130,6 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     });
   }, []);
 
-  // Auto-expand Sale, Purchase, or Products accordion when activeTab changes into it
-  useEffect(() => {
-    if (isSaleTab(activeTab)) {
-      setIsSaleExpanded(true);
-    }
-    if (isPurchaseTab(activeTab)) {
-      setIsPurchaseExpanded(true);
-    }
-    if (isProductsTab(activeTab)) {
-      setIsProductsExpanded(true);
-    }
-  }, [activeTab]);
-
-  // Auto-redirect if activeTab is not permitted for the active staff member
-  useEffect(() => {
-    if (isOwner || !staffSession) return;
-    const isAllowed = (() => {
-      switch (activeTab) {
-        case 'pos':
-          return hasPermission('pos_billing');
-        case 'sales':
-          return hasPermission('sales_history');
-        case 'credit-notes':
-          return hasPermission('sales_credit_notes');
-        case 'delivery-challans':
-          return hasPermission('sales_delivery_challans');
-        case 'products':
-          return hasPermission('products_view') || hasPermission('products_edit');
-        case 'categories':
-          return hasPermission('categories_manage');
-        case 'purchases':
-        case 'purchase-bills':
-          return (
-            hasPermission('purchase_create') ||
-            hasPermission('suppliers_manage') ||
-            hasPermission('purchase_payments')
-          );
-        case 'staff-team':
-        case 'settings':
-          return false;
-        default:
-          return true;
-      }
-    })();
-
-    if (!isAllowed) {
-      setActiveTab(getFirstPermittedTab(staffSession));
-    }
-  }, [isOwner, staffSession, activeTab, hasPermission]);
-
   const handleConfirmSwitchPin = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = switchPinValue.replace(/\D/g, '').slice(0, 4);
@@ -265,11 +148,10 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     setSwitchPinModalOpen(false);
     setSwitchPinValue('');
     if (res.session) {
-      setActiveTab(getFirstPermittedTab(res.session));
+      navigate(getFirstPermittedPath(res.session), { replace: true });
     }
   };
 
-  // Derive active profile directly without runaway useEffect syncing
   const activeProfile = editedProfile || userProfile;
 
   const businessName =
@@ -279,40 +161,82 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     currentUser?.user_metadata?.store_name ||
     'MITTAL DEPARTMENTAL STORE';
 
-  const city =
-    activeProfile?.city ||
-    currentUser?.user_metadata?.city ||
-    'India';
-
+  const city = activeProfile?.city || currentUser?.user_metadata?.city || 'India';
   const planName = activeProfile?.plan_name || 'Launch Beta (All Modules)';
 
-  // Memoized navigation callbacks to prevent downstream re-renders
   const navigateToProducts = useCallback(() => {
-    setActiveTab('products');
+    navigate('/products');
     setIsMobileDrawerOpen(false);
-  }, []);
+  }, [navigate]);
 
   const navigateToSettings = useCallback(() => {
-    setActiveTab('settings');
+    navigate('/settings');
     setIsMobileDrawerOpen(false);
-  }, []);
+  }, [navigate]);
 
   const navigateToPos = useCallback(() => {
-    setActiveTab('pos');
+    navigate('/pos');
     setIsMobileDrawerOpen(false);
-  }, []);
+  }, [navigate]);
 
-  const handlePurchaseSubTabSelect = (subTab: PurchaseSubTab) => {
-    setActiveTab('purchases');
-    setActivePurchaseSubTab(subTab);
-    setIsPurchaseExpanded(true);
-    setIsMobileDrawerOpen(false);
+  const handlePurchaseSubTabNavigation = useCallback(
+    (tab: string) => {
+      if (tab === 'new' || tab === 'new-purchase') navigate('/purchase/new');
+      else if (tab === 'ledger') navigate('/purchase/bills');
+      else if (tab === 'vendors') {
+        if (pathname !== '/suppliers') navigate('/vendors');
+      } else if (tab === 'payments') navigate('/payments');
+      else if (tab === 'returns' || tab === 'debit-note') navigate('/debit-notes');
+    },
+    [navigate, pathname]
+  );
+
+  const closeMobileDrawer = () => setIsMobileDrawerOpen(false);
+
+  const renderPermissionGuarded = (
+    requiredAny: StaffPermissionKey[],
+    element: React.ReactElement
+  ) => {
+    if (isOwner) return element;
+    const allowed = requiredAny.some((k) => hasPermission(k));
+    if (!allowed) {
+      return <Navigate to={defaultRoute} replace />;
+    }
+    return element;
   };
+
+  const renderOwnerOnly = (element: React.ReactElement) => {
+    if (!isOwner) {
+      return <Navigate to={defaultRoute} replace />;
+    }
+    return element;
+  };
+
+  const navLinkSubClass = ({ isActive }: { isActive: boolean }) =>
+    `w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-left ${
+      isActive
+        ? 'bg-[#4338CA] text-white shadow-xs'
+        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+    }`;
+
+  const navLinkCompactSubClass = ({ isActive }: { isActive: boolean }) =>
+    `w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
+      isActive
+        ? 'bg-[#4338CA] text-white shadow-xs font-bold'
+        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+    }`;
+
+  const navLinkTopClass = ({ isActive }: { isActive: boolean }) =>
+    `w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
+      isActive
+        ? 'bg-[#4338CA] text-white shadow-xs'
+        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+    }`;
 
   return (
     <div
       className={`w-full max-w-full overflow-x-hidden bg-[#F4F6F9] text-slate-800 flex flex-col justify-between selection:bg-indigo-500/20 selection:text-indigo-700 ${
-        activeTab === 'pos' || activeTab === 'categories'
+        isPosOrCategoriesViewport
           ? 'min-h-dvh flex flex-col md:h-dvh md:overflow-hidden'
           : 'min-h-screen'
       }`}
@@ -322,7 +246,6 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         <div className="flex items-center justify-between gap-2 sm:gap-4 min-w-0">
           {/* Left: Mobile/Desktop Sidebar Toggle + Store Brand */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-            {/* Sidebar Collapse Toggle Button */}
             <button
               type="button"
               onClick={() => {
@@ -339,7 +262,6 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               <Menu className="w-4 h-4 sm:w-5 sm:h-5 text-slate-700" />
             </button>
 
-            {/* Store Logo & Store Name */}
             <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
               <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4338CA] shadow-xs shrink-0">
                 <Store className="w-4 h-4 sm:w-5 sm:h-5 text-[#4338CA]" />
@@ -354,12 +276,16 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                     {planName}
                   </span>
                 </div>
-                <p className="text-[10px] sm:text-[11px] text-slate-500 flex items-center gap-1.5 mt-0.5 truncate min-w-0">
-                  <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+
+                <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5 truncate">
+                  <MapPin className="w-3 h-3 text-[#0D9488] shrink-0" />
                   <span className="truncate">{city}</span>
-                  <span className="shrink-0">•</span>
-                  <span className="text-[#0D9488] font-mono font-medium shrink-0">nivopos.in</span>
-                </p>
+                  {activeProfile?.gstin && (
+                    <span className="hidden md:inline-block text-slate-400 font-mono truncate">
+                      • GST: {activeProfile.gstin}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -422,7 +348,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         {isMobileDrawerOpen && (
           <div
             className="fixed inset-0 z-40 bg-slate-600/30 backdrop-blur-xs md:hidden"
-            onClick={() => setIsMobileDrawerOpen(false)}
+            onClick={closeMobileDrawer}
           />
         )}
 
@@ -447,7 +373,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             bg-white border-r border-slate-200
             flex flex-col justify-between
             transition-all duration-200 ease-in-out
-            ${activeTab === 'pos' ? 'md:h-full' : 'md:h-[calc(100vh-57px)]'}
+            ${pathname === '/pos' ? 'md:h-full' : 'md:h-[calc(100vh-57px)]'}
             ${isMobileDrawerOpen ? 'translate-x-0 w-56' : '-translate-x-full md:translate-x-0'}
             ${isSidebarOpen ? 'md:w-44' : 'md:w-0 md:overflow-hidden md:border-r-0'}
           `}
@@ -465,14 +391,14 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             </button>
           )}
 
-          {/* Top Section: Restructured Navigation Tree */}
+          {/* Menu Links (URL Route Driven via <NavLink>) */}
           <div className="flex-1 overflow-y-auto p-2.5 space-y-1">
             {/* Mobile-only close button */}
             <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100 md:hidden">
               <span className="text-xs font-bold text-[#0F172A]">Menu</span>
               <button
                 type="button"
-                onClick={() => setIsMobileDrawerOpen(false)}
+                onClick={closeMobileDrawer}
                 className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
               >
                 <X className="w-4 h-4" />
@@ -488,7 +414,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               </div>
             )}
 
-            {/* 1. Expandable Sale Parent (POS + Sale History + Credit Notes + Delivery Challans) */}
+            {/* 1. Expandable Sale Parent */}
             {(hasPermission('pos_billing') ||
               hasPermission('sales_history') ||
               hasPermission('sales_credit_notes') ||
@@ -498,16 +424,16 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                   type="button"
                   onClick={() => {
                     if (!isSaleActive) {
-                      const firstSale = hasPermission('pos_billing')
-                        ? 'pos'
+                      const firstSalePath = hasPermission('pos_billing')
+                        ? '/pos'
                         : hasPermission('sales_history')
-                          ? 'sales'
+                          ? '/sale-history'
                           : hasPermission('sales_credit_notes')
-                            ? 'credit-notes'
-                            : 'delivery-challans';
-                      setActiveTab(firstSale);
+                            ? '/credit-notes'
+                            : '/delivery-challans';
+                      navigate(firstSalePath);
                       setIsSaleExpanded(true);
-                      setIsMobileDrawerOpen(false);
+                      closeMobileDrawer();
                     } else {
                       setIsSaleExpanded((prev) => !prev);
                     }
@@ -532,75 +458,43 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                 {isSaleExpanded && (
                   <div className="ml-3 pl-2.5 my-1 space-y-0.5 border-l-2 border-indigo-200">
                     {hasPermission('pos_billing') && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveTab('pos');
-                          setIsMobileDrawerOpen(false);
-                        }}
-                        className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-left ${
-                          activeTab === 'pos'
-                            ? 'bg-[#4338CA] text-white shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                        }`}
-                      >
+                      <NavLink to="/pos" onClick={closeMobileDrawer} className={navLinkSubClass}>
                         <CreditCard className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">POS</span>
-                      </button>
+                      </NavLink>
                     )}
 
                     {hasPermission('sales_history') && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveTab('sales');
-                          setIsMobileDrawerOpen(false);
-                        }}
-                        className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-left ${
-                          activeTab === 'sales'
-                            ? 'bg-[#4338CA] text-white shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                        }`}
+                      <NavLink
+                        to="/sale-history"
+                        onClick={closeMobileDrawer}
+                        className={navLinkSubClass}
                       >
                         <History className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">Sale History</span>
-                      </button>
+                      </NavLink>
                     )}
 
                     {hasPermission('sales_credit_notes') && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveTab('credit-notes');
-                          setIsMobileDrawerOpen(false);
-                        }}
-                        className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-left ${
-                          activeTab === 'credit-notes'
-                            ? 'bg-[#4338CA] text-white shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                        }`}
+                      <NavLink
+                        to="/credit-notes"
+                        onClick={closeMobileDrawer}
+                        className={navLinkSubClass}
                       >
                         <FileMinus2 className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">Credit Notes</span>
-                      </button>
+                      </NavLink>
                     )}
 
                     {hasPermission('sales_delivery_challans') && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveTab('delivery-challans');
-                          setIsMobileDrawerOpen(false);
-                        }}
-                        className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all text-left ${
-                          activeTab === 'delivery-challans'
-                            ? 'bg-[#4338CA] text-white shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                        }`}
+                      <NavLink
+                        to="/delivery-challans"
+                        onClick={closeMobileDrawer}
+                        className={navLinkSubClass}
                       >
                         <Truck className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">Delivery Challans</span>
-                      </button>
+                      </NavLink>
                     )}
                   </div>
                 )}
@@ -616,12 +510,14 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                   type="button"
                   onClick={() => {
                     if (!isPurchaseActive) {
-                      const firstSub: PurchaseSubTab = hasPermission('purchase_create')
-                        ? 'new'
+                      const firstPurchasePath = hasPermission('purchase_create')
+                        ? '/purchase/new'
                         : hasPermission('suppliers_manage')
-                          ? 'vendors'
-                          : 'payments';
-                      handlePurchaseSubTabSelect(firstSub);
+                          ? '/vendors'
+                          : '/payments';
+                      navigate(firstPurchasePath);
+                      setIsPurchaseExpanded(true);
+                      closeMobileDrawer();
                     } else {
                       setIsPurchaseExpanded((prev) => !prev);
                     }
@@ -647,84 +543,64 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                   <div className="ml-3 pl-2.5 my-1 space-y-0.5 border-l-2 border-indigo-200">
                     {hasPermission('purchase_create') && (
                       <>
-                        <button
-                          type="button"
-                          onClick={() => handlePurchaseSubTabSelect('new')}
-                          className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
-                            isPurchaseActive && activePurchaseSubTab === 'new'
-                              ? 'bg-[#4338CA] text-white shadow-xs font-bold'
-                              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                          }`}
+                        <NavLink
+                          to="/purchase/new"
+                          onClick={closeMobileDrawer}
+                          className={navLinkCompactSubClass}
                         >
                           <Plus className="w-3 h-3 shrink-0" />
                           <span className="truncate">New Purchase</span>
-                        </button>
+                        </NavLink>
 
-                        <button
-                          type="button"
-                          onClick={() => handlePurchaseSubTabSelect('ledger')}
-                          className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
-                            isPurchaseActive && activePurchaseSubTab === 'ledger'
-                              ? 'bg-[#4338CA] text-white shadow-xs font-bold'
-                              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                          }`}
+                        <NavLink
+                          to="/purchase/bills"
+                          onClick={closeMobileDrawer}
+                          className={navLinkCompactSubClass}
                         >
                           <FileText className="w-3 h-3 shrink-0" />
                           <span className="truncate">Bills Ledger</span>
-                        </button>
+                        </NavLink>
                       </>
                     )}
 
                     {hasPermission('suppliers_manage') && (
-                      <button
-                        type="button"
-                        onClick={() => handlePurchaseSubTabSelect('vendors')}
-                        className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
-                          isPurchaseActive && activePurchaseSubTab === 'vendors'
-                            ? 'bg-[#4338CA] text-white shadow-xs font-bold'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                          }`}
+                      <NavLink
+                        to="/vendors"
+                        onClick={closeMobileDrawer}
+                        className={navLinkCompactSubClass}
                       >
                         <Building2 className="w-3 h-3 shrink-0" />
                         <span className="truncate">Vendors</span>
-                      </button>
+                      </NavLink>
                     )}
 
                     {hasPermission('purchase_payments') && (
-                      <button
-                        type="button"
-                        onClick={() => handlePurchaseSubTabSelect('payments')}
-                        className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
-                          isPurchaseActive && activePurchaseSubTab === 'payments'
-                            ? 'bg-[#4338CA] text-white shadow-xs font-bold'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                        }`}
+                      <NavLink
+                        to="/payments"
+                        onClick={closeMobileDrawer}
+                        className={navLinkCompactSubClass}
                       >
                         <CreditCard className="w-3 h-3 shrink-0" />
                         <span className="truncate">Payments</span>
-                      </button>
+                      </NavLink>
                     )}
 
                     {hasPermission('purchase_create') && (
-                      <button
-                        type="button"
-                        onClick={() => handlePurchaseSubTabSelect('returns')}
-                        className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
-                          isPurchaseActive && activePurchaseSubTab === 'returns'
-                            ? 'bg-[#4338CA] text-white shadow-xs font-bold'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                        }`}
+                      <NavLink
+                        to="/debit-notes"
+                        onClick={closeMobileDrawer}
+                        className={navLinkCompactSubClass}
                       >
                         <RotateCcw className="w-3 h-3 shrink-0" />
                         <span className="truncate">Debit Notes</span>
-                      </button>
+                      </NavLink>
                     )}
                   </div>
                 )}
               </div>
             )}
 
-            {/* 3. Expandable Products Accordion (All Products + Categories) */}
+            {/* 3. Expandable Products Accordion */}
             {(hasPermission('products_view') ||
               hasPermission('products_edit') ||
               hasPermission('categories_manage')) && (
@@ -733,13 +609,13 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                   type="button"
                   onClick={() => {
                     if (!isProductsActive) {
-                      setActiveTab(
+                      navigate(
                         hasPermission('products_view') || hasPermission('products_edit')
-                          ? 'products'
-                          : 'categories'
+                          ? '/products'
+                          : '/categories'
                       );
                       setIsProductsExpanded(true);
-                      setIsMobileDrawerOpen(false);
+                      closeMobileDrawer();
                     } else {
                       setIsProductsExpanded((prev) => !prev);
                     }
@@ -764,39 +640,25 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                 {isProductsExpanded && (
                   <div className="ml-3 pl-2.5 my-1 space-y-0.5 border-l-2 border-indigo-200">
                     {(hasPermission('products_view') || hasPermission('products_edit')) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveTab('products');
-                          setIsMobileDrawerOpen(false);
-                        }}
-                        className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
-                          activeTab === 'products'
-                            ? 'bg-[#4338CA] text-white shadow-xs font-bold'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                        }`}
+                      <NavLink
+                        to="/products"
+                        onClick={closeMobileDrawer}
+                        className={navLinkCompactSubClass}
                       >
                         <Package className="w-3 h-3 shrink-0" />
                         <span className="truncate">All Products</span>
-                      </button>
+                      </NavLink>
                     )}
 
                     {hasPermission('categories_manage') && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveTab('categories');
-                          setIsMobileDrawerOpen(false);
-                        }}
-                        className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all text-left ${
-                          activeTab === 'categories'
-                            ? 'bg-[#4338CA] text-white shadow-xs font-bold'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                        }`}
+                      <NavLink
+                        to="/categories"
+                        onClick={closeMobileDrawer}
+                        className={navLinkCompactSubClass}
                       >
                         <Layers className="w-3 h-3 shrink-0" />
                         <span className="truncate">Categories</span>
-                      </button>
+                      </NavLink>
                     )}
                   </div>
                 )}
@@ -805,58 +667,28 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
 
             {/* 4. Suppliers */}
             {hasPermission('suppliers_manage') && (
-              <button
-                type="button"
-                onClick={() => handlePurchaseSubTabSelect('vendors')}
-                className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
-                  isPurchaseActive && activePurchaseSubTab === 'vendors'
-                    ? 'bg-[#4338CA] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
+              <NavLink to="/suppliers" onClick={closeMobileDrawer} className={navLinkTopClass}>
                 <Users className="w-4 h-4 shrink-0" />
                 <span className="truncate">Suppliers</span>
-              </button>
+              </NavLink>
             )}
 
-            {/* 5. Owner-Only Staff Management (/staff-team) */}
+            {/* 5. Owner-Only Staff Management (/staff) */}
             {isOwner && (
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('staff-team');
-                  setIsMobileDrawerOpen(false);
-                }}
-                className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
-                  activeTab === 'staff-team'
-                    ? 'bg-[#4338CA] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
+              <NavLink to="/staff" onClick={closeMobileDrawer} className={navLinkTopClass}>
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 <span className="truncate">Staff</span>
-              </button>
+              </NavLink>
             )}
           </div>
 
           {/* Bottom Section: Settings/Profile (Owner Only) & Status Pill */}
           <div className="p-2 border-t border-slate-200 space-y-2 bg-white">
             {isOwner && (
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('settings');
-                  setIsMobileDrawerOpen(false);
-                }}
-                className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-bold transition-all text-left ${
-                  activeTab === 'settings'
-                    ? 'bg-[#4338CA] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
+              <NavLink to="/settings" onClick={closeMobileDrawer} className={navLinkTopClass}>
                 <Settings className="w-4 h-4 shrink-0" />
                 <span className="truncate">Settings / Profile</span>
-              </button>
+              </NavLink>
             )}
 
             <div className="p-2 border border-slate-200 bg-slate-50/70 rounded-xl">
@@ -873,88 +705,179 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
           </div>
         </aside>
 
-        {/* ================= 3. MAIN ACTIVE VIEW ================= */}
+        {/* ================= 3. MAIN ACTIVE VIEW (URL ROUTER) ================= */}
         <main
           className={`flex-1 w-full min-w-0 max-w-full overflow-x-hidden ${
-            activeTab === 'pos' || activeTab === 'categories'
+            isPosOrCategoriesViewport
               ? 'p-2.5 sm:p-3 lg:p-4 md:h-full md:min-h-0 md:overflow-hidden flex flex-col'
               : 'p-3 sm:p-6 lg:p-8 overflow-y-auto'
           }`}
         >
-          {activeTab === 'pos' && (
-            <PosBilling
-              currentUser={currentUser}
-              userProfile={activeProfile}
-              onNavigateToProducts={navigateToProducts}
-              onNavigateToSettings={navigateToSettings}
-              isSidebarCollapsed={!isSidebarOpen}
-            />
-          )}
+          <Routes>
+            <Route path="/" element={<Navigate to={defaultRoute} replace />} />
 
-          {activeTab === 'products' && (
-            <ProductMaster
-              currentUser={currentUser}
-              onNavigateToPos={navigateToPos}
+            {/* Sale Section */}
+            <Route
+              path="/pos"
+              element={renderPermissionGuarded(
+                ['pos_billing'],
+                <PosBilling
+                  currentUser={currentUser}
+                  userProfile={activeProfile}
+                  onNavigateToProducts={navigateToProducts}
+                  onNavigateToSettings={navigateToSettings}
+                  isSidebarCollapsed={!isSidebarOpen}
+                />
+              )}
             />
-          )}
-
-          {activeTab === 'categories' && (
-            <ProductCategories
-              currentUser={currentUser}
-              onNavigateToProducts={navigateToProducts}
-              onNavigateToPos={navigateToPos}
+            <Route
+              path="/sale-history"
+              element={renderPermissionGuarded(
+                ['sales_history'],
+                <SalesHistory
+                  currentUser={currentUser}
+                  userProfile={activeProfile}
+                  onNavigateToPos={navigateToPos}
+                />
+              )}
             />
-          )}
-
-          {isPurchaseActive && (
-            <PurchaseBills
-              currentUser={currentUser}
-              userProfile={activeProfile}
-              onNavigateToProducts={navigateToProducts}
-              activeSubTab={activePurchaseSubTab}
-              onSelectSubTab={(tab) => {
-                if (tab === 'new' || tab === 'new-purchase') setActivePurchaseSubTab('new');
-                else if (tab === 'ledger') setActivePurchaseSubTab('ledger');
-                else if (tab === 'vendors') setActivePurchaseSubTab('vendors');
-                else if (tab === 'payments') setActivePurchaseSubTab('payments');
-                else if (tab === 'returns' || tab === 'debit-note') setActivePurchaseSubTab('returns');
-              }}
+            <Route
+              path="/credit-notes"
+              element={renderPermissionGuarded(
+                ['sales_credit_notes'],
+                <CreditNotes currentUser={currentUser} userProfile={activeProfile} />
+              )}
             />
-          )}
-
-          {activeTab === 'sales' && (
-            <SalesHistory
-              currentUser={currentUser}
-              userProfile={activeProfile}
-              onNavigateToPos={navigateToPos}
+            <Route
+              path="/delivery-challans"
+              element={renderPermissionGuarded(
+                ['sales_delivery_challans'],
+                <DeliveryChallans currentUser={currentUser} userProfile={activeProfile} />
+              )}
             />
-          )}
 
-          {activeTab === 'credit-notes' && (
-            <CreditNotes
-              currentUser={currentUser}
-              userProfile={activeProfile}
+            {/* Purchase Section */}
+            <Route
+              path="/purchase/new"
+              element={renderPermissionGuarded(
+                ['purchase_create'],
+                <PurchaseBills
+                  currentUser={currentUser}
+                  userProfile={activeProfile}
+                  onNavigateToProducts={navigateToProducts}
+                  activeSubTab="new"
+                  onSelectSubTab={handlePurchaseSubTabNavigation}
+                />
+              )}
             />
-          )}
-
-          {activeTab === 'delivery-challans' && (
-            <DeliveryChallans
-              currentUser={currentUser}
-              userProfile={activeProfile}
+            <Route
+              path="/purchase/bills"
+              element={renderPermissionGuarded(
+                ['purchase_create'],
+                <PurchaseBills
+                  currentUser={currentUser}
+                  userProfile={activeProfile}
+                  onNavigateToProducts={navigateToProducts}
+                  activeSubTab="ledger"
+                  onSelectSubTab={handlePurchaseSubTabNavigation}
+                />
+              )}
             />
-          )}
-
-          {activeTab === 'staff-team' && (
-            <StaffManagement currentUser={currentUser} isOwner={isOwner} />
-          )}
-
-          {activeTab === 'settings' && isOwner && (
-            <StoreSettings
-              currentUser={currentUser}
-              userProfile={activeProfile}
-              onProfileUpdated={(updated) => setEditedProfile(updated)}
+            <Route
+              path="/vendors"
+              element={renderPermissionGuarded(
+                ['suppliers_manage'],
+                <PurchaseBills
+                  currentUser={currentUser}
+                  userProfile={activeProfile}
+                  onNavigateToProducts={navigateToProducts}
+                  activeSubTab="vendors"
+                  onSelectSubTab={handlePurchaseSubTabNavigation}
+                />
+              )}
             />
-          )}
+            <Route
+              path="/suppliers"
+              element={renderPermissionGuarded(
+                ['suppliers_manage'],
+                <PurchaseBills
+                  currentUser={currentUser}
+                  userProfile={activeProfile}
+                  onNavigateToProducts={navigateToProducts}
+                  activeSubTab="vendors"
+                  onSelectSubTab={handlePurchaseSubTabNavigation}
+                />
+              )}
+            />
+            <Route
+              path="/payments"
+              element={renderPermissionGuarded(
+                ['purchase_payments'],
+                <PurchaseBills
+                  currentUser={currentUser}
+                  userProfile={activeProfile}
+                  onNavigateToProducts={navigateToProducts}
+                  activeSubTab="payments"
+                  onSelectSubTab={handlePurchaseSubTabNavigation}
+                />
+              )}
+            />
+            <Route
+              path="/debit-notes"
+              element={renderPermissionGuarded(
+                ['purchase_create'],
+                <PurchaseBills
+                  currentUser={currentUser}
+                  userProfile={activeProfile}
+                  onNavigateToProducts={navigateToProducts}
+                  activeSubTab="returns"
+                  onSelectSubTab={handlePurchaseSubTabNavigation}
+                />
+              )}
+            />
+
+            {/* Products Section */}
+            <Route
+              path="/products"
+              element={renderPermissionGuarded(
+                ['products_view', 'products_edit'],
+                <ProductMaster currentUser={currentUser} onNavigateToPos={navigateToPos} />
+              )}
+            />
+            <Route
+              path="/categories"
+              element={renderPermissionGuarded(
+                ['categories_manage'],
+                <ProductCategories
+                  currentUser={currentUser}
+                  onNavigateToProducts={navigateToProducts}
+                  onNavigateToPos={navigateToPos}
+                />
+              )}
+            />
+
+            {/* Owner-Only Staff & Settings */}
+            <Route
+              path="/staff"
+              element={renderOwnerOnly(
+                <StaffManagement currentUser={currentUser} isOwner={isOwner} />
+              )}
+            />
+            <Route path="/staff-team" element={<Navigate to="/staff" replace />} />
+            <Route
+              path="/settings"
+              element={renderOwnerOnly(
+                <StoreSettings
+                  currentUser={currentUser}
+                  userProfile={activeProfile}
+                  onProfileUpdated={(updated) => setEditedProfile(updated)}
+                />
+              )}
+            />
+
+            {/* Fallback Redirect */}
+            <Route path="*" element={<Navigate to={defaultRoute} replace />} />
+          </Routes>
         </main>
       </div>
 
@@ -1027,10 +950,10 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       {/* ================= FOOTER ================= */}
       <footer
         className={`w-full max-w-full border-t border-slate-200 bg-white py-3 px-3 text-center text-[11px] text-slate-500 shrink-0 ${
-          activeTab === 'pos' || activeTab === 'categories' ? 'md:hidden' : ''
+          isPosOrCategoriesViewport ? 'md:hidden' : ''
         }`}
       >
-        Nivo POS • Module 3 (Counter POS Billing, Product Master & Sales History) • Multi-Tenant Active
+        Nivo POS • Module 3 (Counter POS Billing, Product Master &amp; Sales History) • Multi-Tenant Active
       </footer>
     </div>
   );

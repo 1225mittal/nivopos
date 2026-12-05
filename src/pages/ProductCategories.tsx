@@ -15,7 +15,7 @@ import {
   GripVertical,
   ArrowUp,
   ArrowDown,
-  MoveRight,
+  Pencil,
   ChevronRight,
   FolderPlus,
 } from 'lucide-react';
@@ -77,6 +77,10 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
   // Left Pane Search & Filter
   const [searchQuery, setSearchQuery] = useState('');
   const [productFilter, setProductFilter] = useState<'all' | 'uncategorized' | 'no_sub'>('all');
+  const [activeFilterCategory, setActiveFilterCategory] = useState<ProductCategory | null>(null);
+  const [activeFilterSubcategory, setActiveFilterSubcategory] = useState<ProductSubcategory | null>(
+    null
+  );
 
   // Dual-Mode Pick & Drop State
   const [pickedProductIds, setPickedProductIds] = useState<string[]>([]);
@@ -288,6 +292,18 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return products.filter((p) => {
+      if (activeFilterCategory) {
+        const catMatch =
+          (p.category || '').trim().toLowerCase() ===
+          activeFilterCategory.name.trim().toLowerCase();
+        if (!catMatch) return false;
+        if (activeFilterSubcategory) {
+          const subMatch =
+            (p.sub_category || '').trim().toLowerCase() ===
+            activeFilterSubcategory.name.trim().toLowerCase();
+          if (!subMatch) return false;
+        }
+      }
       if (productFilter === 'uncategorized' && !isUncategorizedCategory(p.category)) {
         return false;
       }
@@ -301,7 +317,7 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
         (p.sub_category || '').toLowerCase().includes(q)
       );
     });
-  }, [products, searchQuery, productFilter]);
+  }, [products, searchQuery, productFilter, activeFilterCategory, activeFilterSubcategory]);
 
   const pickedProductSet = useMemo(() => new Set(pickedProductIds), [pickedProductIds]);
 
@@ -486,6 +502,10 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
       setCategories((prev) => prev.filter((c) => c.id !== cat.id));
       if (pickedSubcategoryObj?.category_id === cat.id) {
         setPickedSubcategoryId(null);
+      }
+      if (activeFilterCategory?.id === cat.id) {
+        setActiveFilterCategory(null);
+        setActiveFilterSubcategory(null);
       }
       showToast('success', `Deleted "${cat.name}" and reset ${count} item(s) to General.`);
     } catch (err: any) {
@@ -998,6 +1018,26 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
                   );
                 })}
               </div>
+
+              {activeFilterCategory && (
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-[11px]">
+                  <span className="font-semibold text-[#4338CA] truncate">
+                    Showing: {activeFilterCategory.name}
+                    {activeFilterSubcategory ? ` › ${activeFilterSubcategory.name}` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveFilterCategory(null);
+                      setActiveFilterSubcategory(null);
+                    }}
+                    className="px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-[#4338CA] hover:bg-indigo-100 font-bold shrink-0 inline-flex items-center gap-1"
+                  >
+                    <X className="w-3 h-3" />
+                    <span>Show All</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Scrollable Pickable Products List */}
@@ -1140,6 +1180,8 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
                 const isTapDropReady =
                   pickedProductIds.length > 0 || isSubPickedOtherCat;
                 const highlightCard = isDraggedOverCat || isTapDropReady;
+                const isFilteredCat =
+                  activeFilterCategory?.id === cat.id && !activeFilterSubcategory;
 
                 return (
                   <div
@@ -1164,12 +1206,19 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
                         void mapProductsToTarget(pickedProductIds, cat, null);
                       } else if (isSubPickedOtherCat && pickedSubcategoryId) {
                         void moveSubcategoryToCategory(pickedSubcategoryId, cat);
+                      } else {
+                        setActiveFilterSubcategory(null);
+                        setActiveFilterCategory((prev) =>
+                          prev?.id === cat.id && !activeFilterSubcategory ? null : cat
+                        );
                       }
                     }}
-                    className={`rounded-2xl border-2 p-4 transition-all ${
+                    className={`rounded-2xl border-2 p-4 transition-all cursor-pointer ${
                       highlightCard
-                        ? 'border-indigo-500 border-dashed bg-indigo-50/60 scale-[1.01] cursor-pointer shadow-sm'
-                        : 'border-slate-200 bg-white hover:border-slate-300 shadow-2xs'
+                        ? 'border-indigo-500 border-dashed bg-indigo-50/60 scale-[1.01] shadow-sm'
+                        : isFilteredCat
+                          ? 'border-[#4338CA] bg-indigo-50/40 ring-1 ring-indigo-200 shadow-xs'
+                          : 'border-slate-200 bg-white hover:border-indigo-300 shadow-2xs'
                     }`}
                   >
                     {/* Category Header Row */}
@@ -1305,6 +1354,7 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
                             dragOverTarget?.type === 'subcategory' &&
                             dragOverTarget.id === sub.id;
                           const isSubPicked = pickedSubcategoryId === sub.id;
+                          const isFilteredSub = activeFilterSubcategory?.id === sub.id;
                           const subDropHighlight =
                             isSubDraggedOver || pickedProductIds.length > 0;
 
@@ -1395,18 +1445,26 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
                                 e.stopPropagation();
                                 if (pickedProductIds.length > 0) {
                                   void mapProductsToTarget(pickedProductIds, cat, sub);
+                                } else if (activeFilterSubcategory?.id === sub.id) {
+                                  setActiveFilterCategory(null);
+                                  setActiveFilterSubcategory(null);
+                                } else {
+                                  setActiveFilterCategory(cat);
+                                  setActiveFilterSubcategory(sub);
                                 }
                               }}
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs transition-all select-none ${
+                              className={`group inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs transition-all select-none cursor-pointer ${
                                 isSubPicked
                                   ? 'bg-[#4338CA] text-white border-[#4338CA] shadow-xs'
                                   : subDropHighlight
-                                    ? 'border-indigo-500 border-dashed bg-indigo-50/80 text-[#4338CA] scale-[1.02] cursor-pointer'
-                                    : 'bg-slate-50 border-slate-200 text-[#0F172A] hover:border-indigo-300 cursor-grab'
+                                    ? 'border-indigo-500 border-dashed bg-indigo-50/80 text-[#4338CA] scale-[1.02]'
+                                    : isFilteredSub
+                                      ? 'border-[#4338CA] bg-indigo-50 text-[#4338CA] ring-1 ring-indigo-200 shadow-2xs'
+                                      : 'bg-slate-50 border-slate-200 text-[#0F172A] hover:border-indigo-300'
                               }`}
                             >
                               <GripVertical
-                                className={`w-3 h-3 shrink-0 ${
+                                className={`w-3 h-3 shrink-0 cursor-grab ${
                                   isSubPicked ? 'text-indigo-200' : 'text-slate-400'
                                 }`}
                               />
@@ -1415,7 +1473,9 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
                                 className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
                                   isSubPicked
                                     ? 'bg-white/20 text-white'
-                                    : 'bg-white border border-slate-200 text-[#64748B]'
+                                    : isFilteredSub
+                                      ? 'bg-white border border-indigo-200 text-[#4338CA]'
+                                      : 'bg-white border border-slate-200 text-[#64748B]'
                                 }`}
                               >
                                 {subCount}
@@ -1423,26 +1483,9 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
 
                               {pickedProductIds.length === 0 && (
                                 <div
-                                  className="inline-flex items-center gap-0.5 ml-0.5"
+                                  className="inline-flex items-center gap-0.5 ml-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
                                   onClick={(e) => e.stopPropagation()}
                                 >
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setPickedProductIds([]);
-                                      setPickedSubcategoryId((prev) =>
-                                        prev === sub.id ? null : sub.id
-                                      );
-                                    }}
-                                    className={`p-0.5 rounded transition-colors ${
-                                      isSubPicked
-                                        ? 'text-white hover:bg-white/20'
-                                        : 'text-slate-400 hover:text-[#4338CA] hover:bg-indigo-50'
-                                    }`}
-                                    title="Move subcategory to another category"
-                                  >
-                                    <MoveRight className="w-3 h-3" />
-                                  </button>
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -1455,8 +1498,9 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
                                         : 'text-slate-400 hover:text-[#4338CA] hover:bg-indigo-50'
                                     }`}
                                     title="Edit subcategory name"
+                                    aria-label={`Edit ${sub.name}`}
                                   >
-                                    <Edit2 className="w-3 h-3" />
+                                    <Pencil className="w-3 h-3" />
                                   </button>
                                   <button
                                     type="button"
@@ -1467,6 +1511,7 @@ export const ProductCategories: React.FC<ProductCategoriesProps> = ({
                                         : 'text-slate-400 hover:text-[#E11D48] hover:bg-rose-50'
                                     }`}
                                     title="Delete subcategory"
+                                    aria-label={`Delete ${sub.name}`}
                                   >
                                     <Trash2 className="w-3 h-3" />
                                   </button>

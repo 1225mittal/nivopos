@@ -1,11 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from './lib/supabase';
-import { StoreProfile, AuthMode, ActiveTab, StaffSession } from './types';
+import { StoreProfile, AuthMode, StaffSession } from './types';
 import { LandingPage } from './pages/LandingPage';
-import { DashboardShell, PurchaseSubTab } from './pages/DashboardShell';
+import { DashboardShell } from './pages/DashboardShell';
 import { AdminUsersPanel } from './pages/AdminUsersPanel';
 import { MobileBillScan } from './pages/MobileBillScan';
-import { StaffPortalLogin } from './pages/StaffPortalLogin';
+import { PublicBillReceipt } from './pages/PublicBillReceipt';
+import { StaffPortalLogin, getFirstPermittedPath } from './pages/StaffPortalLogin';
 import {
   StoreAuthProvider,
   readStoredStaffSession,
@@ -15,131 +17,22 @@ import { AuthModal } from './components/AuthModal';
 import { Store, ShieldAlert, ArrowLeft, Loader2, Lock } from 'lucide-react';
 
 interface StoreOwnerAppProps {
-  currentPath: string;
-  setCurrentPath: (path: string) => void;
   isStaffSubdomain: boolean;
   staffSession: StaffSession | null;
   setStaffSession: (session: StaffSession | null) => void;
 }
 
 function StoreOwnerApp({
-  currentPath,
-  setCurrentPath,
   isStaffSubdomain,
   staffSession,
   setStaffSession,
 }: StoreOwnerAppProps) {
+  const location = useLocation();
+  const navigate = useNavigate();
+
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [userProfile, setUserProfile] = useState<StoreProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-
-  // Active navigation tab & purchase sub-tab persisted across page reloads & deep routes
-  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
-    try {
-      if (window.location.pathname === '/credit-notes') return 'credit-notes';
-      if (window.location.pathname === '/delivery-challans') return 'delivery-challans';
-      if (window.location.pathname === '/categories') return 'categories';
-      if (window.location.pathname === '/staff-team') return 'staff-team';
-      const stored = localStorage.getItem('nivopos_active_tab');
-      if (
-        stored &&
-        [
-          'pos',
-          'products',
-          'categories',
-          'staff-team',
-          'purchase-bills',
-          'purchases',
-          'sales',
-          'credit-notes',
-          'delivery-challans',
-          'settings',
-        ].includes(stored)
-      ) {
-        return stored as ActiveTab;
-      }
-    } catch (e) {
-      console.warn('[Nivo POS] Error reading active tab from localStorage:', e);
-    }
-    return 'pos';
-  });
-
-  // Sync /credit-notes, /delivery-challans, /categories, and /staff-team URLs cleanly
-  useEffect(() => {
-    if (currentPath === '/credit-notes' && activeTab !== 'credit-notes') {
-      setActiveTab('credit-notes');
-    } else if (currentPath === '/delivery-challans' && activeTab !== 'delivery-challans') {
-      setActiveTab('delivery-challans');
-    } else if (currentPath === '/categories' && activeTab !== 'categories') {
-      setActiveTab('categories');
-    } else if (currentPath === '/staff-team' && activeTab !== 'staff-team') {
-      setActiveTab('staff-team');
-    }
-  }, [currentPath]);
-
-  const handleTabChange = useCallback(
-    (nextTab: ActiveTab) => {
-      setActiveTab(nextTab);
-      if (nextTab === 'credit-notes' && window.location.pathname !== '/credit-notes') {
-        window.history.pushState({}, '', '/credit-notes');
-        setCurrentPath('/credit-notes');
-      } else if (
-        nextTab === 'delivery-challans' &&
-        window.location.pathname !== '/delivery-challans'
-      ) {
-        window.history.pushState({}, '', '/delivery-challans');
-        setCurrentPath('/delivery-challans');
-      } else if (nextTab === 'categories' && window.location.pathname !== '/categories') {
-        window.history.pushState({}, '', '/categories');
-        setCurrentPath('/categories');
-      } else if (nextTab === 'staff-team' && window.location.pathname !== '/staff-team') {
-        window.history.pushState({}, '', '/staff-team');
-        setCurrentPath('/staff-team');
-      } else if (
-        nextTab !== 'credit-notes' &&
-        nextTab !== 'delivery-challans' &&
-        nextTab !== 'categories' &&
-        nextTab !== 'staff-team' &&
-        (window.location.pathname === '/credit-notes' ||
-          window.location.pathname === '/delivery-challans' ||
-          window.location.pathname === '/categories' ||
-          window.location.pathname === '/staff-team')
-      ) {
-        window.history.pushState({}, '', '/');
-        setCurrentPath('/');
-      }
-    },
-    [setCurrentPath]
-  );
-
-  const [purchaseSubTab, setPurchaseSubTab] = useState<PurchaseSubTab>(() => {
-    try {
-      const stored = localStorage.getItem('nivopos_purchase_subtab');
-      if (stored && ['new', 'ledger', 'vendors', 'payments', 'returns'].includes(stored)) {
-        return stored as PurchaseSubTab;
-      }
-    } catch (e) {
-      console.warn('[Nivo POS] Error reading purchase subtab from localStorage:', e);
-    }
-    return 'new';
-  });
-
-  // Whenever activeTab or purchaseSubTab changes, save to localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem('nivopos_active_tab', activeTab);
-    } catch (e) {
-      console.warn('[Nivo POS] Error persisting active tab to localStorage:', e);
-    }
-  }, [activeTab]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('nivopos_purchase_subtab', purchaseSubTab);
-    } catch (e) {
-      console.warn('[Nivo POS] Error persisting purchase subtab to localStorage:', e);
-    }
-  }, [purchaseSubTab]);
 
   // HQ Admin verification state
   const [isHQAdmin, setIsHQAdmin] = useState<boolean | null>(null);
@@ -173,7 +66,6 @@ function StoreOwnerApp({
 
       if (data) {
         setUserProfile(data);
-        // Non-blocking background sync of last_login_at
         supabase
           .from('store_profiles')
           .update({
@@ -187,7 +79,6 @@ function StoreOwnerApp({
           .eq('id', user.id)
           .then(() => {});
       } else {
-        // If no row exists yet, create one with instant admin access
         const defaultProfile: StoreProfile = {
           id: user.id,
           full_name: user?.user_metadata?.full_name || 'Store Owner',
@@ -223,7 +114,7 @@ function StoreOwnerApp({
     }
   }, []);
 
-  // Check HQ Admin Authorization: ONLY by checking public.hq_admins (user_id = session.user.id and is_active = true)
+  // Check HQ Admin Authorization: ONLY by checking public.hq_admins
   const verifyHQAdminAccess = useCallback(async (user: any) => {
     if (!user) {
       setIsHQAdmin(false);
@@ -248,7 +139,6 @@ function StoreOwnerApp({
       if (data && data.is_active === true) {
         setIsHQAdmin(true);
       } else {
-        // NOT in hq_admins -> sign out immediately and show "Unauthorized HQ Access"
         console.warn('[HQ Gate] Unauthorized access attempt by UID:', user.id);
         await supabase.auth.signOut();
         setCurrentUser(null);
@@ -269,11 +159,10 @@ function StoreOwnerApp({
     }
   }, []);
 
-  // Listen to Supabase auth state changes exactly once on mount
+  // Listen to Supabase auth state changes once on mount
   useEffect(() => {
     let isMounted = true;
 
-    // Check existing session once
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (!isMounted) return;
       const user = session?.user ?? null;
@@ -287,7 +176,6 @@ function StoreOwnerApp({
       setAuthLoading(false);
     });
 
-    // Listen for auth changes
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange(async (event, session) => {
@@ -315,10 +203,8 @@ function StoreOwnerApp({
     };
   }, [fetchAndSyncProfile, verifyHQAdminAccess]);
 
-  // Handle URL change when on /hq-admin vs /
-  const navigateTo = (path: string) => {
-    window.history.pushState({}, '', path);
-    setCurrentPath(path);
+  const navigateToHqOrRoot = (path: string) => {
+    navigate(path);
     if (path.startsWith('/hq-admin') && currentUser) {
       verifyHQAdminAccess(currentUser);
     }
@@ -333,7 +219,7 @@ function StoreOwnerApp({
     setCurrentUser(user);
     await fetchAndSyncProfile(user);
 
-    if (currentPath.startsWith('/hq-admin')) {
+    if (location.pathname.startsWith('/hq-admin')) {
       await verifyHQAdminAccess(user);
     }
   };
@@ -345,6 +231,7 @@ function StoreOwnerApp({
       setUserProfile(null);
       setIsHQAdmin(null);
       setHqUnauthorizedMsg(null);
+      navigate('/', { replace: true });
     } catch (err) {
       console.error('[Nivo POS] Error signing out:', err);
     }
@@ -356,7 +243,6 @@ function StoreOwnerApp({
     }
   };
 
-  // Loading skeleton while checking session
   if (authLoading || hqChecking) {
     return (
       <div className="min-h-screen bg-[#F4F6F9] flex items-center justify-center text-slate-600">
@@ -373,8 +259,7 @@ function StoreOwnerApp({
   }
 
   // ================= ROUTE 1: FOUNDER-ONLY HQ COMMAND CENTER (/hq-admin) =================
-  if (currentPath.startsWith('/hq-admin')) {
-    // 1A. If an unauthorized sign-out just occurred
+  if (location.pathname.startsWith('/hq-admin')) {
     if (hqUnauthorizedMsg) {
       return (
         <div className="min-h-screen bg-[#F4F6F9] text-slate-800 flex flex-col items-center justify-center p-6 text-center">
@@ -388,7 +273,7 @@ function StoreOwnerApp({
               <button
                 onClick={() => {
                   setHqUnauthorizedMsg(null);
-                  navigateTo('/');
+                  navigateToHqOrRoot('/');
                 }}
                 className="w-full py-2.5 rounded-xl bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-bold border border-[#4338CA] flex items-center justify-center gap-2 transition-all shadow-sm"
               >
@@ -401,7 +286,6 @@ function StoreOwnerApp({
       );
     }
 
-    // 1B. If not logged in on /hq-admin -> Show Founder Login Gate
     if (!currentUser) {
       return (
         <div className="min-h-screen bg-[#F4F6F9] text-slate-800 flex flex-col items-center justify-center p-6 text-center">
@@ -415,7 +299,8 @@ function StoreOwnerApp({
                 Restricted to authorized founders and HQ operations. Requires verified record in{' '}
                 <code className="text-[#4338CA] font-mono bg-slate-50 px-1 py-0.5 rounded border border-slate-200">
                   public.hq_admins
-                </code>.
+                </code>
+                .
               </p>
             </div>
 
@@ -428,7 +313,7 @@ function StoreOwnerApp({
 
             <div className="pt-2">
               <button
-                onClick={() => navigateTo('/')}
+                onClick={() => navigateToHqOrRoot('/')}
                 className="text-xs text-slate-500 hover:text-slate-800 underline"
               >
                 ← Back to public storefront (nivopos.in)
@@ -446,17 +331,10 @@ function StoreOwnerApp({
       );
     }
 
-    // 1C. Logged in and verified in public.hq_admins -> Show Founder Dashboard
     if (isHQAdmin === true) {
-      return (
-        <AdminUsersPanel
-          currentUser={currentUser}
-          onSignOut={handleSignOut}
-        />
-      );
+      return <AdminUsersPanel currentUser={currentUser} onSignOut={handleSignOut} />;
     }
 
-    // Fallback loading / checking
     return (
       <div className="min-h-screen bg-[#F4F6F9] flex items-center justify-center text-slate-500 text-xs">
         <Loader2 className="w-5 h-5 animate-spin text-[#4338CA] mr-2" />
@@ -465,30 +343,28 @@ function StoreOwnerApp({
     );
   }
 
-  // ================= ROUTE 1B: DEDICATED STAFF TERMINAL (staff.nivopos.in or /staff) =================
+  // ================= ROUTE 2: DEDICATED STAFF TERMINAL (staff.nivopos.in or /staff) =================
   if (isStaffSubdomain && !staffSession) {
     return (
       <StaffPortalLogin
-        onLoginSuccess={(session, firstTab) => {
+        onLoginSuccess={(session) => {
           persistStoredStaffSession(session);
           setStaffSession(session);
-          handleTabChange(firstTab);
-          if (window.location.pathname === '/staff' || window.location.pathname.startsWith('/staff/')) {
-            window.history.replaceState({}, '', '/');
-            setCurrentPath('/');
-          }
+          navigate(getFirstPermittedPath(session), { replace: true });
         }}
       />
     );
   }
 
-  // If a staff session is active (either via staff.nivopos.in or Counter PIN Switch)
+  // Active Staff Session (via staff.nivopos.in OR Counter PIN Switch)
   if (staffSession) {
     const effectiveStaffUser = {
       id: staffSession.staff.store_id,
       user_metadata: {
-        store_name: staffSession.storeProfile?.store_name || staffSession.storeProfile?.business_name,
-        business_name: staffSession.storeProfile?.business_name || staffSession.storeProfile?.store_name,
+        store_name:
+          staffSession.storeProfile?.store_name || staffSession.storeProfile?.business_name,
+        business_name:
+          staffSession.storeProfile?.business_name || staffSession.storeProfile?.store_name,
         city: staffSession.storeProfile?.city,
       },
     };
@@ -504,19 +380,15 @@ function StoreOwnerApp({
           onSignOut={async () => {
             persistStoredStaffSession(null);
             setStaffSession(null);
+            navigate('/', { replace: true });
           }}
           onRefreshProfile={handleRefreshProfile}
-          activeTab={activeTab}
-          onTabChange={handleTabChange}
-          activePurchaseSubTab={purchaseSubTab}
-          onPurchaseSubTabChange={setPurchaseSubTab}
         />
       </StoreAuthProvider>
     );
   }
 
-  // ================= ROUTE 2: STORE OWNER APP (ROOT /) =================
-  // If store owner is logged in -> Directly into DashboardShell with all modules unlocked!
+  // ================= ROUTE 3: STORE OWNER APP =================
   if (currentUser) {
     return (
       <StoreAuthProvider
@@ -529,16 +401,12 @@ function StoreOwnerApp({
           userProfile={userProfile}
           onSignOut={handleSignOut}
           onRefreshProfile={handleRefreshProfile}
-          activeTab={activeTab}
-          onTabChange={handleTabChange}
-          activePurchaseSubTab={purchaseSubTab}
-          onPurchaseSubTabChange={setPurchaseSubTab}
         />
       </StoreAuthProvider>
     );
   }
 
-  // If not logged in -> Show astonishing dynamic landing page (ZERO links to /hq-admin)
+  // ================= ROUTE 4: PUBLIC LANDING PAGE (nivopos.in) =================
   return (
     <>
       <LandingPage
@@ -559,40 +427,36 @@ function StoreOwnerApp({
 }
 
 export function App() {
-  const [currentPath, setCurrentPath] = useState(window.location.pathname);
+  const location = useLocation();
   const [staffSession, setStaffSession] = useState<StaffSession | null>(() =>
     readStoredStaffSession()
   );
 
-  // Listen to popstate (back/forward navigation)
-  useEffect(() => {
-    const handlePopState = () => {
-      setCurrentPath(window.location.pathname);
-    };
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
-
-  // ================= PUBLIC ROUTE: MOBILE BILL SCANNER =================
-  // Renders directly before any session/profile/AuthModal checks so scanning
-  // the QR code on a mobile device immediately opens the camera uploader.
-  if (currentPath.startsWith('/mobile-scan')) {
-    return <MobileBillScan />;
-  }
-
   const isStaffSubdomain =
     window.location.hostname.startsWith('staff.') ||
-    currentPath === '/staff' ||
-    currentPath.startsWith('/staff/');
+    location.pathname === '/staff' ||
+    location.pathname.startsWith('/staff/');
 
   return (
-    <StoreOwnerApp
-      currentPath={currentPath}
-      setCurrentPath={setCurrentPath}
-      isStaffSubdomain={isStaffSubdomain}
-      staffSession={staffSession}
-      setStaffSession={setStaffSession}
-    />
+    <Routes>
+      {/* Public QR Mobile Bill Scanner */}
+      <Route path="/mobile-scan/*" element={<MobileBillScan />} />
+
+      {/* Public Digital Receipt Viewer (No Auth Guard) */}
+      <Route path="/bill/:invoiceId" element={<PublicBillReceipt />} />
+
+      {/* All Store / Staff / HQ / Storefront Routes */}
+      <Route
+        path="*"
+        element={
+          <StoreOwnerApp
+            isStaffSubdomain={isStaffSubdomain}
+            staffSession={staffSession}
+            setStaffSession={setStaffSession}
+          />
+        }
+      />
+    </Routes>
   );
 }
 

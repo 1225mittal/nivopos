@@ -168,7 +168,7 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
             lookupList = prodData;
             setProductsLookup(prodData);
           }
-        } catch (_) {}
+        } catch (_) { }
       }
 
       const enrichedItems = rawItems.map((it: any) => {
@@ -482,11 +482,10 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
       {/* Filter & Search Bar */}
       {salesFeedback && (
         <div
-          className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
-            salesFeedback.type === 'success'
-              ? 'bg-teal-50 border-teal-200 text-[#0D9488]'
-              : 'bg-rose-50 border-rose-200 text-rose-700'
-          }`}
+          className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${salesFeedback.type === 'success'
+            ? 'bg-teal-50 border-teal-200 text-[#0D9488]'
+            : 'bg-rose-50 border-rose-200 text-rose-700'
+            }`}
         >
           {salesFeedback.type === 'success' ? (
             <CheckCircle2 className="w-4 h-4 shrink-0" />
