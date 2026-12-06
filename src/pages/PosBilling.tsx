@@ -57,6 +57,7 @@ import {
 } from '../types';
 import { ThermalReceipt } from '../components/ThermalReceipt';
 import { A4TaxInvoice } from '../components/A4TaxInvoice';
+import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
 import { getCategoryIconComponent } from '../utils/categoryIcons';
 import {
   calculateInvoiceLineValues,
@@ -323,12 +324,6 @@ export const PosBilling: React.FC<PosBillingProps> = ({
 
   // Live Camera Barcode Scanner Modal State
   const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
-  const [cameraScannerError, setCameraScannerError] = useState<string | null>(null);
-  const [cameraScannerHint, setCameraScannerHint] = useState<string>(
-    'Point mobile/counter camera at product barcode...'
-  );
-  const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
-  const cameraStreamRef = useRef<MediaStream | null>(null);
 
   // Quick Custom Item Modal State
   const [customItemModal, setCustomItemModal] = useState(false);
@@ -346,120 +341,6 @@ export const PosBilling: React.FC<PosBillingProps> = ({
 
   // Modal WhatsApp Phone Input
   const [modalPhone, setModalPhone] = useState('');
-
-  // Stop active camera stream helper
-  const stopCameraStream = useCallback(() => {
-    if (cameraStreamRef.current) {
-      cameraStreamRef.current.getTracks().forEach((track) => track.stop());
-      cameraStreamRef.current = null;
-    }
-  }, []);
-
-  // Live Camera Barcode Scanner lifecycle
-  useEffect(() => {
-    if (!cameraScannerOpen) {
-      stopCameraStream();
-      return;
-    }
-
-    let cancelled = false;
-    let rafId: number | null = null;
-
-    const startScanner = async () => {
-      setCameraScannerError(null);
-      setCameraScannerHint('Starting rear camera...');
-
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setCameraScannerError(
-          'Camera access is not supported in this browser or requires HTTPS.'
-        );
-        return;
-      }
-
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' } },
-          audio: false,
-        });
-
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-
-        cameraStreamRef.current = stream;
-        if (cameraVideoRef.current) {
-          cameraVideoRef.current.srcObject = stream;
-          await cameraVideoRef.current.play().catch(() => { });
-        }
-
-        const DetectorCtor = (window as any).BarcodeDetector;
-        if (!DetectorCtor) {
-          setCameraScannerHint(
-            'Camera active. Live auto-decode requires Chrome/Android BarcodeDetector; enter barcode below or use USB scanner.'
-          );
-          return;
-        }
-
-        setCameraScannerHint('Align product barcode inside frame...');
-        const detector = new DetectorCtor({
-          formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code'],
-        });
-
-        const scanFrame = async () => {
-          if (cancelled || !cameraVideoRef.current) return;
-          try {
-            if (cameraVideoRef.current.readyState >= 2) {
-              const barcodes = await detector.detect(cameraVideoRef.current);
-              if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
-                const scannedCode = String(barcodes[0].rawValue).trim();
-                const matched = storeProducts.find(
-                  (p) =>
-                    p.barcode && String(p.barcode).toLowerCase() === scannedCode.toLowerCase()
-                );
-                if (matched) {
-                  addItemToCart(matched);
-                  setFeedback({
-                    type: 'success',
-                    message: `Scanned "${matched.name}" (${scannedCode}) — added +1 to bill`,
-                  });
-                  setTimeout(() => setFeedback(null), 2500);
-                  setCameraScannerOpen(false);
-                  return;
-                } else {
-                  setSearchInput(scannedCode);
-                  setCameraScannerHint(
-                    `Read "${scannedCode}" — no exact SKU barcode match. Search populated.`
-                  );
-                }
-              }
-            }
-          } catch {
-            // Continue scanning next frame
-          }
-          if (!cancelled) {
-            rafId = window.setTimeout(scanFrame, 250);
-          }
-        };
-
-        rafId = window.setTimeout(scanFrame, 300);
-      } catch (err: any) {
-        if (!cancelled) {
-          setCameraScannerError(
-            err?.message || 'Unable to access camera. Please allow camera permission.'
-          );
-        }
-      }
-    };
-
-    void startScanner();
-
-    return () => {
-      cancelled = true;
-      if (rafId !== null) clearTimeout(rafId);
-      stopCameraStream();
-    };
-  }, [cameraScannerOpen, storeProducts, stopCameraStream]);
 
   // Fetch only this store's real products & initialize self-learning rankings/pair graph
   const fetchProducts = useCallback(async () => {
@@ -2664,55 +2545,37 @@ export const PosBilling: React.FC<PosBillingProps> = ({
           document.body
         )}
 
-      {/* ================= MODAL: LIVE CAMERA BARCODE SCANNER ================= */}
-      {cameraScannerOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-800/40 backdrop-blur-sm">
-          <div className="relative w-full max-w-md bg-white border border-slate-200 rounded-3xl p-5 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-              <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
-                <Camera className="w-4 h-4 text-[#0D9488]" />
-                <span>Live Barcode Scanner</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setCameraScannerOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {cameraScannerError ? (
-              <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{cameraScannerError}</span>
-              </div>
-            ) : (
-              <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-slate-100 border border-slate-200">
-                <video
-                  ref={cameraVideoRef}
-                  playsInline
-                  muted
-                  className="w-full h-full object-cover"
-                />
-                <div className="absolute inset-6 border-2 border-dashed border-[#0D9488] rounded-xl pointer-events-none" />
-              </div>
-            )}
-
-            <p className="text-xs text-slate-600 text-center">{cameraScannerHint}</p>
-
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => setCameraScannerOpen(false)}
-                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
-              >
-                Close Scanner
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* ================= MODAL: CROSS-BROWSER CAMERA BARCODE SCANNER ================= */}
+      <BarcodeScannerModal
+        isOpen={cameraScannerOpen}
+        onClose={() => setCameraScannerOpen(false)}
+        onDetected={(scannedCode) => {
+          const clean = scannedCode.trim().toLowerCase();
+          const matched = storeProducts.find(
+            (p) =>
+              (p.barcode && String(p.barcode).trim().toLowerCase() === clean) ||
+              (p.carton_barcode && String(p.carton_barcode).trim().toLowerCase() === clean)
+          );
+          if (matched) {
+            addItemToCart(matched);
+            setFeedback({
+              type: 'success',
+              message: `Scanned "${matched.name}" (${scannedCode}) — added +1 to bill`,
+            });
+            window.setTimeout(() => setFeedback(null), 2500);
+          } else {
+            setSearchInput(scannedCode);
+            setShowDropdown(true);
+            setFeedback({
+              type: 'error',
+              message: `Scanned "${scannedCode}" — no matching product found. Search populated.`,
+            });
+            window.setTimeout(() => setFeedback(null), 3000);
+          }
+        }}
+        title="Live Counter Barcode Scanner"
+        subtitle="Works across iPhone Safari, Android Chrome & retail 1D/carton barcodes"
+      />
 
       {/* ================= MODAL: QUICK CUSTOM ITEM ================= */}
       {customItemModal && (

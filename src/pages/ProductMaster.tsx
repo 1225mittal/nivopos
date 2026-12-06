@@ -24,10 +24,12 @@ import {
   ClipboardPaste,
   Wand2,
   Sparkles,
+  Camera,
 } from 'lucide-react';
 import { storeDb as supabase } from '../lib/storeDb';
 import { Product, ProductCategory, ProductSubcategory } from '../types';
 import { uploadToR2 } from '../lib/r2Upload';
+import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
 import {
   standardizeProductImage,
   ensureWebDecodableImage,
@@ -181,6 +183,8 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
   const [bulkCategory, setBulkCategory] = useState<string>(DEFAULT_CATEGORIES[0]);
   const [bulkUpdating, setBulkUpdating] = useState<boolean>(false);
   const [bulkDeleting, setBulkDeleting] = useState<boolean>(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannerMode, setScannerMode] = useState<'search' | 'form'>('search');
 
   // Fetch real products, product_categories, and product_subcategories for this store
   const fetchProducts = async () => {
@@ -1149,15 +1153,29 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
 
       {/* Search & Filter Bar */}
       <div className="w-full max-w-full flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
-        <div className="relative w-full sm:w-96 min-w-0">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by name, barcode, HSN code, category..."
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-          />
+        <div className="flex items-center gap-2 w-full sm:w-auto min-w-0 flex-1 max-w-md">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by name, barcode, HSN code, category..."
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setScannerMode('search');
+              setScannerOpen(true);
+            }}
+            className="px-3 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 text-[#0D9488] text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors"
+            title="Scan product barcode to search catalog"
+          >
+            <Camera className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Scan</span>
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
@@ -1624,15 +1642,29 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
                       <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
                         Barcode (EAN / UPC / SKU)
                       </label>
-                      <div className="relative">
-                        <Barcode className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                        <input
-                          type="text"
-                          value={barcode}
-                          onChange={(e) => setBarcode(e.target.value)}
-                          placeholder="e.g. 8901262010053"
-                          className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
-                        />
+                      <div className="flex items-center gap-1.5">
+                        <div className="relative flex-1">
+                          <Barcode className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                          <input
+                            type="text"
+                            value={barcode}
+                            onChange={(e) => setBarcode(e.target.value)}
+                            placeholder="e.g. 8901262010053"
+                            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 font-mono placeholder-slate-400 focus:outline-none focus:border-[#4338CA] focus:bg-white"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setScannerMode('form');
+                            setScannerOpen(true);
+                          }}
+                          className="px-2.5 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 text-[#0D9488] text-xs font-bold flex items-center gap-1 shrink-0 transition-colors"
+                          title="Scan barcode using camera"
+                        >
+                          <Camera className="w-3.5 h-3.5" />
+                          <span>Scan</span>
+                        </button>
                       </div>
                     </div>
 
@@ -2295,6 +2327,21 @@ export const ProductMaster: React.FC<ProductMasterProps> = ({
         </div>,
           document.body
         )}
+
+      {/* Cross-Browser Camera Barcode Scanner Modal */}
+      <BarcodeScannerModal
+        isOpen={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onDetected={(scannedCode) => {
+          if (scannerMode === 'form') {
+            setBarcode(scannedCode);
+          } else {
+            setSearchQuery(scannedCode);
+          }
+        }}
+        title={scannerMode === 'form' ? 'Scan Product Barcode' : 'Scan Barcode to Filter Catalog'}
+        subtitle="Autofills scanned EAN / UPC / Code-128 barcode immediately"
+      />
     </div>
   );
 };

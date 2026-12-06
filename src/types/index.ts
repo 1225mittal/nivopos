@@ -79,6 +79,7 @@ export interface Product {
   store_id: string;
   name: string;
   barcode?: string;
+  carton_barcode?: string | null;
   hsn_code?: string;
   image_url?: string;
   category?: string;
@@ -337,6 +338,7 @@ export interface PurchaseDebitNoteItem {
   product_id?: string | null;
   name: string;
   barcode?: string;
+  carton_barcode?: string | null;
   hsn_code?: string;
   qty: number;
   unit: string;

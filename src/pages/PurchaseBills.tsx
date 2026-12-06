@@ -2796,8 +2796,9 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
   );
 
   /**
-   * Look up scanned barcode in `products` (scoped by store_id) and either map/add/increment on the bill
-   * or open Quick Create Item modal pre-filled with the barcode.
+   * Look up scanned barcode in `products` (scoped by store_id / effectiveStoreId) checking both
+   * `barcode` and `carton_barcode`, and either map blank catalog metadata onto the target row
+   * (preserving bill qty, buy_excl_tax, and disc_amount) or add/increment or open Quick Create Item.
    */
   const handleBarcodeDetected = useCallback(
     async (rawCode: string) => {
@@ -2805,22 +2806,45 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       if (!scannedCode || !currentUser?.id) return;
 
       const targetRowId = scanTargetRowId;
+
+      // Immediately populate target row's barcode field before async catalog lookup
+      if (targetRowId) {
+        setItems((prev) =>
+          prev.map((row) => (row.id === targetRowId ? { ...row, barcode: scannedCode } : row))
+        );
+      }
+
       let matchedProduct: Product | null = null;
 
       try {
-        const { data: exactRows, error: lookupErr } = await supabase
+        // Check barcode or carton_barcode in products (fallback cleanly to barcode-only if carton_barcode column doesn't exist)
+        let { data: matchedRows, error: lookupErr } = await supabase
           .from('products')
           .select('*')
           .eq('store_id', currentUser.id)
-          .eq('barcode', scannedCode)
+          .or(`barcode.eq.${scannedCode},carton_barcode.eq.${scannedCode}`)
           .limit(1);
 
-        if (!lookupErr && exactRows && exactRows.length > 0) {
-          matchedProduct = exactRows[0] as Product;
+        if (lookupErr && String(lookupErr.message || '').includes('carton_barcode')) {
+          const retry = await supabase
+            .from('products')
+            .select('*')
+            .eq('store_id', currentUser.id)
+            .eq('barcode', scannedCode)
+            .limit(1);
+          matchedRows = retry.data;
+          lookupErr = retry.error;
+        }
+
+        if (!lookupErr && matchedRows && matchedRows.length > 0) {
+          matchedProduct = matchedRows[0] as Product;
         } else {
           // Case-insensitive / trimmed fallback from cached catalog
+          const lower = scannedCode.toLowerCase();
           const fromCache = storeCatalogProducts.find(
-            (p) => p.barcode && p.barcode.trim().toLowerCase() === scannedCode.toLowerCase()
+            (p) =>
+              (p.barcode && p.barcode.trim().toLowerCase() === lower) ||
+              (p.carton_barcode && String(p.carton_barcode).trim().toLowerCase() === lower)
           );
           if (fromCache) {
             matchedProduct = fromCache;
@@ -2831,7 +2855,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       }
 
       if (!matchedProduct) {
-        triggerScanToast('info', `Barcode ${scannedCode} not found — create item to attach`);
+        triggerScanToast('info', `Barcode ${scannedCode} populated — create item to save in catalog`);
         openQuickCreateForBarcode(scannedCode, targetRowId);
         return;
       }
@@ -2842,13 +2866,56 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       );
 
       if (targetRowId) {
-        // Row-level camera scan: map/link matched product onto this specific row
+        // Row-level scan: populate barcode immediately and auto-fill ONLY blank category, sub_category, hsn, mrp
+        // without overwriting the scanned bill's qty, buy_excl_tax, or disc_amount.
         setItems((prev) =>
-          prev.map((row) =>
-            row.id === targetRowId ? mapProductToBillItem(matchedProduct!, row, scannedCode) : row
-          )
+          prev.map((row) => {
+            if (row.id !== targetRowId) return row;
+
+            const cleanMatchedHsn = String(matchedProduct!.hsn_code || '').replace(/\D/g, '');
+            const existingName = (row.item_name || row.name || '').trim();
+            const existingHsn = String(row.hsn_code || '').trim();
+            const existingCat = String(row.category || '').trim();
+            const existingSubCat = String(row.sub_category || '').trim();
+            const existingMrp =
+              row.mrp !== null && row.mrp !== undefined && row.mrp !== '' && Number(row.mrp) > 0
+                ? Number(row.mrp)
+                : null;
+            const resolvedMrp =
+              existingMrp !== null
+                ? existingMrp
+                : matchedProduct!.mrp && Number(matchedProduct!.mrp) > 0
+                  ? Number(matchedProduct!.mrp)
+                  : null;
+
+            const updatedRow: PurchaseBillItem = {
+              ...row,
+              item_id: matchedProduct!.id,
+              product_id: matchedProduct!.id,
+              barcode: scannedCode,
+              name: existingName || matchedProduct!.name,
+              item_name: existingName || matchedProduct!.name,
+              hsn_code: existingHsn || cleanMatchedHsn,
+              category: existingCat || matchedProduct!.category || '',
+              sub_category: existingSubCat || matchedProduct!.sub_category || '',
+              mrp: resolvedMrp,
+              selling_price:
+                row.selling_price && Number(row.selling_price) > 0
+                  ? row.selling_price
+                  : resolvedMrp ?? matchedProduct!.selling_price ?? null,
+              pcs_per_box:
+                Number(row.pcs_per_box || 1) > 1
+                  ? row.pcs_per_box
+                  : Number(matchedProduct!.pcs_per_box || 1),
+            };
+
+            return recalculatePurchaseItem(updatedRow);
+          })
         );
-        triggerScanToast('success', `Mapped "${matchedProduct.name}" (${scannedCode}) to bill row`);
+        triggerScanToast(
+          'success',
+          `Matched "${matchedProduct.name}" (${scannedCode}) — blank details auto-filled`
+        );
         return;
       }
 
@@ -2870,25 +2937,14 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
             if (i !== existingIdx) return row;
             const prevQty = parseFloat(String(row.quantity ?? row.qty ?? 0)) || 0;
             const updatedQty = prevQty + 1;
-            const rate =
-              parseFloat(String(row.price_without_tax ?? row.purchase_price ?? row.purchase_rate ?? 0)) ||
-              0;
-            const calcs = computeItemPrices(
-              updatedQty,
-              row.free_qty,
-              rate,
-              row.discount,
-              row.discount_percent,
-              matchedProduct!.gst_rate ?? row.gst_rate,
-              matchedProduct!.mrp ?? row.mrp
-            );
-            return {
-              ...mapProductToBillItem(matchedProduct!, row, scannedCode),
+            return recalculatePurchaseItem({
+              ...row,
+              item_id: matchedProduct!.id,
+              product_id: matchedProduct!.id,
+              barcode: row.barcode || scannedCode,
               qty: updatedQty,
               quantity: updatedQty,
-              total_amount: calcs.totalInclTax,
-              amount: calcs.totalInclTax,
-            };
+            });
           })
         );
         triggerScanToast('success', `+1 "${matchedProduct.name}" (Qty: ${nextQty})`);
