@@ -259,15 +259,15 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
 
   return (
     <div
-      className={`w-full max-w-full overflow-x-hidden bg-[#F4F6F9] text-slate-800 flex flex-col justify-between selection:bg-indigo-500/20 selection:text-indigo-700 ${
+      className={`w-full max-w-full overflow-x-clip bg-[#F4F6F9] text-slate-800 flex flex-col justify-between selection:bg-indigo-500/20 selection:text-indigo-700 ${
         isPosOrCategoriesViewport
           ? 'min-h-dvh flex flex-col md:h-dvh md:overflow-hidden'
           : 'min-h-screen'
       }`}
     >
-      {/* ================= 1. CLEAN TOP HEADER ================= */}
-      <header className="w-full max-w-full overflow-hidden border-b border-slate-200 bg-white sticky top-0 z-30 md:z-40 px-3 sm:px-6 py-2.5 shadow-xs shrink-0">
-        <div className="flex items-center justify-between gap-2 sm:gap-4 min-w-0">
+      {/* ================= 1. CLEAN STICKY TOP HEADER ================= */}
+      <header className="sticky top-0 z-30 w-full max-w-full bg-white/95 backdrop-blur-sm border-b border-slate-200 px-3 sm:px-6 py-2 min-h-[56px] flex items-center shadow-xs shrink-0">
+        <div className="w-full flex items-center justify-between gap-2 sm:gap-4 min-w-0 flex-nowrap">
           {/* Left: Mobile/Desktop Sidebar Toggle + Store Brand */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <button
@@ -353,7 +353,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       </header>
 
       {/* ================= 2. WORKSPACE LAYOUT (SIDEBAR + CONTENT) ================= */}
-      <div className="flex-1 flex flex-row relative min-h-0 w-full max-w-full min-w-0 overflow-x-hidden">
+      <div className="flex-1 flex flex-row relative min-h-0 w-full max-w-full min-w-0 overflow-x-clip">
         {/* Mobile Backdrop Overlay */}
         {isMobileDrawerOpen && (
           <div
@@ -367,7 +367,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
           <button
             type="button"
             onClick={toggleDesktopSidebar}
-            className="hidden md:flex items-center justify-center fixed left-0 top-[77px] z-30 rounded-r-xl bg-white border border-l-0 border-slate-300 shadow-md px-1.5 py-2.5 text-slate-700 hover:text-indigo-700 transition-colors"
+            className="hidden md:flex items-center justify-center fixed left-0 top-[76px] z-20 rounded-r-xl bg-white border border-l-0 border-slate-300 shadow-md px-1.5 py-2.5 text-slate-700 hover:text-indigo-700 transition-colors"
             title="Expand Navigation Sidebar"
             aria-label="Expand Navigation Sidebar"
           >
@@ -378,13 +378,13 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         {/* Slim Collapsible Left Vertical Sidebar (176px / w-44 on desktop, collapsible to w-0) */}
         <aside
           className={`
-            fixed md:sticky top-0 md:top-[57px] left-0 z-50 md:z-30
-            h-screen shrink-0
+            fixed md:sticky top-0 md:top-[56px] left-0 z-40 md:z-20
+            h-dvh shrink-0
             bg-white border-r border-slate-200
             flex flex-col justify-between
             transition-all duration-200 ease-in-out
-            ${pathname === '/pos' ? 'md:h-full' : 'md:h-[calc(100vh-57px)]'}
-            ${isMobileDrawerOpen ? 'translate-x-0 w-56' : '-translate-x-full md:translate-x-0'}
+            ${pathname === '/pos' ? 'md:h-full' : 'md:h-[calc(100vh-56px)]'}
+            ${isMobileDrawerOpen ? 'translate-x-0 w-56 shadow-2xl' : '-translate-x-full md:translate-x-0'}
             ${isSidebarOpen ? 'md:w-44' : 'md:w-0 md:overflow-hidden md:border-r-0'}
           `}
         >
@@ -736,10 +736,10 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
 
         {/* ================= 3. MAIN ACTIVE VIEW (URL ROUTER) ================= */}
         <main
-          className={`flex-1 w-full min-w-0 max-w-full overflow-x-hidden ${
+          className={`flex-1 w-full min-w-0 max-w-full overflow-x-clip ${
             isPosOrCategoriesViewport
               ? 'p-2.5 sm:p-3 lg:p-4 md:h-full md:min-h-0 md:overflow-hidden flex flex-col'
-              : 'p-3 sm:p-6 lg:p-8 overflow-y-auto'
+              : 'p-3 sm:p-6 lg:p-8'
           }`}
         >
           <Routes>
