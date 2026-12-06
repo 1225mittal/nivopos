@@ -93,36 +93,54 @@ const sanitizeMobile = (raw?: string): string => {
 };
 
 const fetchSafeStoreProfile = async (supabaseAdmin: any, storeId: string) => {
-  const { data, error } = await supabaseAdmin
-    .from('store_profiles')
-    .select('*')
-    .eq('id', storeId)
-    .maybeSingle();
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('store_profiles')
+      .select('*')
+      .eq('id', storeId)
+      .maybeSingle();
 
-  if (error) {
-    console.warn('[api/staff-auth] fetchSafeStoreProfile note:', error.message);
+    if (!error && data) {
+      return {
+        ...data,
+        store_name:
+          data.store_name ||
+          data.business_name ||
+          data.owner_name ||
+          data.full_name ||
+          'Nivo POS Store',
+        business_name:
+          data.business_name ||
+          data.store_name ||
+          data.owner_name ||
+          data.full_name ||
+          'Nivo POS Store',
+      };
+    }
+
+    if (error) {
+      console.warn('[api/staff-auth] fetchSafeStoreProfile note:', error.message);
+    }
+
+    // Fallback to Supabase Auth user metadata if store_profiles row isn't populated yet
+    const { data: authRes } = await supabaseAdmin.auth.admin.getUserById(storeId);
+    const meta = authRes?.user?.user_metadata || {};
+    const fallbackName =
+      meta.business_name || meta.store_name || meta.full_name || 'Nivo POS Store';
+    return {
+      id: storeId,
+      store_name: fallbackName,
+      business_name: fallbackName,
+      full_name: meta.full_name || '',
+      owner_name: meta.full_name || '',
+      city: meta.city || '',
+      phone: authRes?.user?.phone || meta.phone || '',
+      email: authRes?.user?.email || '',
+    };
+  } catch (err: any) {
+    console.warn('[api/staff-auth] fetchSafeStoreProfile fallback error:', err?.message);
     return { id: storeId, store_name: 'Nivo POS Store' };
   }
-
-  if (!data) {
-    return { id: storeId, store_name: 'Nivo POS Store' };
-  }
-
-  return {
-    ...data,
-    store_name:
-      data.store_name ||
-      data.business_name ||
-      data.owner_name ||
-      data.full_name ||
-      'Nivo POS Store',
-    business_name:
-      data.business_name ||
-      data.store_name ||
-      data.owner_name ||
-      data.full_name ||
-      'Nivo POS Store',
-  };
 };
 
 const upsertDailyAttendance = async (
@@ -202,20 +220,26 @@ export default async function handler(req: any, res: any) {
     return res.status(405).json({ success: false, error: 'Method Not Allowed. Use POST.' });
   }
 
-  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-  if (!supabaseUrl || !serviceRoleKey) {
-    return res.status(500).json({
-      success: false,
-      error: 'Server Supabase configuration missing (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY).',
-    });
-  }
-
-  const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-
   try {
+    const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+    if (!serviceRoleKey) {
+      return res.status(500).json({
+        success: false,
+        error: 'Missing SUPABASE_SERVICE_ROLE_KEY in Vercel',
+      });
+    }
+    if (!supabaseUrl) {
+      return res.status(500).json({
+        success: false,
+        error: 'Missing SUPABASE_URL or VITE_SUPABASE_URL in Vercel',
+      });
+    }
+
+    const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
     const action = String(body.action || '').trim();
     const pin = String(body.pin || '').trim();

@@ -161,9 +161,18 @@ class StaffQueryBuilder implements PromiseLike<{ data: any; error: any }> {
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
+        const extractedError =
+          json?.error && typeof json.error === 'object'
+            ? json.error
+            : {
+                message:
+                  (typeof json?.error === 'string' ? json.error : null) ||
+                  json?.message ||
+                  `Staff data request failed (${res.status})`,
+              };
         return {
           data: null,
-          error: json?.error || { message: `Staff data request failed (${res.status})` },
+          error: extractedError,
         };
       }
       return {

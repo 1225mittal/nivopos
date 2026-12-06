@@ -104,6 +104,8 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             loggedInAt: staffSession!.loggedInAt,
             attendance: json.attendance ?? staffSession!.attendance ?? null,
           });
+        } else if (!cancelled && (res.status === 401 || res.status === 403)) {
+          setStaffSession(null);
         }
       } catch (err) {
         console.warn('[DashboardShell] Staff session refresh note:', err);

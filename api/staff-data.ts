@@ -2,14 +2,46 @@
  * Nivo POS - Serverless Store-Isolated Staff Data Proxy
  * File: api/staff-data.ts
  *
- * Enforces signed staff session verification, live is_active check,
- * per-table / per-operation RBAC permissions from store_staff.permissions,
- * strict store_id isolation on all queries/writes, and blocks restricted tables
- * such as store_staff, store_profiles, and hq_admins.
+ * Self-contained ESM handler enforcing signed staff session verification,
+ * live is_active check, per-table / per-operation RBAC permissions from
+ * store_staff.permissions, strict store_id isolation on all queries/writes,
+ * and blocking unauthorized writes/restricted tables.
  */
 
+import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
-import { verifyStaffToken } from './staff-auth';
+
+const getSigningSecret = (serviceRoleKey: string): string => {
+  return process.env.STAFF_SESSION_SECRET || serviceRoleKey;
+};
+
+const verifyStaffToken = (
+  token: string,
+  serviceRoleKey: string
+): { staffId: string; storeId: string; exp: number } | null => {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  const [encoded, sig] = token.split('.');
+  if (!encoded || !sig) return null;
+
+  const expectedSig = crypto
+    .createHmac('sha256', getSigningSecret(serviceRoleKey))
+    .update(encoded)
+    .digest('base64url');
+
+  const sigBuf = Buffer.from(sig, 'utf8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  if (sigBuf.length !== expectedBuf.length) return null;
+  if (!crypto.timingSafeEqual(sigBuf, expectedBuf)) return null;
+
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    if (!parsed?.staffId || !parsed?.storeId || !parsed?.exp) return null;
+    if (Date.now() > Number(parsed.exp)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+};
 
 type StaffOperation = 'select' | 'insert' | 'update' | 'upsert' | 'delete';
 
@@ -50,13 +82,13 @@ const ALLOWED_STORE_TABLES = new Set([
   'product_pair_affinity',
   'staff_attendance',
   'staff_leaves',
+  'store_profiles',
 ]);
 
 const GLOBAL_POOL_TABLE = 'global_product_images';
 
 const BLOCKED_TABLES = new Set([
   'store_staff',
-  'store_profiles',
   'hq_admins',
   'subscription_payments',
 ]);
@@ -129,6 +161,8 @@ const isOperationAuthorized = (
           allowed:
             hasPerm(perms, 'pos_billing') ||
             hasPerm(perms, 'products_view') ||
+            hasPerm(perms, 'products_edit') ||
+            hasPerm(perms, 'purchase_create') ||
             hasPerm(perms, 'categories_manage'),
         };
       }
@@ -223,6 +257,14 @@ const isOperationAuthorized = (
       return { allowed: false, reason: 'Only Store Owners can approve, reject, or delete leave requests.' };
     }
 
+    case 'store_profiles': {
+      // Staff may read their assigned store's profile (name, GSTIN, bank accounts for receipts)
+      return {
+        allowed: op === 'select',
+        reason: 'Only Store Owners can modify store profile settings.',
+      };
+    }
+
     default:
       return { allowed: false, reason: 'Table access denied.' };
   }
@@ -260,30 +302,36 @@ export default async function handler(req: any, res: any) {
     return res.status(405).json({ data: null, error: { message: 'Method Not Allowed. Use POST.' } });
   }
 
-  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-  if (!supabaseUrl || !serviceRoleKey) {
-    return res.status(500).json({
-      data: null,
-      error: { message: 'Server Supabase configuration missing.' },
-    });
-  }
-
-  const authHeader = String(req.headers?.authorization || '');
-  const staffToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  const verified = verifyStaffToken(staffToken, serviceRoleKey);
-  if (!verified) {
-    return res.status(401).json({
-      data: null,
-      error: { message: 'Invalid or expired staff session. Please sign in again.' },
-    });
-  }
-
-  const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-
   try {
+    const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+    if (!serviceRoleKey) {
+      return res.status(500).json({
+        data: null,
+        error: { message: 'Missing SUPABASE_SERVICE_ROLE_KEY in Vercel' },
+      });
+    }
+    if (!supabaseUrl) {
+      return res.status(500).json({
+        data: null,
+        error: { message: 'Missing SUPABASE_URL or VITE_SUPABASE_URL in Vercel' },
+      });
+    }
+
+    const authHeader = String(req.headers?.authorization || '');
+    const staffToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const verified = verifyStaffToken(staffToken, serviceRoleKey);
+    if (!verified) {
+      return res.status(401).json({
+        data: null,
+        error: { message: 'Invalid or expired staff session. Please sign in again.' },
+      });
+    }
+
+    const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
     // Re-fetch live staff row so deactivated staff or updated powers take effect immediately
     const { data: liveStaff, error: staffErr } = await supabaseAdmin
       .from('store_staff')
@@ -293,7 +341,14 @@ export default async function handler(req: any, res: any) {
       .eq('is_active', true)
       .maybeSingle();
 
-    if (staffErr || !liveStaff) {
+    if (staffErr) {
+      return res.status(500).json({
+        data: null,
+        error: { message: staffErr.message || 'Failed to verify staff session.' },
+      });
+    }
+
+    if (!liveStaff) {
       return res.status(403).json({
         data: null,
         error: { message: 'Staff access revoked or deactivated by store owner.' },
@@ -331,10 +386,14 @@ export default async function handler(req: any, res: any) {
 
     const storeId = liveStaff.store_id;
     const isGlobalPool = table === GLOBAL_POOL_TABLE;
+    const isStoreProfileTable = table === 'store_profiles';
     let q: any;
 
     if (operation === 'select') {
-      q = supabaseAdmin.from(table).select(body.columns || '*');
+      // Always use select('*') on products and store_profiles so missing optional columns never trigger PostgREST 400/500
+      const selectCols =
+        table === 'products' || table === 'store_profiles' ? '*' : body.columns || '*';
+      q = supabaseAdmin.from(table).select(selectCols);
     } else if (operation === 'insert') {
       const rows = Array.isArray(body.payload) ? body.payload : [body.payload];
       const scopedRows = rows.map((r: any) => {
@@ -379,16 +438,21 @@ export default async function handler(req: any, res: any) {
 
     // Apply mandatory store_id scope on store-level tables
     if (!isGlobalPool && (operation === 'select' || operation === 'update' || operation === 'delete')) {
-      q = q.eq('store_id', storeId);
-      if (table === 'staff_attendance' || table === 'staff_leaves') {
-        q = q.eq('staff_id', liveStaff.id);
+      if (isStoreProfileTable) {
+        q = q.eq('id', storeId);
+      } else {
+        q = q.eq('store_id', storeId);
+        if (table === 'staff_attendance' || table === 'staff_leaves') {
+          q = q.eq('staff_id', liveStaff.id);
+        }
       }
     }
 
-    // Apply query filters safely (skipping any client-sent store_id eq since we enforce server-side storeId)
+    // Apply query filters safely (skipping client-sent store_id/id overrides on scoped tables)
     for (const f of body.filters || []) {
       if (!f || !f.type) continue;
       if (f.col === 'store_id' && !isGlobalPool) continue;
+      if (f.col === 'id' && isStoreProfileTable) continue;
       if (f.type === 'eq' && f.col) q = q.eq(f.col, f.val);
       else if (f.type === 'neq' && f.col) q = q.neq(f.col, f.val);
       else if (f.type === 'in' && f.col && Array.isArray(f.val)) q = q.in(f.col, f.val);
