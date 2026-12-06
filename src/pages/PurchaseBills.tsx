@@ -218,7 +218,8 @@ export const computeItemPrices = (
   discAmtVal: number | string | undefined | null,
   discPctVal: number | string | undefined | null,
   gstRateVal: number | string | undefined | null,
-  mrpVal: number | string | undefined | null
+  mrpVal: number | string | undefined | null,
+  discMode?: 'amount' | 'percent'
 ): ItemPriceCalculations => {
   const qty = parseFloat(String(qtyVal ?? 0)) || 0;
   const freeQty = parseFloat(String(freeQtyVal ?? 0)) || 0;
@@ -229,18 +230,27 @@ export const computeItemPrices = (
   // 1. grossLineExcl = qty * buyExclTax
   const grossLineExcl = Math.round(qty * buyExclTax * 100) / 100;
 
-  // 2. discAmt (from discPct or flat discAmt, synced cleanly)
+  // 2. discAmt / discPct synchronized cleanly according to explicit discMode (or non-zero amount fallback)
   let discPct = 0;
   let discAmt = 0;
 
   const discPctStr = discPctVal !== undefined && discPctVal !== null ? String(discPctVal).trim() : '';
   const discAmtStr = discAmtVal !== undefined && discAmtVal !== null ? String(discAmtVal).trim() : '';
+  const parsedDiscPct = parseFloat(discPctStr) || 0;
+  const parsedDiscAmt = parseFloat(discAmtStr) || 0;
 
-  if (discPctStr !== '') {
-    discPct = parseFloat(discPctStr) || 0;
+  const preferAmount =
+    discMode === 'amount' ||
+    (discMode !== 'percent' && parsedDiscAmt > 0 && parsedDiscPct <= 0);
+
+  if (preferAmount && discAmtStr !== '') {
+    discAmt = parsedDiscAmt;
+    discPct = grossLineExcl > 0 ? Math.round(((discAmt / grossLineExcl) * 100) * 100) / 100 : 0;
+  } else if (discPctStr !== '' && (discMode === 'percent' || parsedDiscPct > 0 || discAmtStr === '')) {
+    discPct = parsedDiscPct;
     discAmt = grossLineExcl > 0 ? Math.round(((grossLineExcl * discPct) / 100) * 100) / 100 : 0;
   } else if (discAmtStr !== '') {
-    discAmt = parseFloat(discAmtStr) || 0;
+    discAmt = parsedDiscAmt;
     discPct = grossLineExcl > 0 ? Math.round(((discAmt / grossLineExcl) * 100) * 100) / 100 : 0;
   }
 
@@ -253,12 +263,14 @@ export const computeItemPrices = (
   // 5. totalReceivedUnits = qty + freeQty
   const totalReceivedUnits = qty + freeQty;
 
-  // 6. buyInclTaxPerUnit = totalReceivedUnits > 0 ? totalInclTax / totalReceivedUnits : buyExclTax * (1 - discPct / 100) * (1 + gstRate / 100)
+  // 6. buyInclTaxPerUnit = totalReceivedUnits > 0 ? totalInclTax / totalReceivedUnits : netPerUnit * (1 + gstRate / 100)
   let buyInclTaxPerUnit = 0;
   if (totalReceivedUnits > 0 && totalInclTax > 0) {
     buyInclTaxPerUnit = Math.round((totalInclTax / totalReceivedUnits) * 100) / 100;
   } else if (buyExclTax > 0) {
-    const unitDiscountedExcl = buyExclTax * (1 - discPct / 100);
+    const effectiveDiscRatio =
+      grossLineExcl > 0 ? Math.min(1, Math.max(0, discAmt / grossLineExcl)) : discPct / 100;
+    const unitDiscountedExcl = buyExclTax * (1 - effectiveDiscRatio);
     const unitIncl = unitDiscountedExcl * (1 + gstRate / 100);
     buyInclTaxPerUnit = Math.round(unitIncl * 100) / 100;
   }
@@ -278,6 +290,53 @@ export const computeItemPrices = (
     totalReceivedUnits,
     buyInclTaxPerUnit,
     marginPct,
+  };
+};
+
+/**
+ * Unified row recalculation helper used by both OCR hydration and interactive editing.
+ * Guarantees discount_amount / disc_mode='amount' immediately updates Total Excl., GST, Total Incl., Cost/Pc, and Margin%.
+ */
+export const recalculatePurchaseItem = (item: PurchaseBillItem): PurchaseBillItem => {
+  const buyRate =
+    Number(item.price_without_tax ?? item.purchase_price ?? item.purchase_rate) || 0;
+  const qty = item.quantity ?? item.qty ?? 0;
+  const rawDiscAmt = parseFloat(String(item.discount ?? 0)) || 0;
+  const rawDiscPct = parseFloat(String(item.discount_percent ?? 0)) || 0;
+
+  const resolvedMode: 'amount' | 'percent' =
+    item.disc_mode === 'amount' || item.disc_mode === 'percent'
+      ? item.disc_mode
+      : rawDiscAmt > 0 && rawDiscPct <= 0
+        ? 'amount'
+        : rawDiscPct > 0
+          ? 'percent'
+          : 'amount';
+
+  const calcs = computeItemPrices(
+    qty,
+    item.free_qty,
+    buyRate,
+    resolvedMode === 'amount' ? item.discount : null,
+    resolvedMode === 'percent' ? item.discount_percent : null,
+    item.gst_rate,
+    item.mrp,
+    resolvedMode
+  );
+
+  const lineAmount =
+    calcs.totalExclTax > 0
+      ? calcs.totalExclTax
+      : Number(item.amount ?? item.total_amount) || 0;
+
+  return {
+    ...item,
+    disc_mode: resolvedMode,
+    discount: resolvedMode === 'amount' ? (rawDiscAmt > 0 ? rawDiscAmt : 0) : calcs.discAmt,
+    discount_percent: resolvedMode === 'percent' ? rawDiscPct : 0,
+    price_after_tax: calcs.buyInclTaxPerUnit > 0 ? calcs.buyInclTaxPerUnit : '',
+    total_amount: lineAmount,
+    amount: lineAmount,
   };
 };
 
@@ -2191,7 +2250,13 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           const rawDiscPct = it.discount_percent !== undefined && it.discount_percent !== null && it.discount_percent !== ''
             ? Number(it.discount_percent)
             : null;
-          const effectiveDiscPct = rawDiscPct !== null && rawDiscPct > 0 ? rawDiscPct : null;
+          const hasAmountDiscount = discount > 0;
+          const discMode: 'amount' | 'percent' = hasAmountDiscount
+            ? 'amount'
+            : rawDiscPct !== null && rawDiscPct > 0
+              ? 'percent'
+              : 'amount';
+          const effectiveDiscPct = !hasAmountDiscount && rawDiscPct !== null && rawDiscPct > 0 ? rawDiscPct : 0;
 
           const mrp =
             it.mrp !== null &&
@@ -2200,18 +2265,6 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
               Number(it.mrp) > 0
               ? Math.round(Number(it.mrp) * 100) / 100
               : null;
-
-          const calcs = computeItemPrices(
-            qty,
-            freeQty,
-            buyRate,
-            discount > 0 ? discount : null,
-            effectiveDiscPct,
-            gstRate,
-            mrp
-          );
-
-          const rateWithTax = calcs.buyInclTaxPerUnit > 0 ? calcs.buyInclTaxPerUnit : '';
 
           const sellPrice =
             mrp !== null && mrp > 0
@@ -2222,11 +2275,6 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                 Number(it.selling_price) > 0
                 ? Math.round(Number(it.selling_price) * 100) / 100
                 : null;
-
-          const lineAmount =
-            calcs.totalExclTax > 0
-              ? calcs.totalExclTax
-              : (Number(it.amount ?? it.total_amount) || Math.round(qty * buyRate * 100) / 100);
 
           const rawBillLineTotal =
             it.bill_line_total !== undefined &&
@@ -2261,7 +2309,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           const sellInPcs = isNonPcs ? pcsPerBox > 1 : false;
           const defaultPerPieceSell = mrp && mrp > 0 && pcsPerBox > 1 ? Math.round((mrp / pcsPerBox) * 100) / 100 : '';
 
-          return {
+          const recalculated = recalculatePurchaseItem({
             ...it,
             id: `${Date.now()}-${idx}`,
             name: itemName,
@@ -2278,18 +2326,21 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
             purchase_rate: buyRate,
             purchase_price: buyRate,
             price_without_tax: buyRate,
-            price_after_tax: rateWithTax,
-            discount: calcs.discAmt > 0 ? calcs.discAmt : (discount > 0 ? discount : 0),
-            discount_percent: calcs.discPct > 0 ? calcs.discPct : 0,
+            disc_mode: discMode,
+            discount: hasAmountDiscount ? discount : 0,
+            discount_percent: effectiveDiscPct,
             selling_price: sellPrice,
             mrp: mrp,
             gst_rate: gstRate,
-            total_amount: lineAmount,
-            amount: lineAmount,
             barcode: barcode,
             category: cat,
             sub_category: subCat,
-            bill_line_total: rawBillLineTotal !== null ? rawBillLineTotal : lineAmount,
+          });
+
+          return {
+            ...recalculated,
+            bill_line_total:
+              rawBillLineTotal !== null ? rawBillLineTotal : recalculated.total_amount,
           };
         })
       );
@@ -2394,11 +2445,13 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
             updated.discount,
             updated.discount_percent,
             gst,
-            updated.mrp
+            updated.mrp,
+            updated.disc_mode
           );
           updated.price_after_tax = calcs.buyInclTaxPerUnit > 0 ? calcs.buyInclTaxPerUnit : '';
         } else if (field === 'discount') {
           const raw = sanitizeDecimalInput(String(value));
+          updated.disc_mode = 'amount';
           updated.discount = raw;
           const calcs = computeItemPrices(
             updated.quantity ?? updated.qty,
@@ -2407,7 +2460,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
             raw,
             null,
             updated.gst_rate,
-            updated.mrp
+            updated.mrp,
+            'amount'
           );
           if (raw === '') {
             updated.discount_percent = '';
@@ -2421,6 +2475,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           updated.price_after_tax = calcs.buyInclTaxPerUnit > 0 ? calcs.buyInclTaxPerUnit : '';
         } else if (field === 'discount_percent') {
           const raw = sanitizeDecimalInput(String(value));
+          updated.disc_mode = 'percent';
           updated.discount_percent = raw;
           const calcs = computeItemPrices(
             updated.quantity ?? updated.qty,
@@ -2429,7 +2484,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
             null,
             raw,
             updated.gst_rate,
-            updated.mrp
+            updated.mrp,
+            'percent'
           );
           if (raw === '') {
             updated.discount = '';
@@ -2457,9 +2513,10 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
               updated.discount,
               updated.discount_percent,
               updated.gst_rate,
-              updated.mrp
+              updated.mrp,
+              updated.disc_mode
             );
-            if (String(updated.discount_percent ?? '').trim() !== '') {
+            if (updated.disc_mode === 'percent' || (updated.disc_mode !== 'amount' && String(updated.discount_percent ?? '').trim() !== '' && (parseFloat(String(updated.discount_percent)) || 0) > 0)) {
               updated.discount = calcs.discAmt > 0 ? String(calcs.discAmt) : (calcs.discPct === 0 ? '0' : '');
             } else if (String(updated.discount ?? '').trim() !== '') {
               updated.discount_percent = calcs.discPct > 0 ? String(calcs.discPct) : (calcs.discAmt === 0 ? '0' : '');
@@ -2478,7 +2535,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
             updated.discount,
             updated.discount_percent,
             updated.gst_rate,
-            updated.mrp
+            updated.mrp,
+            updated.disc_mode
           );
           updated.price_after_tax = calcs.buyInclTaxPerUnit > 0 ? calcs.buyInclTaxPerUnit : '';
         } else if (field === 'price_without_tax' || field === 'purchase_price' || field === 'purchase_rate') {
@@ -2498,9 +2556,10 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
               updated.discount,
               updated.discount_percent,
               updated.gst_rate,
-              updated.mrp
+              updated.mrp,
+              updated.disc_mode
             );
-            if (String(updated.discount_percent ?? '').trim() !== '') {
+            if (updated.disc_mode === 'percent' || (updated.disc_mode !== 'amount' && String(updated.discount_percent ?? '').trim() !== '' && (parseFloat(String(updated.discount_percent)) || 0) > 0)) {
               updated.discount = calcs.discAmt > 0 ? String(calcs.discAmt) : (calcs.discPct === 0 ? '0' : '');
             } else if (String(updated.discount ?? '').trim() !== '') {
               updated.discount_percent = calcs.discPct > 0 ? String(calcs.discPct) : (calcs.discAmt === 0 ? '0' : '');
@@ -2950,13 +3009,20 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
     }
   };
 
-  // Live Totals Calculations
+  // Live Totals Calculations (using unified computeItemPrices respecting disc_mode)
   const totalAmountWithoutTax = items.reduce(
     (acc, i) => {
-      const q = parseFloat(String(i.quantity ?? i.qty ?? 0)) || 0;
-      const r = parseFloat(String(i.price_without_tax ?? i.purchase_price ?? i.purchase_rate ?? 0)) || 0;
-      const d = parseFloat(String(i.discount ?? 0)) || 0;
-      return acc + Math.max(0, q * r - d);
+      const c = computeItemPrices(
+        i.quantity ?? i.qty,
+        i.free_qty,
+        i.price_without_tax ?? i.purchase_price ?? i.purchase_rate,
+        i.discount,
+        i.discount_percent,
+        i.gst_rate,
+        i.mrp,
+        i.disc_mode
+      );
+      return acc + c.totalExclTax;
     },
     0
   );
@@ -2968,10 +3034,17 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
       .filter((i) => (Number(i.gst_rate) || 0) === rate)
       .reduce(
         (sum, i) => {
-          const q = parseFloat(String(i.quantity ?? i.qty ?? 0)) || 0;
-          const r = parseFloat(String(i.price_without_tax ?? i.purchase_price ?? i.purchase_rate ?? 0)) || 0;
-          const d = parseFloat(String(i.discount ?? 0)) || 0;
-          return sum + Math.max(0, q * r - d);
+          const c = computeItemPrices(
+            i.quantity ?? i.qty,
+            i.free_qty,
+            i.price_without_tax ?? i.purchase_price ?? i.purchase_rate,
+            i.discount,
+            i.discount_percent,
+            i.gst_rate,
+            i.mrp,
+            i.disc_mode
+          );
+          return sum + c.totalExclTax;
         },
         0
       );
@@ -3390,7 +3463,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
           item.discount,
           item.discount_percent,
           item.gst_rate,
-          mrpForDb
+          mrpForDb,
+          item.disc_mode
         );
         const effectiveLandingPrice = calcs.buyInclTaxPerUnit > 0 ? calcs.buyInclTaxPerUnit : buyPrice;
 
@@ -5067,7 +5141,8 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
                           item.discount,
                           item.discount_percent,
                           item.gst_rate,
-                          item.mrp
+                          item.mrp,
+                          item.disc_mode
                         );
 
                         const qNum = parseFloat(String(item.quantity ?? item.qty ?? 0)) || 0;

@@ -251,6 +251,7 @@ export interface PurchaseBillItem {
   purchase_rate?: number | string;
   discount?: number | string;
   discount_percent?: number | string;
+  disc_mode?: 'amount' | 'percent';
   price_without_tax?: number | string;
   price_after_tax?: number | string;
   quantity?: number | string;
