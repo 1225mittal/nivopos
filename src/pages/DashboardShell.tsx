@@ -44,6 +44,7 @@ import { CreditNotes } from './CreditNotes';
 import { DeliveryChallans } from './DeliveryChallans';
 import { StaffManagement } from './StaffManagement';
 import { StaffHome } from './StaffHome';
+import { CreateSaleInvoice } from './CreateSaleInvoice';
 import { useStorePermissions } from '../hooks/useStorePermissions';
 
 export type PurchaseSubTab = 'new' | 'ledger' | 'vendors' | 'payments' | 'returns';
@@ -55,7 +56,7 @@ export interface DashboardShellProps {
   onRefreshProfile?: () => Promise<void>;
 }
 
-const SALE_PATHS = ['/pos', '/sale-history', '/credit-notes', '/delivery-challans'];
+const SALE_PATHS = ['/pos', '/sales/new', '/sale-history', '/credit-notes', '/delivery-challans'];
 const PURCHASE_PATHS = ['/purchase/new', '/purchase/bills', '/vendors', '/payments', '/debit-notes'];
 const PRODUCT_PATHS = ['/products', '/categories'];
 
@@ -481,6 +482,17 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                       </NavLink>
                     )}
 
+                    {hasPermission('pos_billing') && (
+                      <NavLink
+                        to="/sales/new"
+                        onClick={closeMobileDrawer}
+                        className={navLinkSubClass}
+                      >
+                        <Receipt className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">Sales Invoice</span>
+                      </NavLink>
+                    )}
+
                     {hasPermission('sales_history') && (
                       <NavLink
                         to="/sale-history"
@@ -763,6 +775,18 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                   onNavigateToProducts={navigateToProducts}
                   onNavigateToSettings={navigateToSettings}
                   isSidebarCollapsed={!isSidebarOpen}
+                />
+              )}
+            />
+            <Route
+              path="/sales/new"
+              element={renderPermissionGuarded(
+                ['pos_billing'],
+                <CreateSaleInvoice
+                  currentUser={effectiveUser}
+                  userProfile={activeProfile}
+                  onNavigateToProducts={navigateToProducts}
+                  onNavigateToSettings={navigateToSettings}
                 />
               )}
             />
