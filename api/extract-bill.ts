@@ -11,16 +11,23 @@ export interface ExtractedBillItem {
   name: string;
   item_name: string;
   hsn_code: string;
+  billed_qty?: number;
   quantity: number;
   qty: number;
   free_qty?: number;
+  total_stock_qty?: number;
   unit: string;
   pcs_per_box?: number;
   mrp: number | null;
+  unit_price?: number | null;
+  base_unit_price?: number;
   purchase_rate: number;
   purchase_price: number;
   price_without_tax: number;
   price_after_tax: number;
+  gross_value?: number;
+  taxable_value?: number;
+  scheme_discount?: number;
   discount: number;
   discount_percent?: number;
   gst_rate: number;
@@ -65,6 +72,225 @@ export interface ExtractedBillResponse {
   total_amount: number;
   grand_total: number;
 }
+
+export const sanitizeHsnCode = (rawHsn: unknown): string => {
+  return String(rawHsn || '').replace(/\D/g, '');
+};
+
+const extractHeaderHsn = (rawItem: any): string | null => {
+  const name = String(rawItem?.name || rawItem?.item_name || '').trim();
+  const explicitHsn = sanitizeHsnCode(rawItem?.hsn_code);
+  const srNoRaw = rawItem?.sr_no ?? rawItem?.serial_no ?? rawItem?.sno;
+  const isSrZero = srNoRaw !== undefined && srNoRaw !== null && Number(srNoRaw) === 0;
+  const grossVal = Number(rawItem?.gross_value ?? rawItem?.amount ?? rawItem?.total_amount) || 0;
+  const unitPriceVal =
+    Number(
+      rawItem?.unit_price ??
+        rawItem?.purchase_rate ??
+        rawItem?.purchase_price ??
+        rawItem?.price_without_tax ??
+        0
+    ) || 0;
+
+  const hsnMatchInName = name.match(/\bHSN(?:\s*Code)?\s*[:\-]?\s*([\d.\s-]{4,})/i);
+  const looksLikeHeaderText =
+    Boolean(rawItem?.is_hsn_header) ||
+    /^(?:sr\.?\s*no\.?\s*0\b.*)?(?:sku\s*description\s*[:\-]?\s*)?hsn(?:\s*code)?\s*[:\-]?\s*[\d.\s-]+$/i.test(
+      name
+    ) ||
+    (isSrZero && Boolean(hsnMatchInName) && grossVal <= 0 && unitPriceVal <= 0);
+
+  if (!looksLikeHeaderText) return null;
+  return explicitHsn || sanitizeHsnCode(hsnMatchInName?.[1] || name);
+};
+
+export const postProcessExtractedItems = (rawItems: any[]): ExtractedBillItem[] => {
+  let carriedHsn = '';
+  const result: ExtractedBillItem[] = [];
+
+  for (const rawItem of rawItems || []) {
+    const headerHsn = extractHeaderHsn(rawItem);
+    if (headerHsn !== null) {
+      if (headerHsn) carriedHsn = headerHsn;
+      continue;
+    }
+
+    const name = String(rawItem?.name || rawItem?.item_name || '').trim();
+    if (!name) continue;
+
+    let hsnCode = sanitizeHsnCode(rawItem?.hsn_code);
+    if (!hsnCode && carriedHsn) {
+      hsnCode = carriedHsn;
+    }
+
+    const rawBilledQty = Number(rawItem?.billed_qty ?? rawItem?.quantity ?? rawItem?.qty) || 0;
+    const freeQty = Math.max(0, Number(rawItem?.free_qty) || 0);
+    const billedQty = rawBilledQty > 0 ? rawBilledQty : 1;
+    const totalStockQty = (rawBilledQty > 0 ? rawBilledQty : 0) + freeQty;
+    const quantity = billedQty;
+
+    const gstRate = Math.max(0, Number(rawItem?.gst_rate) || 0);
+    const discountPercent = Math.max(0, Number(rawItem?.discount_percent) || 0);
+
+    const grossValue = Math.max(
+      0,
+      Number(rawItem?.gross_value ?? rawItem?.amount ?? rawItem?.total_amount) || 0
+    );
+    const taxableValue = Math.max(0, Number(rawItem?.taxable_value) || 0);
+
+    let schemeDiscount = Math.abs(
+      Number(rawItem?.scheme_discount ?? rawItem?.discount ?? 0) || 0
+    );
+    if (
+      grossValue > 0 &&
+      taxableValue > 0 &&
+      grossValue >= taxableValue &&
+      Math.abs(grossValue - taxableValue - schemeDiscount) <= 0.15
+    ) {
+      schemeDiscount = Number((grossValue - taxableValue).toFixed(2));
+    }
+
+    const explicitUnitPrice = Number(
+      rawItem?.unit_price ??
+        rawItem?.purchase_rate ??
+        rawItem?.price_without_tax ??
+        rawItem?.purchase_price
+    );
+    let purchaseRate = explicitUnitPrice > 0 ? explicitUnitPrice : 0;
+    let priceAfterTax = Number(rawItem?.price_after_tax) || 0;
+    let amount = grossValue > 0 ? grossValue : Number(rawItem?.amount ?? rawItem?.total_amount) || 0;
+
+    // Missing per-piece rate fallback: gross_value / billed_qty (never dividing Rate/Doz by 12 or including free_qty)
+    if (purchaseRate <= 0 && rawBilledQty > 0 && grossValue > 0) {
+      purchaseRate = Number((grossValue / rawBilledQty).toFixed(4));
+    }
+
+    // Extract MRP strictly: null if missing or not positive number
+    let mrp: number | null = null;
+    if (
+      rawItem?.mrp !== null &&
+      rawItem?.mrp !== undefined &&
+      rawItem?.mrp !== '' &&
+      !isNaN(Number(rawItem.mrp)) &&
+      Number(rawItem.mrp) > 0
+    ) {
+      mrp = Math.round(Number(rawItem.mrp) * 100) / 100;
+    } else if (
+      rawItem?.selling_price !== null &&
+      rawItem?.selling_price !== undefined &&
+      rawItem?.selling_price !== '' &&
+      !isNaN(Number(rawItem.selling_price)) &&
+      Number(rawItem.selling_price) > 0
+    ) {
+      mrp = Math.round(Number(rawItem.selling_price) * 100) / 100;
+    }
+
+    if (purchaseRate > 0 && priceAfterTax <= 0) {
+      priceAfterTax = Math.round(purchaseRate * (1 + gstRate / 100) * 100) / 100;
+    } else if (priceAfterTax > 0 && purchaseRate <= 0) {
+      purchaseRate =
+        gstRate > 0
+          ? Number((priceAfterTax / (1 + gstRate / 100)).toFixed(4))
+          : priceAfterTax;
+    }
+
+    if (amount <= 0 && purchaseRate > 0) {
+      amount = Math.round(billedQty * purchaseRate * 100) / 100;
+    }
+
+    const barcode = String(rawItem?.barcode || '').trim();
+    const category = String(rawItem?.category || '').trim();
+    const subCategory = String(rawItem?.sub_category || '').trim();
+    const unit = String(rawItem?.unit || 'pcs').toLowerCase().trim();
+
+    let pcsPerBox = 1;
+    if (
+      rawItem?.pcs_per_box !== undefined &&
+      rawItem?.pcs_per_box !== null &&
+      rawItem?.pcs_per_box !== '' &&
+      !isNaN(Number(rawItem.pcs_per_box)) &&
+      Number(rawItem.pcs_per_box) > 0
+    ) {
+      pcsPerBox = Math.max(1, Math.round(Number(rawItem.pcs_per_box)));
+    } else {
+      const pcsMatch =
+        name.match(/(\d+)\s*(?:pcs|pc|units?|pieces?)\b/i) ||
+        name.match(/(?:pack|case|box)\s+of\s+(\d+)/i);
+      if (pcsMatch) {
+        const matchedNum = parseInt(pcsMatch[1], 10);
+        if (matchedNum > 1 && matchedNum <= 1000) {
+          pcsPerBox = matchedNum;
+        }
+      }
+    }
+
+    const baseUnitPrice = Number(purchaseRate.toFixed(4));
+    const roundedAfterTax = Math.round(priceAfterTax * 100) / 100;
+    const roundedAmount = Math.round(amount * 100) / 100;
+    const finalSchemeDiscount = Math.max(
+      schemeDiscount,
+      Math.max(0, Number(rawItem?.discount) || 0)
+    );
+    const resolvedSchemeDiscount = schemeDiscount > 0 ? schemeDiscount : finalSchemeDiscount;
+
+    const rawBillTotal =
+      rawItem?.bill_line_total !== undefined &&
+      rawItem?.bill_line_total !== null &&
+      rawItem?.bill_line_total !== '' &&
+      !isNaN(Number(rawItem.bill_line_total))
+        ? Number(rawItem.bill_line_total)
+        : NaN;
+    const billLineTotal = !isNaN(rawBillTotal)
+      ? Math.round(rawBillTotal * 100) / 100
+      : roundedAmount;
+
+    const isStruckThrough = Boolean(
+      rawItem?.is_struck_through === true ||
+        rawItem?.is_struck_through === 'true' ||
+        rawItem?.is_cut === true ||
+        rawItem?.is_cut === 'true'
+    );
+
+    result.push({
+      name,
+      item_name: name,
+      hsn_code: hsnCode,
+      billed_qty: rawBilledQty > 0 ? rawBilledQty : billedQty,
+      quantity,
+      qty: quantity,
+      free_qty: freeQty,
+      total_stock_qty: totalStockQty > 0 ? totalStockQty : billedQty + freeQty,
+      unit: unit || 'pcs',
+      pcs_per_box: pcsPerBox,
+      mrp,
+      unit_price: baseUnitPrice > 0 ? baseUnitPrice : null,
+      base_unit_price: baseUnitPrice,
+      purchase_rate: baseUnitPrice,
+      purchase_price: baseUnitPrice,
+      price_without_tax: baseUnitPrice,
+      price_after_tax: roundedAfterTax,
+      gross_value: grossValue > 0 ? Math.round(grossValue * 100) / 100 : roundedAmount,
+      taxable_value:
+        taxableValue > 0
+          ? Math.round(taxableValue * 100) / 100
+          : Math.max(0, Math.round((roundedAmount - resolvedSchemeDiscount) * 100) / 100),
+      scheme_discount: resolvedSchemeDiscount,
+      discount: resolvedSchemeDiscount,
+      discount_percent: discountPercent,
+      gst_rate: gstRate,
+      category,
+      sub_category: subCategory,
+      amount: roundedAmount,
+      total_amount: roundedAmount,
+      barcode,
+      selling_price: mrp,
+      bill_line_total: billLineTotal,
+      is_struck_through: isStruckThrough,
+    });
+  }
+
+  return result;
+};
 
 export default async function handler(req: any, res: any) {
   // Set CORS headers
@@ -171,8 +397,11 @@ Permanent Indian Wholesale & FMCG Terminology Rules:
 - "UPC" = Units Per Case. If both CS (cases) and UPC (units per case) are given, determine the actual total item quantity (Cases * UPC or as billed) and ensure the unit purchase rate aligns consistently.
 - "Pcs", "Pieces", and "Qty" mean the same thing: item quantity.
 - "Rate", "Price", and "Basic Rate" mean the same thing: unit purchase rate before tax.
+- Missing Per-Piece Rate Rule: Populate "unit_price" (and "purchase_rate") ONLY when a pre-tax single-piece base rate is explicitly printed. If ONLY "Rate/Doz", "Rate/CS", "Rate/Box", or NO single-piece rate is printed, return "unit_price": null and "purchase_rate": null (NEVER divide Rate/Doz by 12, as distributor dozen rates are often GST-inclusive).
 - List Price vs. Net Price rule: When an invoice has both a "List Price" (or "Basic Rate") column, a "Discount %" column, and a discounted "Price" column (e.g., List Price 78.10, Discount 2.00%, Price 76.54), ALWAYS extract the List Price (78.10) as "purchase_rate" and "2.00" as "discount_percent" (and the calculated or printed ₹ line discount in "discount"). NEVER extract the already-discounted price (76.54) alongside the discount, as that causes double discounting.
-- Free / Scheme Quantity: If a bill prints quantity as "X+Y" (such as "108+12"), or has a separate "Free" / "Sch" / "Scheme Qty" column, extract "quantity" as the billed/paid quantity (e.g. 108) and "free_qty" as the free/scheme quantity (e.g. 12, defaulting to 0).
+- Free / Scheme Quantity: If a bill prints quantity as "X+Y" (such as "108+12"), or has a separate "Free" / "Sch" / "Scheme Qty" column, extract "billed_qty" and "quantity" strictly as the paid/billed quantity ONLY (e.g. 108) and "free_qty" separately (e.g. 12, defaulting to 0). NEVER add free_qty into billed_qty.
+- HSN Section Header Rule: Distributor invoices often group products under section header rows such as "Sr. No. 0 | SKU Description: HSN: 3306.10.20". NEVER output these HSN header rows as regular product line items (or if emitting them at all, set "is_hsn_header": true with empty/zero qty). Carry the cleaned digits-only HSN forward to all subsequent line items until the next "HSN:" header row appears. Always strip dots, spaces, and non-digit characters from HSN codes (e.g. "3306.10.20" -> "33061020").
+- Scheme Discount Precision Rule: Extract "gross_value" (pre-discount, pre-tax gross amount), "taxable_value" (post-discount, pre-tax taxable amount), and "scheme_discount" (positive ₹ amount). If the main table truncates "Sch. Disc." to 1 decimal place (e.g., -98.1) while a "Scheme Discount Details" table below lists the exact 2-decimal figure (-98.14), ALWAYS extract the exact 2-decimal figure (98.14).
 - Box/Case-to-Pieces unit conversion rule: When an item's unit is "box", "case", "cs", "pack", "pkt", "jar", "dozen", or "ctn" (or items purchased in cases/boxes/cartons), extract "pcs_per_box" (units per case / pieces per box / pack size count) if printed in a "Pack", "Pkg", "Pack Size", "UPC", or "Units/Case" column, or inside the item name or description (e.g., "64 Pcs" -> 64, "24 Pc" -> 24, "Case of 30" -> 30, "12 Pcs" -> 12, "100 Units" -> 100). Default "pcs_per_box" to 1 if not found or when purchased in individual pieces.
 - Crossed-out / Cut Lines rule: If a line item on the invoice has a horizontal pen/pencil strike-through or cut line across it, STILL extract the item, quantity, rate, GST%, and amount accurately, and set "is_struck_through": true (otherwise false).
 
@@ -201,14 +430,19 @@ Extract bill-level financial adjustments & totals:
 
 Extract every product line item in "items":
 - "name": Full brand and product name (e.g. "Fortune Sunlite Refined Sunflower Oil 1L Pouch", "Amul Butter 500g", "Tata Salt 1kg", "Surf Excel Easy Wash 1kg").
-- "hsn_code": 4 to 8 digit HSN/SAC code printed in the invoice row or HSN summary table (e.g. "0405", "1512", "1905", "2106", "3306"). Return "" if not printed.
-- "quantity": Numeric quantity purchased and billed (e.g. 10, 24, 50, 108). Minimum 1. If printed as "X+Y", this is X.
+- "hsn_code": Digits-only 4 to 8 digit HSN/SAC code (dots/spaces stripped, e.g. "33061020", "96032100"). Inherit from preceding "HSN:" section header row if omitted on the item row. Return "" if not printed.
+- "billed_qty": Numeric paid/billed quantity (e.g. 10, 24, 50, 108) EXCLUDING free quantity.
+- "quantity": Same numeric value as "billed_qty". Minimum 1. If printed as "X+Y", this is X.
 - "free_qty": Numeric free or scheme quantity (e.g. 12, 0). If printed as "X+Y", this is Y. Default 0.
 - "unit": Unit of measurement (e.g. "box", "case", "cs", "pack", "pkt", "jar", "dozen", "ctn", "pcs", "kg", "ltr", "gm", "pouch", "bottle", "tin"). Default "pcs". If billed in boxes or cases, retain "box" or "case" as the unit.
 - "pcs_per_box": Integer count of individual pieces inside 1 box, case, or pack (e.g. 12, 24, 30, 64). Extracted from Pack/UPC column or product name (e.g. "64 Pcs" -> 64, "24 Pc" -> 24). Default 1.
 - "mrp": Numeric Maximum Retail Price (MRP) printed on the bill in an MRP column. If NO explicit MRP column or printed MRP exists, return null.
-- "purchase_rate": Unit landing rate / pre-discount List Price before GST (numeric).
-- "discount": Discount on this line item in ₹ (flat amount or 0). If given as %, calculate the ₹ discount or extract given discount amount. Default 0.
+- "unit_price": Pre-tax single-piece base rate if explicitly printed. Return null if only Rate/Doz, Rate/CS, or no single-piece rate is printed (never divide Rate/Doz by 12).
+- "purchase_rate": Same as "unit_price" (or null if no single-piece pre-tax rate is printed).
+- "gross_value": Gross pre-discount, pre-tax line value in ₹ (0 if unavailable).
+- "taxable_value": Post-discount taxable line value before GST in ₹ (0 if unavailable).
+- "scheme_discount": Positive ₹ scheme discount (prefer exact 2-decimal figure from Scheme Discount Details table if main table truncates to 1 decimal). Default 0.
+- "discount": Total line discount in ₹ (including scheme_discount). Default 0.
 - "discount_percent": Line discount percentage if printed (e.g. 2.0, 5.0). Default 0.
 - "bill_line_total": The exact printed line total / net amount for this item row as printed on the invoice.
 - "gst_rate": Combined GST percentage (CGST + SGST or IGST %, e.g. 0, 5, 12, 18, 28).
@@ -244,12 +478,17 @@ Output schema strictly as valid JSON:
     {
       "name": "...",
       "hsn_code": "...",
+      "billed_qty": 1,
       "quantity": 1,
       "free_qty": 0,
       "unit": "pcs",
       "pcs_per_box": 1,
       "mrp": null,
-      "purchase_rate": 0.0,
+      "unit_price": null,
+      "purchase_rate": null,
+      "gross_value": 0.0,
+      "taxable_value": 0.0,
+      "scheme_discount": 0.0,
       "discount": 0.0,
       "discount_percent": 0.0,
       "bill_line_total": 0.0,
@@ -364,131 +603,8 @@ Output schema strictly as valid JSON:
 
     const parsed: any = JSON.parse(cleanedJson);
 
-    // Sanitize items and ensure all aliases and calculated values are present
-    const sanitizedItems: ExtractedBillItem[] = (parsed.items || []).map((rawItem: any) => {
-      const name = String(rawItem.name || rawItem.item_name || '').trim();
-      const hsnCode = String(rawItem.hsn_code || '').trim();
-      const quantity = Math.max(1, Number(rawItem.quantity ?? rawItem.qty) || 1);
-      const gstRate = Math.max(0, Number(rawItem.gst_rate) || 0);
-      const discount = Math.max(0, Number(rawItem.discount) || 0);
-      const discountPercent = Math.max(0, Number(rawItem.discount_percent) || 0);
-      const freeQty = Math.max(0, Number(rawItem.free_qty) || 0);
-
-      let purchaseRate = Number(rawItem.purchase_rate ?? rawItem.price_without_tax ?? rawItem.purchase_price) || 0;
-      let priceAfterTax = Number(rawItem.price_after_tax) || 0;
-      let amount = Number(rawItem.amount ?? rawItem.total_amount) || 0;
-
-      // Extract MRP strictly: null if missing or not positive number
-      let mrp: number | null = null;
-      if (
-        rawItem.mrp !== null &&
-        rawItem.mrp !== undefined &&
-        rawItem.mrp !== '' &&
-        !isNaN(Number(rawItem.mrp)) &&
-        Number(rawItem.mrp) > 0
-      ) {
-        mrp = Math.round(Number(rawItem.mrp) * 100) / 100;
-      } else if (
-        rawItem.selling_price !== null &&
-        rawItem.selling_price !== undefined &&
-        rawItem.selling_price !== '' &&
-        !isNaN(Number(rawItem.selling_price)) &&
-        Number(rawItem.selling_price) > 0
-      ) {
-        mrp = Math.round(Number(rawItem.selling_price) * 100) / 100;
-      }
-
-      // Mathematical synchronizations
-      if (purchaseRate > 0 && priceAfterTax <= 0) {
-        priceAfterTax = Math.round(purchaseRate * (1 + gstRate / 100) * 100) / 100;
-      } else if (priceAfterTax > 0 && purchaseRate <= 0) {
-        purchaseRate =
-          gstRate > 0
-            ? Math.round((priceAfterTax / (1 + gstRate / 100)) * 100) / 100
-            : priceAfterTax;
-      } else if (purchaseRate <= 0 && priceAfterTax <= 0 && amount > 0 && quantity > 0) {
-        purchaseRate = Math.round((amount / quantity) * 100) / 100;
-        priceAfterTax = Math.round(purchaseRate * (1 + gstRate / 100) * 100) / 100;
-      }
-
-      if (amount <= 0 && purchaseRate > 0) {
-        amount = Math.round(quantity * purchaseRate * 100) / 100;
-      }
-
-      const barcode = String(rawItem.barcode || '').trim();
-      const category = String(rawItem.category || '').trim();
-      const subCategory = String(rawItem.sub_category || '').trim();
-      const unit = String(rawItem.unit || 'pcs').toLowerCase().trim();
-
-      // Extract pcs_per_box with regex fallback for "64 Pcs", "24 Pc", "Pack of 12", etc.
-      let pcsPerBox = 1;
-      if (
-        rawItem.pcs_per_box !== undefined &&
-        rawItem.pcs_per_box !== null &&
-        rawItem.pcs_per_box !== '' &&
-        !isNaN(Number(rawItem.pcs_per_box)) &&
-        Number(rawItem.pcs_per_box) > 0
-      ) {
-        pcsPerBox = Math.max(1, Math.round(Number(rawItem.pcs_per_box)));
-      } else {
-        const pcsMatch = name.match(/(\d+)\s*(?:pcs|pc|units?|pieces?)\b/i) || name.match(/(?:pack|case|box)\s+of\s+(\d+)/i);
-        if (pcsMatch) {
-          const matchedNum = parseInt(pcsMatch[1], 10);
-          if (matchedNum > 1 && matchedNum <= 1000) {
-            pcsPerBox = matchedNum;
-          }
-        }
-      }
-
-      const roundedPurchaseRate = Math.round(purchaseRate * 100) / 100;
-      const roundedAfterTax = Math.round(priceAfterTax * 100) / 100;
-      const roundedAmount = Math.round(amount * 100) / 100;
-
-      const rawBillTotal =
-        rawItem.bill_line_total !== undefined &&
-        rawItem.bill_line_total !== null &&
-        rawItem.bill_line_total !== '' &&
-        !isNaN(Number(rawItem.bill_line_total))
-          ? Number(rawItem.bill_line_total)
-          : NaN;
-      const billLineTotal = !isNaN(rawBillTotal)
-        ? Math.round(rawBillTotal * 100) / 100
-        : roundedAmount;
-
-      const isStruckThrough = Boolean(
-        rawItem.is_struck_through === true ||
-        rawItem.is_struck_through === 'true' ||
-        rawItem.is_cut === true ||
-        rawItem.is_cut === 'true'
-      );
-
-      return {
-        name,
-        item_name: name,
-        hsn_code: hsnCode,
-        quantity,
-        qty: quantity,
-        unit: unit || 'pcs',
-        pcs_per_box: pcsPerBox,
-        mrp,
-        purchase_rate: roundedPurchaseRate,
-        purchase_price: roundedPurchaseRate,
-        price_without_tax: roundedPurchaseRate,
-        price_after_tax: roundedAfterTax,
-        discount,
-        discount_percent: discountPercent,
-        free_qty: freeQty,
-        gst_rate: gstRate,
-        category,
-        sub_category: subCategory,
-        amount: roundedAmount,
-        total_amount: roundedAmount,
-        barcode,
-        selling_price: mrp,
-        bill_line_total: billLineTotal,
-        is_struck_through: isStruckThrough,
-      };
-    });
+    // Sanitize items, apply HSN section inheritance, base rate fallback, and scheme discount reconciliation
+    const sanitizedItems: ExtractedBillItem[] = postProcessExtractedItems(parsed.items || []);
 
     const subtotal =
       Number(parsed.subtotal) ||

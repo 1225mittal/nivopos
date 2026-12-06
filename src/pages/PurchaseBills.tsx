@@ -2159,14 +2159,39 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
 
       setItems(
         (data.items || []).map((it: any, idx: number) => {
-          const qty = Number(it.quantity ?? it.qty) || 1;
-          const freeQty = Number(it.free_qty) || 0;
-          const buyRate = Number(it.purchase_rate ?? it.price_without_tax ?? it.purchase_price) || 0;
+          const billedQty = Number(it.billed_qty ?? it.quantity ?? it.qty) || 1;
+          const qty = billedQty;
+          const freeQty = Math.max(0, Number(it.free_qty) || 0);
+          const grossValue = Number(it.gross_value ?? it.amount ?? it.total_amount) || 0;
+          const taxableValue = Number(it.taxable_value) || 0;
+          const rawRate =
+            Number(
+              it.base_unit_price ??
+                it.unit_price ??
+                it.purchase_rate ??
+                it.price_without_tax ??
+                it.purchase_price
+            ) || 0;
+          const buyRate =
+            rawRate > 0
+              ? Number(rawRate.toFixed(4))
+              : billedQty > 0 && grossValue > 0
+                ? Number((grossValue / billedQty).toFixed(4))
+                : 0;
           const gstRate = Number(it.gst_rate) || 0;
-          const discount = Number(it.discount) || 0;
+          let discount = Math.abs(Number(it.scheme_discount ?? it.discount) || 0);
+          if (
+            grossValue > 0 &&
+            taxableValue > 0 &&
+            grossValue >= taxableValue &&
+            Math.abs(grossValue - taxableValue - discount) <= 0.15
+          ) {
+            discount = Number((grossValue - taxableValue).toFixed(2));
+          }
           const rawDiscPct = it.discount_percent !== undefined && it.discount_percent !== null && it.discount_percent !== ''
             ? Number(it.discount_percent)
             : null;
+          const effectiveDiscPct = rawDiscPct !== null && rawDiscPct > 0 ? rawDiscPct : null;
 
           const mrp =
             it.mrp !== null &&
@@ -2181,7 +2206,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
             freeQty,
             buyRate,
             discount > 0 ? discount : null,
-            rawDiscPct,
+            effectiveDiscPct,
             gstRate,
             mrp
           );
@@ -2211,7 +2236,7 @@ export const PurchaseBills: React.FC<PurchaseBillsProps> = ({
               ? Math.round(Number(it.bill_line_total) * 100) / 100
               : null;
 
-          const hsn = String(it.hsn_code || '').trim();
+          const hsn = String(it.hsn_code || '').replace(/\D/g, '');
           const cat = String(it.category || '').trim();
           const subCat = String(it.sub_category || '').trim();
           const barcode = String(it.barcode || '').trim();
