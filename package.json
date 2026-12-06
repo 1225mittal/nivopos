@@ -13,6 +13,8 @@
     "@aws-sdk/s3-request-presigner": "^3.1178.0",
     "@imgly/background-removal": "^1.7.0",
     "@supabase/supabase-js": "^2.49.1",
+    "@zxing/browser": "^0.2.1",
+    "@zxing/library": "^0.23.0",
     "clsx": "^2.1.1",
     "framer-motion": "^12.4.7",
     "heic2any": "^0.0.4",
