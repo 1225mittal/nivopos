@@ -104,7 +104,7 @@ export const ThermalReceipt: React.FC<ThermalReceiptProps> = ({
   const phone = storeProfile?.phone?.trim() || '';
 
   // 2. Normalized Invoice & Line Items (backward-compatible with historical Supabase bills)
-  const normalized = normalizeInvoiceForDisplay(invoice, items, productsLookup);
+  const normalized = normalizeInvoiceForDisplay(invoice, items, productsLookup, gstin);
   const normalizedItems = normalized.items;
 
   const invoiceNum = invoice.invoice_number || invoice.bill_number || 'INV-000000';
@@ -160,17 +160,17 @@ export const ThermalReceipt: React.FC<ThermalReceiptProps> = ({
   // 3. Totals & Slab-wise GST Breakdown (unified with A4TaxInvoice)
   const totalItems = normalizedItems.length;
   const totalQty = Math.round(normalizedItems.reduce((sum, it) => sum + it.qty, 0) * 100) / 100;
+  const itemsTotalSum = Math.round(normalizedItems.reduce((sum, it) => sum + it.lineTotal, 0) * 100) / 100;
 
   const slabMap = new Map<number, { rate: number; taxable: number; taxAmount: number }>();
   normalizedItems.forEach((it) => {
-    const gstAmount = Math.round((it.lineTotal - it.taxableAmount) * 100) / 100;
     const existing = slabMap.get(it.gstRate) || {
       rate: it.gstRate,
       taxable: 0,
       taxAmount: 0,
     };
     existing.taxable += it.taxableAmount;
-    existing.taxAmount += gstAmount;
+    existing.taxAmount += it.includedGst;
     slabMap.set(it.gstRate, existing);
   });
 
@@ -191,14 +191,14 @@ export const ThermalReceipt: React.FC<ThermalReceiptProps> = ({
   });
 
   const totalTaxable = Math.round(gstBreakdown.reduce((sum, s) => sum + s.taxable, 0) * 100) / 100;
-  const totalCgst = Math.round(gstBreakdown.reduce((sum, s) => sum + s.cgst, 0) * 100) / 100;
-  const totalSgst = Math.round(gstBreakdown.reduce((sum, s) => sum + s.sgst, 0) * 100) / 100;
-  const totalTaxAmount = Math.round(gstBreakdown.reduce((sum, s) => sum + s.totalTax, 0) * 100) / 100;
+  const totalCgst = normalized.includedCgst;
+  const totalSgst = normalized.includedSgst;
+  const totalTaxAmount = normalized.totalIncludedGst;
 
   const discount = parseFloat(String(invoice.discount_amount ?? 0)) || 0;
   const rawGrandTotal =
     parseFloat(String(invoice.grand_total ?? 0)) ||
-    Math.max(0, Math.round((totalTaxable + totalTaxAmount - discount) * 100) / 100);
+    Math.max(0, Math.round((itemsTotalSum - discount) * 100) / 100);
   const finalGrandTotal = Math.round(rawGrandTotal);
   const roundOff = Math.round((finalGrandTotal - rawGrandTotal) * 100) / 100;
 

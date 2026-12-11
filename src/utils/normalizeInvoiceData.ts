@@ -7,6 +7,7 @@ export interface NormalizedInvoiceItem {
   displayRate: number;      // Matches across both 58mm Thermal & A4 Tax Invoice
   gstRate: number;
   taxableAmount: number;
+  includedGst: number;
   lineTotal: number;
 }
 
@@ -148,7 +149,8 @@ export function formatNormalizedPaymentMode(rawPaymentMode?: string | null): str
 export function normalizeInvoiceForDisplay(
   sale: any,
   rawItems: any[],
-  productsLookup?: ProductHsnLookup[]
+  productsLookup?: ProductHsnLookup[],
+  storeGstin?: string | null
 ) {
   // Default historical bills (where tax_mode / is_tax_inclusive is null/undefined) to Tax-Inclusive
   const isTaxInclusive =
@@ -184,7 +186,9 @@ export function normalizeInvoiceForDisplay(
       );
     }
 
-    const mrp = Number(item.mrp ?? productMatch?.mrp ?? 0);
+    const mrp = Number(item.mrp ?? 0) > 0
+      ? Number(item.mrp)
+      : Number(productMatch?.mrp ?? 0);
     const resolvedHsn = (
       item.hsn_code ||
       item.hsn ||
@@ -201,7 +205,7 @@ export function normalizeInvoiceForDisplay(
 
     if (isTaxInclusive) {
       displayRate =
-        lineTotal > 0
+        lineTotal > 0 && qty > 0
           ? Number((lineTotal / qty).toFixed(2))
           : Number((rawUnit * (1 + gstRate / 100)).toFixed(2));
       finalLineTotal =
@@ -227,6 +231,11 @@ export function normalizeInvoiceForDisplay(
           : Number((taxableAmount * (1 + gstRate / 100)).toFixed(2));
     }
 
+    const includedGst =
+      gstRate > 0
+        ? Number((finalLineTotal - finalLineTotal / (1 + gstRate / 100)).toFixed(2))
+        : 0;
+
     return {
       name: itemName,
       hsn: resolvedHsn || '-',
@@ -236,9 +245,40 @@ export function normalizeInvoiceForDisplay(
       displayRate,
       gstRate,
       taxableAmount,
+      includedGst,
       lineTotal: finalLineTotal,
     };
   });
+
+  const totalIncludedGst = Number(
+    items.reduce((sum, it) => sum + it.includedGst, 0).toFixed(2)
+  );
+
+  const sellerGstin = (storeGstin || sale?.store_gstin || '').toString().trim();
+  const buyerGstin = (
+    sale?.customer_gstin ||
+    sale?.buyer_gstin ||
+    sale?.gstin ||
+    ''
+  )
+    .toString()
+    .trim();
+  const sellerStateCode = sellerGstin.slice(0, 2);
+  const buyerStateCode = buyerGstin.slice(0, 2);
+  const isInterState = Boolean(
+    buyerGstin &&
+      sellerStateCode.length === 2 &&
+      buyerStateCode.length === 2 &&
+      sellerStateCode !== buyerStateCode
+  );
+
+  const includedCgst = isInterState
+    ? 0
+    : Number((totalIncludedGst / 2).toFixed(2));
+  const includedSgst = isInterState
+    ? 0
+    : Number((totalIncludedGst - includedCgst).toFixed(2));
+  const includedIgst = isInterState ? totalIncludedGst : 0;
 
   const paymentMode = (
     sale?.payment_mode ||
@@ -258,7 +298,12 @@ export function normalizeInvoiceForDisplay(
 
   return {
     isTaxInclusive,
+    isInterState,
     items,
+    totalIncludedGst,
+    includedCgst,
+    includedSgst,
+    includedIgst,
     paymentMode,
     vehicleNumber,
     ewayBillNumber,

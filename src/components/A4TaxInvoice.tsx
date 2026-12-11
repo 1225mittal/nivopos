@@ -152,7 +152,7 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
     null;
 
   // 2. Normalized Invoice & Line Items (backward-compatible with historical Supabase bills)
-  const normalized = normalizeInvoiceForDisplay(invoice, items, productsLookup);
+  const normalized = normalizeInvoiceForDisplay(invoice, items, productsLookup, storeGstin);
   const paymentMode = formatNormalizedPaymentMode(normalized.paymentMode);
 
   const invoiceNum = invoice.invoice_number || invoice.bill_number || 'INV-000000';
@@ -190,35 +190,26 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
     : storePlaceOfSupply;
 
   // Inter-state check (First two digits of GSTIN compare)
-  const storeStateCode = storeGstin.slice(0, 2);
-  const buyerStateCode = customerGstin.slice(0, 2);
-  const isInterState =
-    hasBuyerGstin &&
-    storeStateCode.length === 2 &&
-    buyerStateCode.length === 2 &&
-    storeStateCode !== buyerStateCode;
+  const isInterState = normalized.isInterState;
 
-  // 4. Line Items Normalization (identical displayRate, taxableAmount & lineTotal to ThermalReceipt)
-  const normalizedItems = normalized.items.map((it, idx) => {
-    const gstAmount = Math.round((it.lineTotal - it.taxableAmount) * 100) / 100;
-    return {
-      index: idx + 1,
-      name: it.name,
-      hsn: it.hsn,
-      qty: it.qty,
-      unit: it.unit,
-      mrp: it.mrp,
-      displayRate: it.displayRate,
-      gstRate: it.gstRate,
-      taxableAmount: it.taxableAmount,
-      gstAmount,
-      lineTotal: it.lineTotal,
-    };
-  });
+  // 4. Line Items Normalization (identical displayRate, includedGst & lineTotal to ThermalReceipt)
+  const normalizedItems = normalized.items.map((it, idx) => ({
+    index: idx + 1,
+    name: it.name,
+    hsn: it.hsn,
+    qty: it.qty,
+    unit: it.unit,
+    mrp: it.mrp,
+    displayRate: it.displayRate,
+    gstRate: it.gstRate,
+    taxableAmount: it.taxableAmount,
+    includedGst: it.includedGst,
+    lineTotal: it.lineTotal,
+  }));
 
   const totalQty = Math.round(normalizedItems.reduce((acc, it) => acc + it.qty, 0) * 100) / 100;
-  const totalTaxable = Math.round(
-    normalizedItems.reduce((acc, it) => acc + it.taxableAmount, 0) * 100
+  const itemsTotalSum = Math.round(
+    normalizedItems.reduce((acc, it) => acc + it.lineTotal, 0) * 100
   ) / 100;
 
   // 5. Slab-wise GST Breakdown
@@ -230,19 +221,19 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
       taxAmount: 0,
     };
     existing.taxable += it.taxableAmount;
-    existing.taxAmount += it.gstAmount;
+    existing.taxAmount += it.includedGst;
     slabMap.set(it.gstRate, existing);
   });
 
   const sortedSlabs = Array.from(slabMap.values()).sort((a, b) => a.rate - b.rate);
-  const totalGstAmount = Math.round(
-    sortedSlabs.reduce((acc, s) => acc + s.taxAmount, 0) * 100
-  ) / 100;
+  const includedCgst = normalized.includedCgst;
+  const includedSgst = normalized.includedSgst;
+  const includedIgst = normalized.includedIgst;
 
   const discount = parseFloat(String(invoice.discount_amount ?? 0)) || 0;
   const rawGrandTotal =
     parseFloat(String(invoice.grand_total ?? 0)) ||
-    Math.max(0, Math.round((totalTaxable + totalGstAmount - discount) * 100) / 100);
+    Math.max(0, Math.round((itemsTotalSum - discount) * 100) / 100);
 
   const roundedGrandTotal = Math.round(rawGrandTotal);
   const roundOff = Math.round((roundedGrandTotal - rawGrandTotal) * 100) / 100;
@@ -300,6 +291,18 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
               <span className="text-slate-600 font-semibold uppercase text-[10px]">Payment:</span>
               <span className="font-mono text-slate-900 font-bold">{paymentMode}</span>
             </div>
+            {vehicleNumber && (
+              <div className="flex justify-between items-baseline gap-2">
+                <span className="text-slate-600 font-semibold uppercase text-[10px]">Vehicle No:</span>
+                <span className="font-mono text-slate-900 font-bold">{vehicleNumber}</span>
+              </div>
+            )}
+            {ewayBillNumber && (
+              <div className="flex justify-between items-baseline gap-2">
+                <span className="text-slate-600 font-semibold uppercase text-[10px]">E-Way Bill:</span>
+                <span className="font-mono text-slate-900 font-bold">{ewayBillNumber}</span>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -360,13 +363,19 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
             <tr>
               <th className="py-1 px-1.5 text-center w-8 border-r border-slate-200">#</th>
               <th className="py-1 px-1.5 border-r border-slate-200">Item Description</th>
+              <th className="py-1 px-1.5 text-right border-r border-slate-200 w-16">MRP (₹)</th>
               <th className="py-1 px-1.5 text-center border-r border-slate-200 w-16">HSN/SAC</th>
               <th className="py-1 px-1.5 text-center border-r border-slate-200 w-12">Qty</th>
               <th className="py-1 px-1.5 text-center border-r border-slate-200 w-12">Unit</th>
-              <th className="py-1 px-1.5 text-right border-r border-slate-200 w-16">MRP (₹)</th>
-              <th className="py-1 px-1.5 text-right border-r border-slate-200 w-16">Rate (₹)</th>
+              <th className="py-1 px-1.5 text-right border-r border-slate-200 w-20 leading-tight">
+                Rate (₹)
+                {normalized.isTaxInclusive && (
+                  <span className="block text-[8px] font-normal text-slate-500 normal-case">
+                    Incl. GST
+                  </span>
+                )}
+              </th>
               <th className="py-1 px-1.5 text-center border-r border-slate-200 w-12">GST</th>
-              <th className="py-1 px-1.5 text-right border-r border-slate-200 w-20">Taxable (₹)</th>
               <th className="py-1 px-1.5 text-right w-20">Total (₹)</th>
             </tr>
           </thead>
@@ -379,6 +388,9 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
                 <td className="py-1 px-1.5 font-bold text-slate-900 border-r border-slate-200">
                   {it.name}
                 </td>
+                <td className="py-1 px-1.5 text-right font-mono text-slate-600 border-r border-slate-200">
+                  {it.mrp.toFixed(2)}
+                </td>
                 <td className="py-1 px-1.5 text-center font-mono text-slate-600 border-r border-slate-200">
                   {it.hsn}
                 </td>
@@ -388,17 +400,11 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
                 <td className="py-1 px-1.5 text-center text-slate-600 border-r border-slate-200">
                   {it.unit}
                 </td>
-                <td className="py-1 px-1.5 text-right font-mono text-slate-600 border-r border-slate-200">
-                  {it.mrp.toFixed(2)}
-                </td>
                 <td className="py-1 px-1.5 text-right font-mono text-slate-800 border-r border-slate-200">
                   {it.displayRate.toFixed(2)}
                 </td>
                 <td className="py-1 px-1.5 text-center font-mono font-semibold text-slate-700 border-r border-slate-200">
                   {it.gstRate}%
-                </td>
-                <td className="py-1 px-1.5 text-right font-mono text-slate-800 border-r border-slate-200">
-                  {it.taxableAmount.toFixed(2)}
                 </td>
                 <td className="py-1 px-1.5 text-right font-mono font-bold text-slate-900">
                   {it.lineTotal.toFixed(2)}
@@ -408,16 +414,13 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
           </tbody>
           <tfoot className="bg-slate-100/80 font-bold border-t-2 border-slate-300 text-[11px]">
             <tr>
-              <td colSpan={3} className="py-1.5 px-1.5 text-right uppercase border-r border-slate-200">
+              <td colSpan={4} className="py-1.5 px-1.5 text-right uppercase border-r border-slate-200">
                 Total Units & Subtotal:
               </td>
               <td className="py-1.5 px-1.5 text-center font-mono border-r border-slate-200">{totalQty}</td>
-              <td colSpan={4} className="border-r border-slate-200" />
-              <td className="py-1.5 px-1.5 text-right font-mono border-r border-slate-200">
-                ₹{totalTaxable.toFixed(2)}
-              </td>
+              <td colSpan={3} className="border-r border-slate-200" />
               <td className="py-1.5 px-1.5 text-right font-mono">
-                ₹{(totalTaxable + totalGstAmount).toFixed(2)}
+                ₹{itemsTotalSum.toFixed(2)}
               </td>
             </tr>
           </tfoot>
@@ -477,30 +480,27 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
         <div className="col-span-5 flex flex-col">
           <div className="border border-slate-300 rounded-lg p-2.5 bg-slate-50 space-y-1 text-xs flex-1 flex flex-col justify-between">
             <div className="space-y-1">
-              <div className="flex justify-between items-center text-slate-600">
-                <span>Total Taxable Value:</span>
-                <span className="font-mono font-bold text-slate-900">₹{totalTaxable.toFixed(2)}</span>
-              </div>
-
               {!isInterState ? (
                 <>
                   <div className="flex justify-between items-center text-slate-600">
-                    <span>Central GST (CGST):</span>
+                    <span>Incl. CGST:</span>
                     <span className="font-mono font-bold text-slate-900">
-                      ₹{(Math.round((totalGstAmount / 2) * 100) / 100).toFixed(2)}
+                      ₹{includedCgst.toFixed(2)}
                     </span>
                   </div>
                   <div className="flex justify-between items-center text-slate-600">
-                    <span>State GST (SGST):</span>
+                    <span>Incl. SGST:</span>
                     <span className="font-mono font-bold text-slate-900">
-                      ₹{(Math.round((totalGstAmount - Math.round((totalGstAmount / 2) * 100) / 100) * 100) / 100).toFixed(2)}
+                      ₹{includedSgst.toFixed(2)}
                     </span>
                   </div>
                 </>
               ) : (
                 <div className="flex justify-between items-center text-slate-600">
-                  <span>Integrated GST (IGST):</span>
-                  <span className="font-mono font-bold text-slate-900">₹{totalGstAmount.toFixed(2)}</span>
+                  <span>Incl. IGST:</span>
+                  <span className="font-mono font-bold text-slate-900">
+                    ₹{includedIgst.toFixed(2)}
+                  </span>
                 </div>
               )}
 
@@ -521,8 +521,10 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
               )}
             </div>
 
-            <div className="pt-1.5 border-t-2 border-slate-900 flex justify-between items-baseline">
-              <span className="font-black text-sm uppercase text-slate-900">Grand Total:</span>
+            <div className="pt-1.5 border-t-2 border-slate-900 flex justify-between items-baseline gap-2">
+              <span className="font-black text-xs uppercase text-slate-900">
+                {normalized.isTaxInclusive ? 'Grand Total (Incl. GST):' : 'Grand Total:'}
+              </span>
               <span className="font-mono font-black text-lg text-slate-900">
                 ₹{finalGrandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
