@@ -765,7 +765,9 @@ export const CreateSaleInvoice: React.FC<CreateSaleInvoiceProps> = ({
         bill_number: invNumberToUse,
         bill_date: chosenDateStr,
         invoice_date: chosenDateStr,
-      };
+        tax_mode: taxMode,
+        is_tax_inclusive: taxMode === 'inclusive',
+      } as Invoice & { tax_mode?: string; is_tax_inclusive?: boolean };
 
       setCompletedInvoice(finalInvoiceObj);
       setCompletedItems(normalizedCartItems);

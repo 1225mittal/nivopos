@@ -51,7 +51,7 @@ export default async function handler(req: any, res: any) {
       return res.status(404).json({ success: false, error: 'Invoice not found.' });
     }
 
-    const [{ data: items }, { data: storeProfile }] = await Promise.all([
+    const [{ data: items }, { data: storeProfile }, { data: storeProducts }] = await Promise.all([
       supabaseAdmin
         .from('invoice_items')
         .select('*')
@@ -64,12 +64,44 @@ export default async function handler(req: any, res: any) {
         )
         .eq('id', invoice.store_id)
         .maybeSingle(),
+      supabaseAdmin
+        .from('products')
+        .select('id, name, barcode, hsn_code, mrp')
+        .eq('store_id', invoice.store_id),
     ]);
+
+    const rawItems =
+      items && items.length > 0
+        ? items
+        : Array.isArray(invoice.items_json)
+        ? invoice.items_json
+        : [];
+
+    const lookupList = storeProducts || [];
+    const enrichedItems = rawItems.map((it: any) => {
+      const hasHsn = Boolean((it.hsn_code || it.hsn || '').toString().trim());
+      const hasMrp = it.mrp != null && Number(it.mrp) > 0;
+      if (hasHsn && hasMrp) return it;
+      const itemName = (it.product_name || it.name || '').toString().trim().toLowerCase();
+      const matched = lookupList.find(
+        (p: any) =>
+          (it.product_id && p.id === it.product_id) ||
+          (it.barcode &&
+            p.barcode &&
+            p.barcode.trim().toLowerCase() === String(it.barcode).trim().toLowerCase()) ||
+          (itemName && p.name && p.name.trim().toLowerCase() === itemName)
+      );
+      return {
+        ...it,
+        hsn_code: hasHsn ? it.hsn_code || it.hsn : matched?.hsn_code || null,
+        mrp: hasMrp ? it.mrp : matched?.mrp ?? it.mrp,
+      };
+    });
 
     return res.status(200).json({
       success: true,
       invoice,
-      items: items || [],
+      items: enrichedItems,
       storeProfile: storeProfile || null,
     });
   } catch (err: any) {

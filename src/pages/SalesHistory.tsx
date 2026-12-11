@@ -32,6 +32,10 @@ import { uploadToR2 } from '../lib/r2Upload';
 import { ThermalReceipt } from '../components/ThermalReceipt';
 import { A4TaxInvoice } from '../components/A4TaxInvoice';
 import { CreditNoteModal } from '../components/CreditNoteModal';
+import {
+  formatNormalizedPaymentMode,
+  normalizeInvoiceForDisplay,
+} from '../utils/normalizeInvoiceData';
 
 interface SalesHistoryProps {
   currentUser: any;
@@ -308,8 +312,9 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
   // WhatsApp formatted receipt text
   const getWhatsAppMessage = () => {
     if (!selectedInvoice) return '';
-    const itemsList = invoiceItems
-      .map((i) => `• ${i.product_name} (${i.qty} units) = ₹${i.line_total}`)
+    const normalized = normalizeInvoiceForDisplay(selectedInvoice, invoiceItems, productsLookup);
+    const itemsList = normalized.items
+      .map((i) => `• ${i.name} (${i.qty} ${i.unit}) = ₹${i.lineTotal.toFixed(2)}`)
       .join('\n');
 
     const buyerGstin = (
@@ -331,21 +336,29 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
         .replace(/ /g, '-')
       : new Date(selectedInvoice.created_at).toLocaleString('en-IN');
 
+    const totalTaxable = normalized.items.reduce((acc, i) => acc + i.taxableAmount, 0);
+    const subtotalVal = Number(selectedInvoice.subtotal ?? totalTaxable) || 0;
+    const discountVal = Number(selectedInvoice.discount_amount ?? 0) || 0;
+    const gstVal = Number(selectedInvoice.total_gst ?? 0) || 0;
+    const grandTotalVal = Number(selectedInvoice.grand_total ?? 0) || 0;
+    const payModeDisplay = formatNormalizedPaymentMode(normalized.paymentMode);
+    const statusDisplay = (selectedInvoice.status || 'paid').toUpperCase();
+
     return (
       `🧾 *TAX INVOICE - ${businessName}*\n` +
       `Bill #: ${selectedInvoice.invoice_number}\n` +
       `Date: ${dateDisplay}\n` +
-      `Customer: ${selectedInvoice.customer_name}\n` +
+      `Customer: ${selectedInvoice.customer_name || 'Counter Customer'}\n` +
       (buyerGstin ? `Buyer GSTIN: ${buyerGstin}\n` : '') +
       `--------------------------------\n` +
       `${itemsList}\n` +
       `--------------------------------\n` +
-      `Subtotal: ₹${selectedInvoice.subtotal.toFixed(2)}\n` +
-      (selectedInvoice.discount_amount > 0 ? `Discount: -₹${selectedInvoice.discount_amount.toFixed(2)}\n` : '') +
-      `GST: ₹${selectedInvoice.total_gst.toFixed(2)}\n` +
-      `*GRAND TOTAL: ₹${selectedInvoice.grand_total.toLocaleString('en-IN')}*\n` +
-      `Payment Mode: ${selectedInvoice.payment_mode}${selectedInvoice.bank_account_label ? ` (${selectedInvoice.bank_account_label})` : ''}\n` +
-      `Status: ${selectedInvoice.status.toUpperCase()}\n\n` +
+      `Subtotal: ₹${subtotalVal.toFixed(2)}\n` +
+      (discountVal > 0 ? `Discount: -₹${discountVal.toFixed(2)}\n` : '') +
+      `GST: ₹${gstVal.toFixed(2)}\n` +
+      `*GRAND TOTAL: ₹${grandTotalVal.toLocaleString('en-IN')}*\n` +
+      `Payment Mode: ${payModeDisplay}${selectedInvoice.bank_account_label ? ` (${selectedInvoice.bank_account_label})` : ''}\n` +
+      `Status: ${statusDisplay}\n\n` +
       `Thank you for shopping with ${businessName}!\n` +
       `Powered by nivopos.in`
     );
@@ -638,7 +651,9 @@ export const SalesHistory: React.FC<SalesHistoryProps> = ({
                       </td>
                       <td className="px-4 py-3">
                         <span className="text-slate-800 font-medium block">
-                          {inv.payment_mode === 'UPI QR' ? 'UPI' : inv.payment_mode}
+                          {formatNormalizedPaymentMode(
+                            inv.payment_mode || (inv as any).payment_method || (inv as any).payment_type
+                          )}
                         </span>
                         {inv.bank_account_label && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-mono text-[#0D9488] bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200 mt-0.5">

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, Link } from 'react-router-dom';
 import { Printer, Receipt, FileText, Loader2, AlertCircle, Store } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -64,8 +65,14 @@ export const PublicBillReceipt: React.FC = () => {
         ]);
 
         if (!active) return;
+        const resolvedItems =
+          lineItems && lineItems.length > 0
+            ? lineItems
+            : Array.isArray(inv.items_json)
+            ? inv.items_json
+            : [];
         setInvoice(inv);
-        setItems(lineItems || []);
+        setItems(resolvedItems);
         setStoreProfile(profile || null);
       } catch (err: any) {
         if (!active) return;
@@ -172,10 +179,30 @@ export const PublicBillReceipt: React.FC = () => {
           {format === 'a4' ? (
             <A4TaxInvoice storeProfile={storeProfile} invoice={invoice} items={items} />
           ) : (
-            <ThermalReceipt storeProfile={storeProfile} invoice={invoice} items={items} />
+            <div className="w-full max-w-[280px] mx-auto bg-white p-3 rounded-xl shadow-xs border border-slate-200">
+              <ThermalReceipt storeProfile={storeProfile} invoice={invoice} items={items} />
+            </div>
           )}
         </div>
       </div>
+
+      {/* Single Dedicated React Portal Print Container (#nivo-print-root) directly under document.body */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <div id="nivo-print-root">
+            <style>
+              {format === 'a4'
+                ? `@page { size: A4 portrait; margin: 0; }`
+                : `@page { size: 58mm auto; margin: 0; }`}
+            </style>
+            {format === 'a4' ? (
+              <A4TaxInvoice storeProfile={storeProfile} invoice={invoice} items={items} />
+            ) : (
+              <ThermalReceipt storeProfile={storeProfile} invoice={invoice} items={items} />
+            )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

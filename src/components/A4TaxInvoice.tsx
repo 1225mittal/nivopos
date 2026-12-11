@@ -5,6 +5,12 @@ import {
   ThermalReceiptInvoiceInput,
   ProductHsnLookupItem,
 } from './ThermalReceipt';
+import {
+  buildCleanStoreAddressFromProfile,
+  formatNormalizedPaymentMode,
+  getPlaceOfSupply,
+  normalizeInvoiceForDisplay,
+} from '../utils/normalizeInvoiceData';
 
 export interface A4TaxInvoiceProps {
   storeProfile: StoreProfile | null;
@@ -19,72 +25,6 @@ export interface A4TaxInvoiceProps {
   id?: string;
   className?: string;
 }
-
-/**
- * Returns Indian GST Place of Supply (e.g. '09-UP') derived from the first two digits
- * of GSTIN, state name, or city.
- */
-const getPlaceOfSupply = (gstin?: string, stateOrCity?: string): string => {
-  if (gstin && gstin.trim().length >= 2) {
-    const code = gstin.trim().slice(0, 2);
-    const STATE_CODES: Record<string, string> = {
-      '01': '01-JK',
-      '02': '02-HP',
-      '03': '03-PB',
-      '04': '04-CH',
-      '05': '05-UK',
-      '06': '06-HR',
-      '07': '07-DL',
-      '08': '08-RJ',
-      '09': '09-UP',
-      '10': '10-BR',
-      '11': '11-SK',
-      '12': '12-AR',
-      '13': '13-NL',
-      '14': '14-MN',
-      '15': '15-MZ',
-      '16': '16-TR',
-      '17': '17-ML',
-      '18': '18-AS',
-      '19': '19-WB',
-      '20': '20-JH',
-      '21': '21-OR',
-      '22': '22-CG',
-      '23': '23-MP',
-      '24': '24-GJ',
-      '26': '26-DD',
-      '27': '27-MH',
-      '28': '28-AP',
-      '29': '29-KA',
-      '30': '30-GA',
-      '31': '31-LD',
-      '32': '32-KL',
-      '33': '33-TN',
-      '34': '34-PY',
-      '35': '35-AN',
-      '36': '36-TG',
-      '37': '37-AD',
-      '38': '38-LA',
-    };
-    if (STATE_CODES[code]) {
-      return STATE_CODES[code];
-    }
-  }
-  if (stateOrCity && stateOrCity.trim()) {
-    const raw = stateOrCity.trim().toUpperCase();
-    if (raw.includes('UP') || raw.includes('UTTAR PRADESH')) return '09-UP';
-    if (raw.includes('MH') || raw.includes('MAHARASHTRA')) return '27-MH';
-    if (raw.includes('DL') || raw.includes('DELHI')) return '07-DL';
-    if (raw.includes('HR') || raw.includes('HARYANA')) return '06-HR';
-    if (raw.includes('RJ') || raw.includes('RAJASTHAN')) return '08-RJ';
-    if (raw.includes('GJ') || raw.includes('GUJARAT')) return '24-GJ';
-    if (raw.includes('MP') || raw.includes('MADHYA PRADESH')) return '23-MP';
-    if (raw.includes('KA') || raw.includes('KARNATAKA')) return '29-KA';
-    if (raw.includes('TN') || raw.includes('TAMIL NADU')) return '33-TN';
-    if (raw.includes('WB') || raw.includes('WEST BENGAL')) return '19-WB';
-  }
-  return '09-UP';
-};
 
 /**
  * Converts numbers into Indian currency words
@@ -190,11 +130,11 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
     storeProfile?.full_name?.trim() ||
     'NIVO RETAIL STORE';
 
-  const addressParts = [
-    storeProfile?.store_address?.trim(),
-    storeProfile?.city?.trim(),
-  ].filter(Boolean);
-  const registeredAddress = addressParts.join(', ');
+  const registeredAddress = buildCleanStoreAddressFromProfile(
+    storeProfile?.store_address,
+    storeProfile?.city,
+    (storeProfile as any)?.state
+  );
 
   const storeGstin = storeProfile?.gstin?.trim() || '';
   const storePhone = storeProfile?.phone?.trim() || '';
@@ -211,7 +151,10 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
     storeProfile?.bank_accounts?.[0] ||
     null;
 
-  // 2. Invoice Metadata
+  // 2. Normalized Invoice & Line Items (backward-compatible with historical Supabase bills)
+  const normalized = normalizeInvoiceForDisplay(invoice, items, productsLookup);
+  const paymentMode = formatNormalizedPaymentMode(normalized.paymentMode);
+
   const invoiceNum = invoice.invoice_number || invoice.bill_number || 'INV-000000';
   const customerGstin = (invoice.customer_gstin || invoice.buyer_gstin || invoice.gstin || '').trim();
   const hasBuyerGstin = Boolean(customerGstin && customerGstin.length > 0);
@@ -240,8 +183,8 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
   const customerName = invoice.customer_name?.trim() || 'Counter Customer';
   const customerPhone = invoice.customer_phone?.trim() || '';
   const customerAddress = (invoice.customer_address || invoice.buyer_address || invoice.address || '').trim();
-  const vehicleNumber = (invoice.vehicle_number || '').trim().toUpperCase();
-  const ewayBillNumber = (invoice.eway_bill_number || '').trim();
+  const vehicleNumber = normalized.vehicleNumber.toUpperCase();
+  const ewayBillNumber = normalized.ewayBillNumber;
   const buyerPlaceOfSupply = hasBuyerGstin
     ? getPlaceOfSupply(customerGstin)
     : storePlaceOfSupply;
@@ -255,55 +198,25 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
     buyerStateCode.length === 2 &&
     storeStateCode !== buyerStateCode;
 
-  // 4. Line Items Normalization
-  const normalizedItems = items.map((it, idx) => {
-    const name = it.name || it.product_name || `Item ${idx + 1}`;
-    const qty = parseFloat(String(it.qty ?? it.quantity ?? 1)) || 1;
-    const unit = (it.unit || 'pcs').trim();
-    const price = parseFloat(String(it.price ?? it.unit_price ?? 0)) || 0;
-    const mrp = it.mrp ? parseFloat(String(it.mrp)) : price;
-    let resolvedHsn = (it.hsn_code || (it as any).hsn || '').trim();
-    if (!resolvedHsn && productsLookup && productsLookup.length > 0) {
-      const productMatch = productsLookup.find(
-        (p) =>
-          (it.product_id && p.id === it.product_id) ||
-          (it.barcode && p.barcode && p.barcode.trim().toLowerCase() === String(it.barcode).trim().toLowerCase()) ||
-          (name && p.name && p.name.trim().toLowerCase() === name.trim().toLowerCase())
-      );
-      resolvedHsn = (productMatch?.hsn_code || productMatch?.hsn || '').trim();
-    }
-    const hsn = resolvedHsn || '-';
-    const gstRate = parseFloat(String(it.gst_rate ?? 0)) || 0;
-
-    const lineTotal =
-      it.line_total !== undefined && it.line_total !== null
-        ? parseFloat(String(it.line_total)) || 0
-        : Math.round(qty * price * 100) / 100;
-
-    // Backward calculation for tax-inclusive rate & taxable
-    const taxableAmount =
-      gstRate > 0
-        ? Math.round((lineTotal / (1 + gstRate / 100)) * 100) / 100
-        : lineTotal;
-    const gstAmount = Math.round((lineTotal - taxableAmount) * 100) / 100;
-    const unitRate = qty > 0 ? Math.round((taxableAmount / qty) * 100) / 100 : price;
-
+  // 4. Line Items Normalization (identical displayRate, taxableAmount & lineTotal to ThermalReceipt)
+  const normalizedItems = normalized.items.map((it, idx) => {
+    const gstAmount = Math.round((it.lineTotal - it.taxableAmount) * 100) / 100;
     return {
       index: idx + 1,
-      name,
-      hsn,
-      qty,
-      unit,
-      mrp,
-      unitRate,
-      gstRate,
-      taxableAmount,
+      name: it.name,
+      hsn: it.hsn,
+      qty: it.qty,
+      unit: it.unit,
+      mrp: it.mrp,
+      displayRate: it.displayRate,
+      gstRate: it.gstRate,
+      taxableAmount: it.taxableAmount,
       gstAmount,
-      lineTotal,
+      lineTotal: it.lineTotal,
     };
   });
 
-  const totalQty = normalizedItems.reduce((acc, it) => acc + it.qty, 0);
+  const totalQty = Math.round(normalizedItems.reduce((acc, it) => acc + it.qty, 0) * 100) / 100;
   const totalTaxable = Math.round(
     normalizedItems.reduce((acc, it) => acc + it.taxableAmount, 0) * 100
   ) / 100;
@@ -382,6 +295,10 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
             <div className="flex justify-between items-baseline gap-2">
               <span className="text-slate-600 font-semibold uppercase text-[10px]">Place of Supply:</span>
               <span className="font-mono text-slate-800 font-bold">{buyerPlaceOfSupply}</span>
+            </div>
+            <div className="flex justify-between items-baseline gap-2">
+              <span className="text-slate-600 font-semibold uppercase text-[10px]">Payment:</span>
+              <span className="font-mono text-slate-900 font-bold">{paymentMode}</span>
             </div>
           </div>
         </div>
@@ -475,7 +392,7 @@ export const A4TaxInvoice: React.FC<A4TaxInvoiceProps> = ({
                   {it.mrp.toFixed(2)}
                 </td>
                 <td className="py-1 px-1.5 text-right font-mono text-slate-800 border-r border-slate-200">
-                  {it.unitRate.toFixed(2)}
+                  {it.displayRate.toFixed(2)}
                 </td>
                 <td className="py-1 px-1.5 text-center font-mono font-semibold text-slate-700 border-r border-slate-200">
                   {it.gstRate}%
